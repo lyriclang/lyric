@@ -58,7 +58,7 @@ public static partial class Program
                     return 2;
                 }
                 var programs = package.Select(p => p with { LintArgs = lints }).ToList();
-                checks = [.. programs.Select(p => (Func<Lyric.Compiler.CompileResult>)(() => Pipeline.Check(p)))];
+                checks = [.. Pipeline.ChecksOf(programs)];
                 var manifest = programs[0].Manifest!;
                 ours = path => Under(manifest.SourceRoot, path, comparison);
                 root = manifest.Root;

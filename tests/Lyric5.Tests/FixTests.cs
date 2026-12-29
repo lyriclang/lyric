@@ -87,6 +87,29 @@ public class FixTests
         Assert.True(again == 0, said);
     }
 
+    /// <summary>A package with programs and a library: what 'check' reads of it — every module
+    /// under src/, the library's beside the programs' —, 'fix' reads too.</summary>
+    [Fact]
+    public void Fix_changes_what_check_reports_in_a_library_beside_the_programs()
+    {
+        const string extra = "pub fn onlyTheLibrary(): int {\n    var n = 2;\n    return n;\n}\n";
+        var root = Package(("lyric.toml", AppManifest + "\n[[bin]]\nname = \"one\"\nentry = \"src/one.lyr\"\n"),
+            ("src/one.lyr", "fn main(): void {}\n"), ("src/lib.lyr", "pub import app.extra { onlyTheLibrary };\n"),
+            ("src/extra.lyr", extra));
+        var (_, _, said) = RunRaw("check", "-C", root, "--color", "never");
+        Assert.Contains("warning[LYR-SEM0075]", said);
+
+        var (dry, diff, _) = RunRaw("fix", "-C", root, "--dry-run", "--color", "never");
+        Assert.Equal(0, dry);
+        Assert.Contains("+    let n = 2;\n", diff);
+
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Equal(extra.Replace("var n", "let n"), File.ReadAllText(Path.Combine(root, "src", "extra.lyr")));
+        var (_, _, after) = RunRaw("check", "-C", root, "--color", "never");
+        Assert.DoesNotContain("warning", after);
+    }
+
     [Fact]
     public void A_repair_that_needs_a_reader_is_left_alone_by_fix()
     {
