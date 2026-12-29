@@ -71,6 +71,23 @@ public static class Intrinsics
         ["std.simd.largestF"] = "LYR_VEC_MAX_ELEMENT_F",
         ["std.simd.loadFrom"] = "LYR_SIMD_LOAD",
         ["std.simd.storeTo"] = "LYR_SIMD_STORE",
+        ["std.simd.eqF"] = "LYR_VEC_EQ",
+        ["std.simd.neF"] = "LYR_VEC_NE",
+        ["std.simd.ltF"] = "LYR_VEC_LT",
+        ["std.simd.leF"] = "LYR_VEC_LE",
+        ["std.simd.gtF"] = "LYR_VEC_GT",
+        ["std.simd.geF"] = "LYR_VEC_GE",
+        ["std.simd.selectF"] = "LYR_VEC_SELECT",
+        ["std.simd.anyF"] = "LYR_VEC_ANY",
+        ["std.simd.allF"] = "LYR_VEC_ALL",
+        ["std.simd.countF"] = "LYR_VEC_COUNT",
+        ["std.simd.firstF"] = "LYR_VEC_FIRST",
+        ["std.simd.andF"] = "LYR_VEC_AND",
+        ["std.simd.orF"] = "LYR_VEC_OR",
+        ["std.simd.xorF"] = "LYR_VEC_XOR",
+        ["std.simd.loadPartialFrom"] = "LYR_SIMD_LOAD_PARTIAL",
+        ["std.simd.partialMask"] = "LYR_SIMD_PARTIAL_MASK",
+        ["std.simd.storePartialTo"] = "LYR_SIMD_STORE_PARTIAL",
         // The StringBuilder's bulk copies (measurement point 3): memmove of any element type.
         ["std.core.moveElements"] = "LYR_SLICE_MOVE",
         // StringView: read as the 'Slice<uint8>' it is below the checker; the search, which the
@@ -87,7 +104,8 @@ public static class Intrinsics
 
     /// <summary>Whether the macro takes, before the native's arguments, a value of the result's
     /// type: a vector built from a number or read from a slice.</summary>
-    public static bool TakesShape(string name) => name is "std.simd.splatOf" or "std.simd.loadFrom";
+    public static bool TakesShape(string name) => name is "std.simd.splatOf" or "std.simd.loadFrom"
+            or "std.simd.loadPartialFrom" or "std.simd.partialMask";
 
     /// <summary>A C function the program declares (<c>extern "C"</c>): its import is named
     /// <c>C:&lt;symbol&gt;</c>.</summary>
