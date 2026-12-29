@@ -208,7 +208,7 @@ public static class ModuleFingerprint
                     break;
                 // a private TYPE is written too: a visible type names it, and what it holds decides what the visible type holds
                 case StructDecl s:
-                    Aggregate(s.OpaqueIn is { } block ? "extern type in " + block.Visibility : "struct", s.Visibility, s.Name, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, at);
+                    Aggregate(s.OpaqueIn is { } block ? "extern type in " + block.Visibility : s.IsUnion ? "union" : "struct", s.Visibility, s.Name, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, at);
                     break;
                 case ClassDecl c:
                     Aggregate("class", c.Visibility, c.Name, c.Generics, c.Interfaces, c.Delegates, c.Members, c.Attributes, at);

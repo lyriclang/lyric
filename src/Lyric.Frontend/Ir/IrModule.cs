@@ -237,6 +237,9 @@ public record struct IrTypeDef(string Name, IrType[] FieldTypes, string[] FieldN
     /// <summary>A <c>@Packed</c> struct: no padding between its fields, aligned to one byte.</summary>
     public bool IsPacked { get; init; }
 
+    /// <summary>A <c>union</c>: every field at offset 0.</summary>
+    public bool IsUnion { get; init; }
+
     /// <summary>The alignment an <c>@Align(n)</c> struct asks for, 0 for none.</summary>
     public int Alignment { get; init; }
 

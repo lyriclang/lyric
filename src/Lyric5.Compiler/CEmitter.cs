@@ -925,9 +925,19 @@ public sealed partial class CEmitter
     /// its header): the offset of each, and the size and alignment of the whole.</summary>
     private (int[] Offsets, (int Size, int Align) Total) Fields(IrTypeDef def, int start)
     {
-        if (!def.IsPacked && def.Alignment == 0) return Fields(def.FieldTypes, start);
+        if (!def.IsPacked && !def.IsUnion && def.Alignment == 0) return Fields(def.FieldTypes, start);
         var offsets = new int[def.FieldTypes.Length];
         var (at, align) = (start, Math.Max(def.Alignment, start > 0 ? 8 : 1));
+        if (def.IsUnion)
+        {
+            foreach (var field in def.FieldTypes)
+            {
+                var (size, fieldAlign) = LayoutOf(field);
+                at = Math.Max(at, size);
+                align = Math.Max(align, fieldAlign);
+            }
+            return (offsets, ((at + align - 1) / align * align, align));
+        }
         for (var i = 0; i < offsets.Length; i++)
         {
             var (size, fieldAlign) = LayoutOf(def.FieldTypes[i]);
@@ -1506,7 +1516,8 @@ public sealed partial class CEmitter
                 continue;
             }
             var name = StructName(new TypeId(i));
-            _out.AppendLine($"typedef struct {name} {name};");
+            var word = _module.Types[i].IsUnion ? "union" : "struct";
+            _out.AppendLine($"typedef {word} {name} {name};");
             foreach (var variant in _module.Types[i].Variants)
                 _out.AppendLine($"typedef struct {StructName(variant)} {StructName(variant)};");
         }
@@ -1572,14 +1583,14 @@ public sealed partial class CEmitter
                 (_, > 0) => $"__attribute__((aligned({def.Alignment}))) ",
                 _ => "",
             };
-            _out.AppendLine($"struct {shape}{name} {{");
+            _out.AppendLine($"{(def.IsUnion ? "union" : "struct")} {shape}{name} {{");
             if (def.IsClass) _out.AppendLine("    LyrObj header;");
             // A struct without fields holds one unused byte: C has no empty struct.
             if (def.IsStruct && def.FieldTypes.Length == 0) _out.AppendLine("    uint8_t lyr_unit;");
             for (var i = 0; i < def.FieldTypes.Length; i++)
                 _out.AppendLine($"    {Declare(def.FieldTypes[i], FieldName(def.FieldNames[i]))};");
             _out.AppendLine("};");
-            if (shape.Length > 0) AssertShape(name, def);
+            if (shape.Length > 0 || def.IsUnion) AssertShape(name, def);
             if (def.IsClass) Descriptor(new TypeId(index), def, defineData);
         }
         foreach (var i in indices) Define(i);

@@ -113,6 +113,40 @@ and written like any other, but one that C would align — an `int32` after a by
 and a `&` argument are refused, and a copy in a variable is what a pointer can take. Its fields are numbers, `bool`,
 `char`, raw pointers, `@Layout` enums, other packed structs and inline arrays of bytes.
 
+### Unions
+
+`union` declares fields that share one storage, laid out as C's union: its size is the largest field's.
+
+```lyric
+import std.core { sizeOf };
+import std.io { println };
+
+union Number { i: int64, d: float64, bytes: uint8[8] }
+
+fn main(): void {
+    var n = Number { d = 1.5 };
+    println(f"{sizeOf<Number>()}");
+    unsafe {
+        println(f"{n.bytes[7]}");
+    }
+    n.i = 41;
+    unsafe {
+        println(f"{n.i}");
+    }
+}
+```
+
+```output
+8
+63
+41
+```
+
+A value is written with exactly one field. Writing a field needs no `unsafe`; reading one does, as nothing records
+which field was written last. The fields are what C holds — numbers, `bool`, `char`, raw pointers, `@Layout(C)`
+structs, other unions and inline arrays of these — so no string or object, and a union crosses into C as it is. It
+has no `==`, no rendering and no interfaces, and is not evaluated at compile time.
+
 ### Enums and `CEnum`
 
 An enum without payloads marked `@Layout(C)` (C's `int`) or `@Layout(uint8)` (or any fixed-width

@@ -421,8 +421,10 @@ public sealed class AstFormatter
     {
         ImportDecl d => ImportDoc(d),
         FunctionDecl d => FunctionDoc(d),
-        StructDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility, "struct", d.Name,
-            d.Generics, d.Interfaces, d.Members, d.Span, d.Delegates, d.InterfacesBracketed),
+        StructDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility, d.IsUnion ? "union" : "struct", d.Name,
+            d.Generics, d.Interfaces,
+            d.IsUnion ? d.Members.Select(m => m is FieldDecl f ? f with { IsVar = false } : m).ToArray() : d.Members,
+            d.Span, d.Delegates, d.InterfacesBracketed),
         ClassDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility, "class", d.Name,
             d.Generics, d.Interfaces, d.Members, d.Span, d.Delegates, d.InterfacesBracketed),
         EnumDecl d => EnumDoc(d),

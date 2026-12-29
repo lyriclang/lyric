@@ -302,6 +302,9 @@ public sealed partial class Parser
                 return Attach(ParseGlobalBinding(isPublic, start), attributes, "a global binding");
 
             default:
+                // 'union Number { … }': contextual, a word of the start of a declaration only
+                if (AtContextual("union") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
+                    return WithAttributes(ParseStructOrClass(isPublic, start, isClass: false, isUnion: true), attributes);
                 if (AtContextual("type"))
                     return Attach(ParseTypeAlias(isPublic, isOpaque: false, start), attributes, "a type alias");
                 // 'extern "C" fn f(x: int): int = "abs";' — contextual like
@@ -848,10 +851,10 @@ public sealed partial class Parser
 
     // --- Structs / Classes (§3.2/§3.3) ---
 
-    private Decl ParseStructOrClass(VisibilityWord isPublic, Span start, bool isClass)
+    private Decl ParseStructOrClass(VisibilityWord isPublic, Span start, bool isClass, bool isUnion = false)
     {
-        _buffer.Advance(); // 'struct' / 'class'
-        var name = ExpectNamed("LYR-PAR0026", isClass ? "class name" : "struct name");
+        _buffer.Advance(); // 'struct' / 'class' / 'union'
+        var name = ExpectNamed("LYR-PAR0026", isClass ? "class name" : isUnion ? "union name" : "struct name");
         var generics = _buffer.Check(TokenKind.Less) ? ParseGenericParams() : [];
         string?[]? delegates = null;
         var interfaces = _buffer.Check(TokenKind.ColonColon) ? ParseInterfaceList(out delegates, out _) : [];
@@ -862,7 +865,10 @@ public sealed partial class Parser
         var span = Span.Union(start, close.Span);
         return isClass
             ? new ClassDecl(isPublic, name.Name, generics, interfaces, members, span) { Delegates = delegates, NameSpan = name.Span, InterfacesBracketed = bracketed }
-            : new StructDecl(isPublic, name.Name, generics, interfaces, members, span) { Delegates = delegates, NameSpan = name.Span, InterfacesBracketed = bracketed };
+            : new StructDecl(isPublic, name.Name, generics, interfaces,
+                // every field of a union is written through a place that may be written
+                isUnion ? members.Select(m => m is FieldDecl f ? f with { IsVar = true } : m).ToArray() : members, span)
+            { Delegates = delegates, NameSpan = name.Span, InterfacesBracketed = bracketed, IsUnion = isUnion };
     }
 
     // struct or class body: FieldDecl | FunctionDecl. A field needs a ',', a block-bodied method

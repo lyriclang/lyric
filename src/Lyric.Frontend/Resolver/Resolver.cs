@@ -388,6 +388,8 @@ public sealed class Resolver
             case EnumDecl e: (name, generics, interfaces, fields, variants, methods) = (e.Name, e.Generics, e.Interfaces, [], e.Variants, e.Methods); break;
             default: return decl;
         }
+        // a union's fields share their storage: nothing walks them, so nothing is written for it
+        if (decl is StructDecl { IsUnion: true }) return decl;
         var requests = Synthesis.RequestsOf(interfaces, methods, decl is ClassDecl);
         if (requests.Count == 0) return decl;
         // A declaration the parser could not read whole gets nothing synthesized: its fields are what

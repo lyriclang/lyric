@@ -140,7 +140,7 @@ public sealed partial class TypeChecker
                 return $"'{r.Symbol.Name}' is a C type without content: nothing holds a value of it, "
                        + "it has no size and no fields";
             case NamedRef { Symbol: { Kind: TypeSymbolKind.Struct } s }:
-                return LayoutOf(s) == "C" ? null
+                return LayoutOf(s) == "C" || IsUnion(s) ? null
                     : $"'{s.Name}' is laid out by the compiler; '@Layout(C)' lays it out as C does";
             case GenericInstance { Definition: { Kind: TypeSymbolKind.Struct } d }:
                 return $"'{d.Name}' is generic, and '@Layout(C)' lays out one struct, not one per instance";
@@ -231,6 +231,29 @@ public sealed partial class TypeChecker
         };
         return attributes.FirstOrDefault(a => a.Path is ["Layout"])?.Positional is IdentifierExpr { Name: var form }
                && LayoutForms.Contains(form) ? form : null;
+    }
+
+    internal static bool IsUnion(TypeSymbol type) => type.Declaration is StructDecl { IsUnion: true };
+
+    /// <summary>A union is C's: it lists no interfaces and no type parameters, and each of its
+    /// fields is what C holds, since a read takes whatever bytes lie there.</summary>
+    private void CheckUnion(TypeSymbol type)
+    {
+        if (type.Declaration is not StructDecl { IsUnion: true } union) return;
+        void Refuse(Span at, string what) => _de.Report("LYR-SEM0099", Severity.Error, at, $"'union {type.Name}' {what}");
+        if (union.Generics.Length > 0) Refuse(union.NameSpan, "is generic: a union lays out one type");
+        if (union.Interfaces.Length > 0)
+            Refuse(union.Interfaces[0].Span, "lists an interface: nothing knows which field it holds");
+        if (ShapeOf(type).Packed) Refuse(union.NameSpan, "is '@Packed': its fields lie on one another already");
+        var fields = union.Members.OfType<FieldDecl>().ToArray();
+        if (fields.Length == 0) Refuse(union.NameSpan, "has no field");
+        foreach (var field in fields)
+        {
+            if (field.Default is { } fallback) Refuse(fallback.Span, "gives no field a default: a value holds one field");
+            if (type.Members.LookupLocal(field.Name) is FieldSymbol symbol
+                && CFault(FieldType(symbol), CSite.Field) is { } fault)
+                Refuse(field.Type.Span, $"holds no '{TypeFacts.Display(FieldType(symbol))}' — {fault}");
+        }
     }
 
     /// <summary>The largest <c>@Align</c>: what the collector's heap aligns an object to, so that
@@ -333,6 +356,7 @@ public sealed partial class TypeChecker
             _ => [],
         };
         CheckShape(type, attribute);
+        CheckUnion(type);
         var layout = attribute.FirstOrDefault(a => a.Path is ["Layout"]);
         // a variant's integer is C's: only an enum C holds as one has it
         if ((layout is null || LayoutOf(type) is null) && type.Declaration is EnumDecl plain)
@@ -672,11 +696,12 @@ public sealed partial class TypeChecker
             if (type.Members.LookupLocal(field.Name) is FieldSymbol fs)
                 fields.Add($"    {CDeclarator(FieldType(fs), CHeaderName(field.Name))};");
         var (packed, align) = ShapeOf(type);
+        var word = IsUnion(type) ? "union" : "struct";
         var body = $"{name} {{\n{string.Join('\n', fields)}\n}} {name};";
         // MSVC and the others write the alignment apart; 'pack' both of them read
-        var text = align == 0 ? $"typedef struct {body}"
-            : $"#if defined(_MSC_VER)\ntypedef struct __declspec(align({align})) {body}\n#else\n"
-              + $"typedef struct __attribute__((aligned({align}))) {body}\n#endif";
+        var text = align == 0 ? $"typedef {word} {body}"
+            : $"#if defined(_MSC_VER)\ntypedef {word} __declspec(align({align})) {body}\n#else\n"
+              + $"typedef {word} __attribute__((aligned({align}))) {body}\n#endif";
         if (packed) text = $"#pragma pack(push, 1)\n{text}\n#pragma pack(pop)";
         _result.CHeaderTypes.AddDistinct(name, text);
         _headerTypesDone.Add(type);

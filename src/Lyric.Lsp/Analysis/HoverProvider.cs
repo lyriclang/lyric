@@ -204,7 +204,7 @@ public static class HoverProvider
               + $" -> {TypeFacts.Display(fn.Return)}"
             : $"fn {function.Name}{Generics(function.Generics)}",
 
-        TypeSymbol declared => $"{Keyword(declared.Kind)} {declared.Name}{Generics(declared.Generics)}",
+        TypeSymbol declared => $"{Keyword(declared)} {declared.Name}{Generics(declared.Generics)}",
 
         EnumVariantSymbol variant => Named(variant.Name, type),
 
@@ -247,6 +247,9 @@ public static class HoverProvider
 
     private static string Generics(GenericParamSymbol[] generics) =>
         generics.Length == 0 ? "" : $"<{string.Join(", ", generics.Select(g => g.Name))}>";
+
+    private static string Keyword(TypeSymbol type) =>
+        type.Declaration is StructDecl { IsUnion: true } ? "union" : Keyword(type.Kind);
 
     private static string Keyword(TypeSymbolKind kind) => kind switch
     {

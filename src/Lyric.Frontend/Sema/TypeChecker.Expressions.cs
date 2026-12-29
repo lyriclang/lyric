@@ -166,6 +166,7 @@ public sealed partial class TypeChecker
             {
                 var before = _de.Count;
                 var type = CheckMember(mem, scope, expected);
+                if (!type.IsError) RequireUnsafeUnionRead(mem);
                 if (!_calleePosition.Contains(mem) && !type.IsError)
                     type = CheckMemberValue(mem, type, scope, expected);
                 // a local that hides a module or a prelude name, where the member is the hidden one's
@@ -1283,11 +1284,30 @@ public sealed partial class TypeChecker
     /// have too; no field needs <c>var</c>, since nothing is written in place. The values
     /// see the old <c>p</c>: they are expressions over it, and the copy is what changes.
     /// </summary>
+    /// <summary>What an assignment writes and does not read.</summary>
+    private readonly HashSet<Expr> _written = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Which field a union holds is the program's to know: reading one is read in an
+    /// <c>unsafe</c> block, writing one is not.</summary>
+    private void RequireUnsafeUnionRead(MemberExpr mem)
+    {
+        var holder = _result.TypeOf(mem.Target);
+        if (_result.IsPointeeField(mem) && PointerTypes.TryRead(holder!, out var pointee, out _)) holder = pointee;
+        if (holder is not NamedRef { Symbol: var union } || !IsUnion(union) || _written.Contains(mem)
+            || union.Members.LookupLocal(mem.Member) is not FieldSymbol)
+            return;
+        for (var i = 0; i < _unsafeOperations.Count; i++) _unsafeOperations[i]++;
+        if (_unsafeDepth == 0)
+            _de.Report("LYR-SEM0233", Severity.Error, mem.Span,
+                $"'.{mem.Member}' of 'union {union.Name}' reads bytes another field may have written, which the "
+                + "compiler cannot check: read it in an 'unsafe { … }' block");
+    }
+
     private LyrType CheckWith(WithExpr w, SymbolTable scope)
     {
         var target = CheckExpr(w.Target, scope);
         if (target.IsError) { foreach (var f in w.Fields) CheckExpr(f.Value, scope); return LyrType.Error; }
-        if (TypeFacts.KindOf(target) != TypeSymbolKind.Struct)
+        if (TypeFacts.KindOf(target) != TypeSymbolKind.Struct || TypeFacts.SymbolOf(target) is { } held && IsUnion(held))
         {
             foreach (var f in w.Fields) CheckExpr(f.Value, scope);
             return Report(w.Span, "LYR-SEM0116",
@@ -1533,7 +1553,11 @@ public sealed partial class TypeChecker
             }
         }
 
-        ReportOmittedFields(si.Span, ts.Name, DeclaredFields(ts.Declaration), seen, si.Fields, si.Rounds.Length);
+        if (!IsUnion(ts))
+            ReportOmittedFields(si.Span, ts.Name, DeclaredFields(ts.Declaration), seen, si.Fields, si.Rounds.Length);
+        else if (si.Fields.Length != 1)
+            _de.Report("LYR-SEM0106", Severity.Error, si.Span,
+                $"initializer for 'union {ts.Name}' writes {si.Fields.Length} fields: a value holds one");
         return result;
     }
 

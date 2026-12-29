@@ -641,6 +641,9 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
         switch (d)
         {
             case FunctionDecl f: return Variant(t, "Fn", ft => Fn(f, ft));
+            // 'std.syntax' has no form for a union, and a struct would be another declaration
+            case StructDecl { IsUnion: true }:
+                throw NoForm(d);
             case StructDecl s:
                 return Variant(t, "Struct", st => TypeDecl(s.Visibility, s.Name, s.NameSpan, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, s.Span, st));
             case ClassDecl c:

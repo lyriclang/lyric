@@ -997,6 +997,15 @@ public sealed partial class TypeChecker
 
     private LyrType CheckAssign(AssignExpr a, SymbolTable scope)
     {
+        // a plain '=' writes what the target names and reads nothing of it
+        if (a.Operator is null)
+            for (var part = a.Target; ; )
+            {
+                _written.Add(part);
+                if (part is MemberExpr m) part = m.Target;
+                else if (part is IndexExpr ix) part = ix.Target;
+                else break;
+            }
         CheckExpr(a.Target, scope); // binds RefOf
         // A string's characters are read and not written: the string is immutable, and a
         // view of it reads.

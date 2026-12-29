@@ -273,6 +273,9 @@ public sealed record StructDecl(VisibilityWord Visibility, string Name, GenericP
     /// known. It has no members, and it stands only behind a pointer.</summary>
     public ExternBlock? OpaqueIn { get; init; }
 
+    /// <summary>A <c>union</c>: its fields share one storage, laid out as C's union.</summary>
+    public bool IsUnion { get; init; }
+
     /// <summary>Whether the one interface after <c>::</c> stood in brackets, <c>:: [I]</c> — the
     /// formatter writes what was written, and a node built rather than parsed has them. Several are
     /// joined by <c>&amp;</c>.</summary>

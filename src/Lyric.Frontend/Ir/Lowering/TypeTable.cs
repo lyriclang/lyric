@@ -795,6 +795,7 @@ internal sealed class TypeTable
             var (packed, alignment) = TypeChecker.ShapeOf(symbol);
             _defs[id.Value] = new IrTypeDef(name, types, names)
             {
+                IsUnion = TypeChecker.IsUnion(symbol),
                 IsPacked = packed,
                 Alignment = alignment,
                 IsStruct = symbol.Kind == TypeSymbolKind.Struct,

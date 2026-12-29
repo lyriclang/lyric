@@ -58,6 +58,7 @@ classes (below).
 | `_expanding` | Cache |  | recursion guard, empty between calls. |
 | `_cyclic` | Cache | yes | report-once dedup |
 | `_reportedThrows` | Cache | yes | report-once dedup |
+| `_written` | Cache |  | the targets of a plain `=`; added right before the target is checked, read while it is. |
 | `_argumentMarks` | Cache |  | the address marks that are arguments of a call; filled when the call is met, read while its arguments are checked. |
 | `_operatorTarget` | Cache |  | hand-off from desugar to the immediately following CheckExpr(meant); keys are freshly created nodes (belong to |
 | `_typedReceiver` | Cache |  | same hand-off pattern as _operatorTarget; fresh nodes. |
@@ -713,6 +714,10 @@ As produced by the readers of the code: where the table is declared, key and val
 - Readers: TR:199.
 - Class: c - report-once dedup. Entry persists, so a dropped-and-rechecked module would not re-emit the diagnostic unless the entry is dropped. Note the Add happens even when `_de` is muted (the report is then swallowed and later resolutions return Error silently).
 - Cross-module writes: CROSS-MODULE WRITE: TR:199 - `FnTypeOf(f)` (Expr:508, resolves the declaration's parameter/return type nodes against `_comp.Builtins`) is called at every call site, so a call in module A resolves the signature type nodes of a function declared in module B and writes B's TypeNode into the set.
+
+#### _written
+
+Written by `CheckAssign` for a plain `=` — the target and every member and element on the way to it — and read by `RequireUnsafeUnionRead`: a union field that is only written needs no `unsafe`. Nodes of the code being checked.
 
 #### _argumentMarks
 

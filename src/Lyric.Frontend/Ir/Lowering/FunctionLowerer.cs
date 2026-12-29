@@ -5410,7 +5410,7 @@ internal sealed partial class FunctionLowerer
 
         foreach (var field in declaredFields)
         {
-            if (values.ContainsKey(field.Name)) continue;
+            if (layout.IsUnion || values.ContainsKey(field.Name)) continue;
 
             var index = Array.IndexOf(layout.FieldNames, field.Name);
 
@@ -5434,7 +5434,7 @@ internal sealed partial class FunctionLowerer
         }
 
         foreach (var name in layout.FieldNames)
-            if (!values.ContainsKey(name))
+            if (!layout.IsUnion && !values.ContainsKey(name))
                 throw Bug($"field '{name}' of '{declaring.Name}' has neither a value nor a default");
 
         // A struct value is the same slot array as a class object at runtime, so 'newobj' serves both.
@@ -5445,8 +5445,10 @@ internal sealed partial class FunctionLowerer
         var dest = _slots.NewTemp(result);
         _b.Emit(new NewObject(dest, type, result, expr.Span));
 
+        // a union holds the one field written; another's default would lie on top of it
         for (var i = 0; i < layout.FieldNames.Length; i++)
-            _b.Emit(new StoreField(dest, type, new FieldId(i), values[layout.FieldNames[i]], expr.Span));
+            if (!layout.IsUnion || expr.Fields.Any(f => f.Name == layout.FieldNames[i]))
+                _b.Emit(new StoreField(dest, type, new FieldId(i), values[layout.FieldNames[i]], expr.Span));
 
         // Freshly built: this value belongs to nobody yet, and a copy when binding would be ballast.
         _fresh.Add(dest);
