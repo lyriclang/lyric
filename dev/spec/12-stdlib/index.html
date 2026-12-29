@@ -219,13 +219,18 @@ where <code>float</code> has no <code>TotalOrder</code> of its own;</li>
 <p>What one computes with numbers is <code>std.math</code>'s (design 10 B5 Z2, &quot;Review 2026-10-12&quot;): free
 functions, generic over the tower, so that a reader finds <code>sqrt(x)</code> where every language puts
 it and the type keeps what describes it. The elementary functions over <code>Float</code> are computed in
-<code>float</code> and rounded once to a <code>float32</code>. <code>sqrt</code>, <code>floor</code>, <code>ceil</code>, <code>round</code> and <code>trunc</code> are exact;
+<code>float</code> and rounded once to a <code>float32</code>; <code>fma</code> alone rounds once in its argument's own type (below).
+<code>sqrt</code>, <code>floor</code>, <code>ceil</code>, <code>round</code> and <code>trunc</code> are exact;
 the rest — <code>cbrt</code>, <code>exp</code>, the logarithms, <code>pow</code>, the trigonometric and hyperbolic functions,
 <code>hypot</code> — are one implementation's (musl's), which the runtime carries on every platform: a
 program computes the same bits wherever it runs, and a <code>comptime</code> site computes the bits the
 program would (<a href="../../spec/11-metaprogramming/">11 §2</a>):</p>
 <ul>
 <li><code>floor(x)</code>, <code>ceil(x)</code>, <code>round(x)</code> — a half away from zero —, <code>trunc(x)</code>;</li>
+<li><code>fma(a, b, c)</code> (since 5.3.0), <code>a * b + c</code> rounded once: the exact product plus <code>c</code>, rounded to the
+nearest value of the type — for <code>float32</code> to the nearest <code>float32</code>, not by way of <code>float</code> —, on
+every platform, with or without a fused multiply-add in the processor; a NaN result is the quiet
+NaN with its sign clear;</li>
 <li><code>sqrt(x)</code>, <code>cbrt(x)</code>, <code>exp(x)</code>, <code>ln(x)</code>, <code>log2(x)</code>, <code>log10(x)</code>; <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>,
 <code>acos</code>, <code>atan</code>, <code>sinh</code>, <code>cosh</code>, <code>tanh</code>, in radians; <code>atan2(y, x)</code>, the angle of the point
 (x, y), -π to π; <code>hypot(x, y)</code>.</li>
@@ -241,7 +246,11 @@ float itself as the exponent, the C library's <code>pow</code>. So <code>pow(2, 
 <p>What describes the world rather than a type: <code>pi</code>, <code>e</code> and <code>tau</code>, typed <code>float</code> —
 <code>math.pi as float32</code> for the narrow width. Beside them stand the functions of two numbers:</p>
 <ul>
-<li><code>min(a, b)</code> and <code>max(a, b)</code> over <code>Ordered</code>, <code>a</code> where the two are equal or unordered (a NaN);</li>
+<li><code>min(a, b)</code> and <code>max(a, b)</code> over <code>Ordered</code>, <code>a</code> where the two are equal or unordered. Over
+<code>float32</code> and <code>float</code> (since 5.3.0; before, the general rule held for them too) the two do not
+depend on the order of their arguments: the quiet NaN with its sign clear where either is NaN,
+and <code>-0.0</code> below <code>0.0</code>, so that <code>min(-0.0, 0.0)</code> is <code>-0.0</code> and <code>max(-0.0, 0.0)</code> is <code>0.0</code>. A
+build with <code>fastMath</code> does not promise the NaN and zero rules;</li>
 <li><code>gcd(a, b)</code> and <code>lcm(a, b)</code> over <code>Integer</code>, never negative, <code>gcd(0, 0)</code> is <code>0</code>; a result beyond
 the type overflows and panics — <code>gcd(int.min, 0)</code>;</li>
 <li><code>lerp(a, b, t)</code> over <code>Float</code>, <code>a</code> at <code>t = 0</code> and <code>b</code> at <code>t = 1</code> exactly.</li>
@@ -356,7 +365,8 @@ replacing the earlier one. <code>toSet()</code>, of a <code>Hashable</code> elem
 <li>The terminators <strong>of an element kind</strong> stand on the iterators whose <code>Item</code> admits them
 (<a href="../../spec/05-interfaces/">05 §13</a> rule 2): <code>sum()</code> and <code>product()</code> of a <code>Num</code>, zero and one where there
 is no value; <code>min()</code> and <code>max()</code> of an <code>Ordered</code>, <code>null</code> without a value, the first of equal
-ones; <code>join(sep)</code> of a <code>Display</code>, the texts with <code>sep</code> between each two; <code>average()</code> of <code>int</code>
+ones, and over <code>float32</code> and <code>float</code> values as <code>std.math</code>'s <code>min</code> and <code>max</code> compare them (since
+5.3.0); <code>join(sep)</code> of a <code>Display</code>, the texts with <code>sep</code> between each two; <code>average()</code> of <code>int</code>
 or of <code>float</code> values, a <code>float</code>, <code>null</code> without a value.</li>
 <li><strong><code>SliceIter&lt;T&gt;</code></strong> is the iterator of an array or a view, from both ends, through a view of its
 elements — nothing is copied, and a write to a later element is seen; its <code>sizeHint()</code> is

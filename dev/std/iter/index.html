@@ -348,14 +348,16 @@ other.</p>
 <section class="member" id="ext.I-9.method.min">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> min(): ?<span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the least value, or <code>null</code> where there is none.</p>
-<p>Of equal values, the first wins.</p>
+<p>Of equal values, the first wins. Of <code>float</code> or <code>float32</code> values, NaN wins over every
+other and <code>-0.0</code> is less than <code>0.0</code>, wherever each stands, as <code>std.math.min</code> has it.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>
 <section class="member" id="ext.I-9.method.max">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> max(): ?<span class="ty">T</span> <span class="kw">throws</span> <span class="ty">I</span>.<a href="../../std/core/Error/"><span class="ty">Error</span></a></code></pre>
 <p>Returns the greatest value, or <code>null</code> where there is none.</p>
-<p>Of equal values, the first wins.</p>
+<p>Of equal values, the first wins. Of <code>float</code> or <code>float32</code> values, NaN wins over every
+other and <code>0.0</code> is greater than <code>-0.0</code>, wherever each stands, as <code>std.math.max</code> has it.</p>
 <h4 id="errors">Errors</h4>
 <p>Throws what a pull of the iterator throws.</p>
 </section>

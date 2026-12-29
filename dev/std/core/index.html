@@ -1422,6 +1422,14 @@ elements visible.</p>
 <h4 id="errors">Errors</h4>
 <p>What the iterator throws.</p>
 </section>
+<section class="member" id="ext.float-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float</span> :: [<span class="ty">MachineFloat</span>]</code></pre>
+<p class="conforms">Conforms to <code>MachineFloat</code>.</p>
+</section>
+<section class="member" id="ext.float32-3">
+<pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float32</span> :: [<span class="ty">MachineFloat</span>]</code></pre>
+<p class="conforms">Conforms to <code>MachineFloat</code>.</p>
+</section>
 <section class="member" id="ext.int-3">
 <pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">int</span> :: <a href="../../std/core/Num/"><span class="ty">Num</span></a> &amp; <a href="../../std/core/Signed/"><span class="ty">Signed</span></a> &amp; <a href="../../std/core/Integer/"><span class="ty">Integer</span></a></code></pre>
 <p class="conforms">Conforms to <code>Num</code>, <code>Signed</code>, <code>Integer</code>.</p>
@@ -1630,27 +1638,27 @@ elements visible.</p>
 <pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> clamping&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(v: <span class="ty">T</span>): <span class="ty">uint32</span></code></pre>
 <p>Returns <code>v</code> as an <code>uint32</code>, held at <code>min</code> or <code>max</code> where it does not fit.</p>
 </section>
-<section class="member" id="ext.float-3">
+<section class="member" id="ext.float-4">
 <pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float</span> :: <a href="../../std/core/Num/"><span class="ty">Num</span></a> &amp; <a href="../../std/core/Signed/"><span class="ty">Signed</span></a> &amp; <a href="../../std/core/Float/"><span class="ty">Float</span></a></code></pre>
 <p class="conforms">Conforms to <code>Num</code>, <code>Signed</code>, <code>Float</code>.</p>
 </section>
-<section class="member" id="ext.float-3.method.fromBits">
+<section class="member" id="ext.float-4.method.fromBits">
 <pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromBits(b: <span class="ty">uint64</span>): <span class="ty">float</span></code></pre>
 </section>
-<section class="member" id="ext.float-3.method.parse">
+<section class="member" id="ext.float-4.method.parse">
 <pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> parse(s: <span class="ty">StringView</span>): <span class="ty">float</span> <span class="kw">throws</span> <a href="../../std/core/ParseError/"><span class="ty">ParseError</span></a></code></pre>
 <p>Parses the float a text names, rounded to the nearest one.</p>
 <h4 id="errors">Errors</h4>
 <p>A <a href="../../std/core/ParseError/">ParseError</a> when the text is empty or not of a float's form.</p>
 </section>
-<section class="member" id="ext.float32-3">
+<section class="member" id="ext.float32-4">
 <pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float32</span> :: <a href="../../std/core/Num/"><span class="ty">Num</span></a> &amp; <a href="../../std/core/Signed/"><span class="ty">Signed</span></a> &amp; <a href="../../std/core/Float/"><span class="ty">Float</span></a></code></pre>
 <p class="conforms">Conforms to <code>Num</code>, <code>Signed</code>, <code>Float</code>.</p>
 </section>
-<section class="member" id="ext.float32-3.method.fromBits">
+<section class="member" id="ext.float32-4.method.fromBits">
 <pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> fromBits(b: <span class="ty">uint64</span>): <span class="ty">float32</span></code></pre>
 </section>
-<section class="member" id="ext.float32-3.method.parse">
+<section class="member" id="ext.float32-4.method.parse">
 <pre class="signature"><code class="language-lyric"><span class="kw">static</span> <span class="kw">fn</span> parse(s: <span class="ty">StringView</span>): <span class="ty">float32</span> <span class="kw">throws</span> <a href="../../std/core/ParseError/"><span class="ty">ParseError</span></a></code></pre>
 <p>Parses the float a text names, rounded to the nearest one.</p>
 <h4 id="errors">Errors</h4>
@@ -1870,18 +1878,18 @@ elements visible.</p>
 <section class="member" id="ext.uint32-4.method.format">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> format(spec: <span class="ty">StringView</span>, out: <a href="../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
-<section class="member" id="ext.float-4">
+<section class="member" id="ext.float-5">
 <pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float</span> :: [<a href="../../std/core/Format/"><span class="ty">Format</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Format</code>.</p>
 </section>
-<section class="member" id="ext.float-4.method.format">
+<section class="member" id="ext.float-5.method.format">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> format(spec: <span class="ty">StringView</span>, out: <a href="../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
-<section class="member" id="ext.float32-4">
+<section class="member" id="ext.float32-5">
 <pre class="signature"><code class="language-lyric"><span class="kw">extend</span> <span class="ty">float32</span> :: [<a href="../../std/core/Format/"><span class="ty">Format</span></a>]</code></pre>
 <p class="conforms">Conforms to <code>Format</code>.</p>
 </section>
-<section class="member" id="ext.float32-4.method.format">
+<section class="member" id="ext.float32-5.method.format">
 <pre class="signature"><code class="language-lyric"><span class="kw">fn</span> format(spec: <span class="ty">StringView</span>, out: <a href="../../std/core/StringBuilder/"><span class="ty">StringBuilder</span></a>): <span class="ty">void</span></code></pre>
 </section>
 <section class="member" id="ext.string-10">
@@ -2597,6 +2605,8 @@ quadratic.</p>
 <li class="level-3"><a href="#ext.string-2">string</a></li>
 <li class="level-3"><a href="#ext.string-3">string</a></li>
 <li class="level-3"><a href="#ext.string-4">string</a></li>
+<li class="level-3"><a href="#ext.float-3">float</a></li>
+<li class="level-3"><a href="#ext.float32-3">float32</a></li>
 <li class="level-3"><a href="#ext.int-3">int</a></li>
 <li class="level-3"><a href="#ext.int8-3">int8</a></li>
 <li class="level-3"><a href="#ext.int16-3">int16</a></li>
@@ -2605,8 +2615,8 @@ quadratic.</p>
 <li class="level-3"><a href="#ext.uint8-3">uint8</a></li>
 <li class="level-3"><a href="#ext.uint16-3">uint16</a></li>
 <li class="level-3"><a href="#ext.uint32-3">uint32</a></li>
-<li class="level-3"><a href="#ext.float-3">float</a></li>
-<li class="level-3"><a href="#ext.float32-3">float32</a></li>
+<li class="level-3"><a href="#ext.float-4">float</a></li>
+<li class="level-3"><a href="#ext.float32-4">float32</a></li>
 <li class="level-3"><a href="#ext.bool-3">bool</a></li>
 <li class="level-3"><a href="#ext.string-5">string</a></li>
 <li class="level-3"><a href="#ext.string-6">string</a></li>
@@ -2627,8 +2637,8 @@ quadratic.</p>
 <li class="level-3"><a href="#ext.uint8-4">uint8</a></li>
 <li class="level-3"><a href="#ext.uint16-4">uint16</a></li>
 <li class="level-3"><a href="#ext.uint32-4">uint32</a></li>
-<li class="level-3"><a href="#ext.float-4">float</a></li>
-<li class="level-3"><a href="#ext.float32-4">float32</a></li>
+<li class="level-3"><a href="#ext.float-5">float</a></li>
+<li class="level-3"><a href="#ext.float32-5">float32</a></li>
 <li class="level-3"><a href="#ext.string-10">string</a></li>
 <li class="level-3"><a href="#ext.char-6">char</a></li>
 <li class="level-3"><a href="#ext.bool-4">bool</a></li>

@@ -255,6 +255,13 @@
     println(<span class="str">f"</span><span class="str">wrap=</span>{wrapped}<span class="str"> sat=</span>{clamped}<span class="str"> checked=</span>{maybe ?? <span class="num">0</span>}<span class="str">"</span>);
 }</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <pre class="output"><code>wrap=4 sat=255 checked=0</code></pre>
+<h3 id="min-max-and-fma-on-floats"><code>min</code>, <code>max</code> and <code>fma</code> on floats<a class="heading-anchor" href="#min-max-and-fma-on-floats" aria-label="Link to this section">#</a></h3>
+<p><code>std.math</code>'s <code>min</code> and <code>max</code>, and the iterators' <code>min()</code> and <code>max()</code>, give the same result for
+floats in any order: NaN when either value is NaN, and <code>-0.0</code> counts as less than <code>0.0</code>. A build
+with <code>fastMath</code> does not promise this.</p>
+<p><code>fma(a, b, c)</code> is <code>a * b + c</code> with a single rounding, the same on every target. Where the processor
+the program is built for has no fused multiply-add instruction — the default on x86-64 — it is
+computed in software and is many times slower than writing <code>a * b + c</code>.</p>
 <h3 id="pure-constant-folding-and-symmetric-literal-adaptation">Pure constant folding and symmetric literal adaptation<a class="heading-anchor" href="#pure-constant-folding-and-symmetric-literal-adaptation" aria-label="Link to this section">#</a></h3>
 <p>Unsuffixed numeric literals—and pure expressions built solely out of literals—do not lock themselves prematurely to <code>int</code> or <code>float</code>. Instead, Lyric adapts them to the surrounding type context:</p>
 <ul>
@@ -478,6 +485,7 @@ parse=42 bad=-1</code></pre>
 <li class="level-2"><a href="#numbers">Numbers</a></li>
 <li class="level-3"><a href="#the-numeric-tower">The numeric tower</a></li>
 <li class="level-3"><a href="#checked-wrapping-and-saturating-arithmetic">Checked, wrapping, and saturating arithmetic</a></li>
+<li class="level-3"><a href="#min-max-and-fma-on-floats">min, max and fma on floats</a></li>
 <li class="level-3"><a href="#pure-constant-folding-and-symmetric-literal-adaptation">Pure constant folding and symmetric literal adaptation</a></li>
 <li class="level-2"><a href="#booleans-characters-and-text">Booleans, characters, and text</a></li>
 <li class="level-3"><a href="#bool">bool</a></li>

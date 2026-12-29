@@ -31,6 +31,7 @@
 <li><a href="../../std/math/#fn.round">round()</a></li>
 <li><a href="../../std/math/#fn.trunc">trunc()</a></li>
 <li><a href="../../std/math/#fn.sqrt">sqrt()</a></li>
+<li><a href="../../std/math/#fn.fma">fma()</a></li>
 <li><a href="../../std/math/#fn.cbrt">cbrt()</a></li>
 <li><a href="../../std/math/#fn.exp">exp()</a></li>
 <li><a href="../../std/math/#fn.ln">ln()</a></li>
@@ -80,8 +81,9 @@
 trigonometric and hyperbolic functions. The constants <a href="../../std/math/#const.pi">pi</a>, <a href="../../std/math/#const.e">e</a> and <a href="../../std/math/#const.tau">tau</a> are typed <code>float</code>;
 <code>math.pi as float32</code> gives the narrow width. What describes a number type itself stands at
 that type: <code>float.epsilon</code>, <code>int.max</code>, <code>x.isNan()</code>.</p>
-<p>The floating-point functions compute in <code>float</code> and round a <code>float32</code> result once, at the
-end; they give the same bits on every tier-1 target.</p>
+<p><a href="../../std/math/#fn.sqrt">sqrt</a>, <a href="../../std/math/#fn.abs">abs</a>, <a href="../../std/math/#fn.fma">fma</a>, <a href="../../std/math/#fn.min">min</a>, <a href="../../std/math/#fn.max">max</a>, <a href="../../std/math/#fn.floor">floor</a>, <a href="../../std/math/#fn.ceil">ceil</a>, <a href="../../std/math/#fn.round">round</a> and <a href="../../std/math/#fn.trunc">trunc</a> are built in and
+work in the argument's own width. The other floating-point functions compute in <code>float</code> and
+round a <code>float32</code> result once, at the end. All give the same bits on every tier-1 target.</p>
 <h4 id="examples">Examples</h4>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
 <span class="kw">import</span> std.math;
@@ -100,12 +102,16 @@ println(math.max(<span class="num">7</span>, <span class="num">3</span>));</code
 <section class="member" id="fn.min">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> min&lt;<span class="ty">T</span> :: [<a href="../../std/core/Ordered/"><span class="ty">Ordered</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
 <p>Returns the lesser of <code>a</code> and <code>b</code>.</p>
-<p>Returns <code>a</code> when the two are equal, and when they are unordered (a NaN).</p>
+<p>For <code>float</code> and <code>float32</code>: NaN when either is NaN, and <code>-0.0</code> is less than <code>0.0</code>, whichever
+side each stands on. A profile with <code>fastMath</code> does not guarantee these two promises.</p>
+<p>For any other type: <code>a</code> when the two are equal, and when they are unordered.</p>
 </section>
 <section class="member" id="fn.max">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> max&lt;<span class="ty">T</span> :: [<a href="../../std/core/Ordered/"><span class="ty">Ordered</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
 <p>Returns the greater of <code>a</code> and <code>b</code>.</p>
-<p>Returns <code>a</code> when the two are equal, and when they are unordered (a NaN).</p>
+<p>For <code>float</code> and <code>float32</code>: NaN when either is NaN, and <code>0.0</code> is greater than <code>-0.0</code>, whichever
+side each stands on. A profile with <code>fastMath</code> does not guarantee these two promises.</p>
+<p>For any other type: <code>a</code> when the two are equal, and when they are unordered.</p>
 </section>
 <section class="member" id="fn.gcd">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> gcd&lt;<span class="ty">T</span> :: [<a href="../../std/core/Integer/"><span class="ty">Integer</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
@@ -147,6 +153,15 @@ extrapolates beyond the two.</p>
 <section class="member" id="fn.sqrt">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> sqrt&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
 <p>Returns the square root of <code>x</code>; NaN below zero.</p>
+</section>
+<section class="member" id="fn.fma">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> fma&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(a: <span class="ty">T</span>, b: <span class="ty">T</span>, c: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
+<p>Returns <code>a * b + c</code>, rounded once.</p>
+<p>The result is the exact product plus <code>c</code>, rounded to the nearest value of the type: for
+<code>float32</code> to the nearest <code>float32</code>, not by way of <code>float</code>. A NaN result is <code>float.nan</code>.</p>
+<p>Every target gives the same bits. Where the processor the program is built for has no fused
+multiply-add — the default for x86-64 — the result is computed in software, which is many
+times slower than <code>a * b + c</code>.</p>
 </section>
 <section class="member" id="fn.cbrt">
 <pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> cbrt&lt;<span class="ty">T</span> :: [<a href="../../std/core/Float/"><span class="ty">Float</span></a>]&gt;(x: <span class="ty">T</span>): <span class="ty">T</span></code></pre>
@@ -412,6 +427,7 @@ extrapolates beyond the two.</p>
 <li class="level-3"><a href="#fn.round">round</a></li>
 <li class="level-3"><a href="#fn.trunc">trunc</a></li>
 <li class="level-3"><a href="#fn.sqrt">sqrt</a></li>
+<li class="level-3"><a href="#fn.fma">fma</a></li>
 <li class="level-3"><a href="#fn.cbrt">cbrt</a></li>
 <li class="level-3"><a href="#fn.exp">exp</a></li>
 <li class="level-3"><a href="#fn.ln">ln</a></li>
