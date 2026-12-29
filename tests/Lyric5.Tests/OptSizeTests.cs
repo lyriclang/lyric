@@ -4,7 +4,7 @@ using static Lyric5.Tests.PackageFixture;
 namespace Lyric5.Tests;
 
 /// <summary>
-/// <c>opt = "size"</c> (13 SC1): the C compiler optimizes for a small binary. The switches other
+/// <c>opt = "size"</c>: the C compiler optimizes for a small binary. The switches other
 /// languages have for that — <c>strip</c>, <c>panic</c> — say what Lyric has instead.
 /// </summary>
 [Collection("console")]

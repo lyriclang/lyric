@@ -39,7 +39,7 @@ public static partial class Profiles
         return false;
     }
 
-    /// <summary>What to say for a switch other toolchains have and Lyric does not (13 SC1).</summary>
+    /// <summary>What to say for a switch other toolchains have and Lyric does not.</summary>
     public static readonly IReadOnlyDictionary<string, string> Instead = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["strip"] = "debugInfo = false leaves the debug information out of the binary",
