@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace Lyric5.Toolchain;
 
@@ -147,8 +148,8 @@ public static class ProcessRunner
 
     /// <summary>Runs <paramref name="file"/> with an empty standard input — what it reads ends at
     /// once, so nothing waits on the caller's — and answers its exit code and both streams. A
-    /// process that outlives <paramref name="timeout"/> is killed, and the exception carries the
-    /// end of what it wrote.</summary>
+    /// process that outlives <paramref name="timeout"/> is killed, and the exception carries what
+    /// it looked like before that — see <see cref="State"/> — and the end of what it wrote.</summary>
     public static Result Run(string file, IEnumerable<string> arguments, TimeSpan timeout, string? workingDirectory = null,
         IReadOnlyDictionary<string, string>? environment = null)
     {
@@ -170,25 +171,124 @@ public static class ProcessRunner
 
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"could not start {file}");
         process.StandardInput.Close();
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
+        var stdout = new Reading(process.StandardOutput, "stdout");
+        var stderr = new Reading(process.StandardError, "stderr");
         if (!process.WaitForExit(timeout))
         {
+            var state = State(process, stdout, stderr);
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             process.WaitForExit(TimeSpan.FromSeconds(15));
             throw new TimeoutException($"{file} did not finish within {timeout.TotalSeconds:0} s"
-                + Tail("stdout", stdout) + Tail("stderr", stderr));
+                + state + Tail(stdout) + Tail(stderr));
         }
         process.WaitForExit();
-        return new Result(process.ExitCode, stdout.Result, stderr.Result);
+        stdout.Join();
+        stderr.Join();
+        return new Result(process.ExitCode, stdout.Text, stderr.Text);
     }
 
-    /// <summary>The last lines a killed process wrote to one stream, where the stream has closed.</summary>
-    private static string Tail(string name, Task<string> stream)
+    /// <summary>One redirected stream of a child, read on a thread of its own. Not with the
+    /// stream's asynchronous reads: those need a thread of the pool, and in a process whose pool is
+    /// busy — a test suite, a parallel build — nobody then read, so a child that had filled its
+    /// pipe (4 KiB on Windows) waited in its write until it was killed.</summary>
+    private sealed class Reading
     {
-        if (!stream.Wait(TimeSpan.FromSeconds(15)) || stream.Result.Length == 0) return "";
-        var lines = stream.Result.TrimEnd().Split('\n');
-        return $"\n--- {name}, its last lines:\n" + string.Join('\n', lines[Math.Max(0, lines.Length - 20)..]);
+        private readonly StringBuilder _text = new();
+        private readonly Thread _thread;
+
+        public Reading(StreamReader stream, string name)
+        {
+            Name = name;
+            _thread = OwnThread(name, () =>
+            {
+                var chunk = new char[4096];
+                int read;
+                while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+                {
+                    lock (_text) _text.Append(chunk, 0, read);
+                }
+            });
+        }
+
+        public string Name { get; }
+
+        /// <summary>What has been read so far.</summary>
+        public string Text
+        {
+            get { lock (_text) return _text.ToString(); }
+        }
+
+        public void Join() => _thread.Join();
+
+        public void Join(TimeSpan limit) => _thread.Join(limit);
+    }
+
+    /// <summary>A thread of its own that reads a child's stream to its end; a stream closed
+    /// under it, when the process is given up, ends it too.</summary>
+    private static Thread OwnThread(string stream, Action read)
+    {
+        var thread = new Thread(() =>
+        {
+            try { read(); }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException) { }
+        }) { IsBackground = true, Name = "a child's " + stream };
+        thread.Start();
+        return thread;
+    }
+
+    /// <summary>What a process that did not end looks like, taken before it is killed: its age
+    /// and CPU time, each thread's state, how much of its output was read, and this process's
+    /// thread pool. A value the system does not give is named as such; none of them waits.</summary>
+    private static string State(Process process, Reading stdout, Reading stderr)
+    {
+        var report = new StringBuilder("\n--- before it was killed:");
+        void Line(Func<string> text)
+        {
+            try { report.Append('\n').Append(text()); }
+            catch (Exception exception) { report.Append("\nnot known: ").Append(exception.Message); }
+        }
+
+        Line(() => $"process {process.Id}, age {(DateTime.Now - process.StartTime).TotalSeconds:0.0} s");
+        Line(() => $"CPU time {process.TotalProcessorTime.TotalSeconds:0.00} s");
+        Line(() =>
+        {
+            process.Refresh();
+            var threads = process.Threads.Cast<ProcessThread>().ToList();
+            var lines = new StringBuilder($"{threads.Count} threads");
+            foreach (var thread in threads.Take(32))
+            {
+                lines.Append($"\n  thread {thread.Id}: {Known(() => thread.ThreadState.ToString())}");
+                if (Known(() => thread.ThreadState.ToString()) == nameof(System.Diagnostics.ThreadState.Wait))
+                    lines.Append($" ({Known(() => thread.WaitReason.ToString())})");
+                lines.Append($", CPU {Known(() => $"{thread.TotalProcessorTime.TotalSeconds:0.00} s")}");
+            }
+            return lines.ToString();
+        });
+        Line(() => $"read so far: stdout {Utf8.GetByteCount(stdout.Text)} bytes, stderr {Utf8.GetByteCount(stderr.Text)} bytes");
+        Line(() =>
+        {
+            ThreadPool.GetAvailableThreads(out var free, out _);
+            ThreadPool.GetMaxThreads(out var most, out _);
+            return $"this process's thread pool: {ThreadPool.ThreadCount} threads, {free} of {most} free, {ThreadPool.PendingWorkItemCount} work items queued";
+        });
+        return report.ToString();
+    }
+
+    private static string Known(Func<string> value)
+    {
+        try { return value(); }
+        catch (Exception) { return "not known"; }
+    }
+
+    /// <summary>The last lines a killed process wrote to one stream. A stream that does not close —
+    /// another process holds it — is given up after a while, and what was read is shown.</summary>
+    private static string Tail(Reading stream)
+    {
+        stream.Join(TimeSpan.FromSeconds(15));
+        var text = stream.Text;
+        if (text.Length == 0) return "";
+        var lines = text.TrimEnd().Split('\n');
+        return $"\n--- {stream.Name}, its last lines:\n" + string.Join('\n', lines[Math.Max(0, lines.Length - 20)..]);
     }
 
     /// <summary>Runs a program on the caller's own console — its output is the user's, not the
@@ -232,13 +332,20 @@ public static class ProcessRunner
         foreach (var (name, value) in environment ?? new Dictionary<string, string>()) info.Environment[name] = value;
         using var process = new Process { StartInfo = info };
         var gate = new object();
-        process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (gate) output(e.Data); };
-        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (gate) error(e.Data); };
         if (!process.Start()) throw new InvalidOperationException($"could not start {file}");
         process.StandardInput.Close();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+        Thread Lines(StreamReader stream, string name, Action<string> each) => OwnThread(name, () =>
+        {
+            while (stream.ReadLine() is { } line)
+            {
+                lock (gate) each(line);
+            }
+        });
+        var outputs = Lines(process.StandardOutput, "stdout", output);
+        var errors = Lines(process.StandardError, "stderr", error);
         process.WaitForExit();
+        outputs.Join();
+        errors.Join();
         return process.ExitCode;
     }
 
