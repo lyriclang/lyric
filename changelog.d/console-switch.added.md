@@ -1,1 +1,1 @@
-- `console = false` in `[[bin]]` of `lyric.toml` makes a Windows program that opens no console window. `lyric run` still shows what it writes, and a panic that would reach nobody is shown in a window. Other targets take the key and change nothing.
+- `console = false` in `[[bin]]` of `lyric.toml` makes a Windows program that opens no console window. `lyric run` still shows what it writes. Other targets take the key and change nothing.

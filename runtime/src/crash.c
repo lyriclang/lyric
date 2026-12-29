@@ -244,7 +244,6 @@ static LONG WINAPI lyr_crash_on_exception(EXCEPTION_POINTERS *pointers) {
     size_t header = crash_header(what);
     size_t frames = lyr_trace_format(report + header, sizeof report - header, &fault);
     lyr_write_stderr(report, header + frames);
-    lyr_panic_window(report, header + frames);
     /* Ends as an unhandled exception would, with its code, but without the error-reporting dialog. */
     TerminateProcess(GetCurrentProcess(), code);
     return EXCEPTION_CONTINUE_SEARCH;
@@ -276,7 +275,6 @@ static void lyr_crash_on_abort(int sig) {
     size_t header = crash_header("abort");
     size_t frames = lyr_trace_format(report + header, sizeof report - header, NULL);
     lyr_write_stderr(report, header + frames);
-    lyr_panic_window(report, header + frames);
 }
 
 void lyr_crash_install(void) {

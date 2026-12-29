@@ -48,59 +48,6 @@ LYR_NORETURN static void lyr_panic_wait(void) {
     }
 }
 
-#ifdef _WIN32
-static wchar_t window_text[8 * 1024];
-static wchar_t window_title[MAX_PATH];
-
-/* A window program started from the desktop or a console has no stream to write to. */
-static int reaches_nobody(void) {
-    const char *image = (const char *)GetModuleHandleW(NULL);
-    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)image;
-    const IMAGE_NT_HEADERS *headers = (const IMAGE_NT_HEADERS *)(image + dos->e_lfanew);
-    if (headers->OptionalHeader.Subsystem != IMAGE_SUBSYSTEM_WINDOWS_GUI) return 0;
-    HANDLE stream = GetStdHandle(STD_ERROR_HANDLE);
-    return stream == NULL || stream == INVALID_HANDLE_VALUE || GetFileType(stream) == FILE_TYPE_UNKNOWN;
-}
-
-/* user32 is loaded only here: no program depends on it for this. */
-static DWORD WINAPI show_window(LPVOID unused) {
-    (void)unused;
-    HMODULE user32 = LoadLibraryW(L"user32.dll");
-    if (user32 == NULL) return 0;
-    typedef int(WINAPI * MessageBoxFn)(HWND, LPCWSTR, LPCWSTR, UINT);
-    MessageBoxFn box = (MessageBoxFn)(void *)GetProcAddress(user32, "MessageBoxW");
-    if (box) box(NULL, window_text, window_title, MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
-    return 0;
-}
-
-void lyr_panic_window(const char *text, size_t len) {
-    /* a program's own main only: a host, and what it links the library into, is not asked for */
-    if (!lyr_process_args() || atomic_load(&hook) || !reaches_nobody()) return;
-    /* the window stays small: the report's first lines */
-    size_t shown = 0;
-    for (int lines = 0; shown < len && lines < 25; shown++)
-        if (text[shown] == '\n') lines++;
-    int wide = MultiByteToWideChar(CP_UTF8, 0, text, (int)shown, window_text,
-                                   (int)(sizeof window_text / sizeof *window_text) - 1);
-    window_text[wide > 0 ? wide : 0] = 0;
-    wchar_t path[MAX_PATH];
-    DWORD got = GetModuleFileNameW(NULL, path, MAX_PATH);
-    const wchar_t *name = path;
-    for (DWORD i = 0; i < got && i < MAX_PATH; i++)
-        if (path[i] == L'\\') name = path + i + 1;
-    lstrcpynW(window_title, got > 0 && got < MAX_PATH ? name : L"panic", MAX_PATH);
-    /* a thread of its own: the panicking one pumps no messages into the program's windows */
-    HANDLE thread = CreateThread(NULL, 0, show_window, NULL, 0, NULL);
-    if (thread == NULL) return;
-    LYR_GC_ENTER_SAFE();
-    WaitForSingleObject(thread, INFINITE);
-    LYR_GC_LEAVE_SAFE();
-    CloseHandle(thread);
-}
-#else
-void lyr_panic_window(const char *text, size_t len) { (void)text; (void)len; }
-#endif
-
 /* The report and the end: the frames given, or those of where the panic stands. */
 LYR_NORETURN static void report_and_end(const char *code, const char *message, const LyrFault *fault, int in_handler,
                                         const char *trace) {
@@ -134,7 +81,6 @@ LYR_NORETURN static void report_and_end(const char *code, const char *message, c
         LyrPanicInfo info = { code, message_copy, report + header };
         given(&info, atomic_load(&hook_context));
     }
-    lyr_panic_window(report, header + frames);
     /* exit runs the C library's handlers (flushing a C host's stdio); from a signal handler only
      * _Exit is safe. */
     if (in_handler) _Exit(101);

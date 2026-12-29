@@ -9,8 +9,8 @@ namespace Lyric5.Tests;
 
 /// <summary>
 /// <c>console = false</c> in <c>[[bin]]</c>: on Windows the program opens no console window.
-/// What it writes still arrives where its streams lead, and a panic that would reach nobody is
-/// shown in a window.
+/// What it writes still arrives where its streams lead; with none it is lost, and the program
+/// ends as every program does.
 /// </summary>
 [Collection("console")]
 public class ConsoleSwitchTests
@@ -158,50 +158,59 @@ public class ConsoleSwitchTests
         Assert.Equal("done", error.ToString());
     }
 
+    /// <summary>Started with no standard streams — from the desktop, as a service —, the report has
+    /// nowhere to go: the program ends with its code and waits for nobody.</summary>
     [Theory]
-    [InlineData(Panics, "the editor gave up", 101)]
-    [InlineData(Overflows, "stack overflow", null)]
-    public void A_panic_that_reaches_nobody_is_shown_in_a_window(string editor, string says, int? code)
+    [InlineData(Panics)]
+    [InlineData(Overflows)]
+    public void Without_streams_a_panic_ends_the_program(string editor)
     {
         if (!WindowsWithZig) return;
         var dir = AppPackage(editor: editor);
         var (exit, _, error) = Run("build", "-C", dir);
         Assert.True(exit == 0, error);
 
-        using var program = NoStreams.Start(Binary(dir, "editor"));
-        var shown = program.WaitForWindow(TimeSpan.FromSeconds(60));
-        Assert.True(shown is not null, "no window came");
-        Assert.Contains(says, shown);
-        var ended = program.ExitCode(TimeSpan.FromSeconds(60));
-        if (code is { } expected) Assert.Equal(expected, ended);
+        using var program = NoStreams.Start(Binary(dir, "editor"), dir);
+        Assert.Equal(101, program.ExitCode(TimeSpan.FromSeconds(30)));
     }
 
-    /// <summary>A console program asks for no window, whatever its streams.</summary>
+    /// <summary>The Book's way to keep that report: a hook the package's own C sets.</summary>
     [Fact]
-    public void A_console_program_shows_none()
+    public void A_hook_of_the_packages_C_keeps_the_report()
     {
         if (!WindowsWithZig) return;
-        var dir = AppPackage(Manifest.Replace("console = false", "console = true"), Panics);
+        const string hook = "#include <lyr/panic.h>\n#include <stdio.h>\n\n"
+            + "static void write_report(const LyrPanicInfo *info, void *context) {\n    (void)context;\n"
+            + "    FILE *log = fopen(\"panic.log\", \"a\");\n    if (log == NULL) return;\n"
+            + "    fprintf(log, \"panic [%s]: %s\\n%s\", info->code, info->message, info->backtrace);\n"
+            + "    fclose(log);\n}\n\n"
+            + "void keep_panic_reports(void) { lyr_set_panic_hook(write_report, NULL); }\n";
+        const string editor = "extern \"C\" {\n    fn keep_panic_reports(): void;\n}\n\n"
+            + "fn main(): void {\n    keep_panic_reports();\n    panic(\"the editor gave up\");\n}\n";
+        var dir = Package(("lyric.toml", Manifest + "\n[native]\nsources = [\"native/*.c\"]\n"),
+            ("src/main.lyr", Says), ("src/editor.lyr", editor), ("native/log.c", hook));
         var (exit, _, error) = Run("build", "-C", dir);
         Assert.True(exit == 0, error);
 
-        using var program = NoStreams.Start(Binary(dir, "editor"));
-        Assert.Equal(101, program.ExitCode(TimeSpan.FromSeconds(60)));
+        using var program = NoStreams.Start(Binary(dir, "editor"), dir);
+        Assert.Equal(101, program.ExitCode(TimeSpan.FromSeconds(30)));
+        var kept = File.ReadAllText(Path.Combine(dir, "panic.log"));
+        Assert.Contains("panic [LYR-RT0008]: the editor gave up", kept);
+        Assert.Contains("    at ", kept);
     }
 
-    /// <summary>A program started with no standard streams, as one started from the desktop is, and
-    /// the message box it may open.</summary>
+    /// <summary>A program started with no standard streams, as one started from the desktop is.</summary>
     private sealed class NoStreams : IDisposable
     {
         private readonly Process _process;
         private NoStreams(Process process) => _process = process;
 
-        public static NoStreams Start(string file)
+        public static NoStreams Start(string file, string directory)
         {
             var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Flags = 0x100 /* STARTF_USESTDHANDLES, all none */ };
             var command = new StringBuilder($"\"{file}\"");
             // DETACHED_PROCESS: a console program gets no console of the test's to write to
-            if (!CreateProcessW(null, command, 0, 0, false, 0x8, 0, null, ref startup, out var made))
+            if (!CreateProcessW(null, command, 0, 0, false, 0x8, 0, directory, ref startup, out var made))
                 throw new InvalidOperationException($"could not start {file}: {Marshal.GetLastWin32Error()}");
             var process = Process.GetProcessById(made.ProcessId);
             _ = process.SafeHandle; // held, so that the exit code can be asked for after the end
@@ -210,42 +219,9 @@ public class ConsoleSwitchTests
             return new NoStreams(process);
         }
 
-        /// <summary>The text of the program's message box, which is then closed; <c>null</c> where
-        /// none came before the program ended or the time was up.</summary>
-        public string? WaitForWindow(TimeSpan limit)
-        {
-            var until = DateTime.UtcNow + limit;
-            while (DateTime.UtcNow < until && !_process.HasExited)
-            {
-                string? text = null;
-                EnumWindows((window, _) =>
-                {
-                    GetWindowThreadProcessId(window, out var owner);
-                    if (owner != _process.Id || Class(window) != "#32770") return true;
-                    var said = new StringBuilder();
-                    EnumChildWindows(window, (child, _) =>
-                    {
-                        if (Class(child) == "Static")
-                        {
-                            var line = new StringBuilder(8192);
-                            GetWindowTextW(child, line, line.Capacity);
-                            said.Append(line);
-                        }
-                        return true;
-                    }, 0);
-                    text = said.ToString();
-                    PostMessageW(window, 0x10 /* WM_CLOSE */, 0, 0);
-                    return false;
-                }, 0);
-                if (!string.IsNullOrEmpty(text)) return text;
-                Thread.Sleep(100);
-            }
-            return null;
-        }
-
         public int ExitCode(TimeSpan limit)
         {
-            Assert.True(_process.WaitForExit(limit), "the program did not end: a window waits for an answer?");
+            Assert.True(_process.WaitForExit(limit), "the program did not end");
             return _process.ExitCode;
         }
 
@@ -254,15 +230,6 @@ public class ConsoleSwitchTests
             if (!_process.HasExited) _process.Kill();
             _process.Dispose();
         }
-
-        private static string Class(nint window)
-        {
-            var name = new StringBuilder(64);
-            GetClassNameW(window, name, name.Capacity);
-            return name.ToString();
-        }
-
-        private delegate bool WindowVisitor(nint window, nint state);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct StartupInfo
@@ -286,11 +253,5 @@ public class ConsoleSwitchTests
             nint threadAttributes, bool inherit, uint flags, nint environment, string? directory, ref StartupInfo startup,
             out ProcessInformation made);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(nint handle);
-        [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor visit, nint state);
-        [DllImport("user32.dll")] private static extern bool EnumChildWindows(nint parent, WindowVisitor visit, nint state);
-        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int process);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder name, int count);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextW(nint window, StringBuilder text, int count);
-        [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
     }
 }
