@@ -1561,6 +1561,7 @@ public sealed partial class TypeChecker
                     ? early : CheckExpr(field.Value, scope, ft);
                 CheckAssignable(field.Value, given, ft, field.Span);
                 CheckBitsValue(fs, field.Value);
+                if (IsBits(ts)) RefuseNullInBits(fs, field.Value, given);
             }
             else
             {

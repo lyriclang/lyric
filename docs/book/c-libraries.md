@@ -179,7 +179,8 @@ fn main(): void {
 
 A field is a `bool` of one bit, an integer of as many bits as its range has — a signed one carries its sign — or an
 enum whose variants carry nothing. A variant's bits are the integer it has (`= 2`), else its position. Where not
-every pattern of the range names a variant, the field is `?E`, and `null` is what the others read as. Bit ranges do
+every pattern of the range names a variant, the field is `?E`, and `null` is what the others read as; it is
+written an `E`, never `null`. Bit ranges do
 not overlap, and the compiler computes the shifts itself, so the layout is the same on every target.
 
 An omitted field is zero bits. Writing a field leaves every other bit, those no field names too. A number that

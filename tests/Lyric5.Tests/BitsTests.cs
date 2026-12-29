@@ -66,7 +66,8 @@ public class BitsTests
                 println(f"{control_read(&c)}");
                 c.mode += 2u8;
                 c.ready = false;
-                c.speed = null;
+                c.speed ??= Speed.Slow;
+                c.speed = Speed.Fast;
                 c.offset = 7i8;
                 println(show(c));
                 control_set(&c, 0xFFFFFFFFu32);
@@ -96,7 +97,7 @@ public class BitsTests
                 Path.Combine(dir, "out", "debug", host.Triple, "app" + host.ExecutableSuffix), [], TimeSpan.FromMinutes(1));
             Assert.NotEqual(0, ran.ExitCode);
             Assert.Contains("4\ntrue 5 fast -3 700 45878683\ntrue 3 turbo -8 65535 4294903847\n4294903847\n"
-                + "false 5 none 7 65535 4294903610\ntrue 7 none -1 65535 4294967295\n7 1 65538 0\ntrue 6 131085\n",
+                + "false 5 fast 7 65535 4294903578\ntrue 7 none -1 65535 4294967295\n7 1 65538 0\ntrue 6 131085\n",
                 ran.Stdout.Replace("\r", ""));
             Assert.Contains("LYR-RT0008]: a value does not fit the 3 bits of 'mode'", ran.Stderr);
         }
@@ -134,11 +135,17 @@ public class BitsTests
     [InlineData("fn f(): void { let c = C { mode = 8u8 }; }", "LYR-SEM0099]: 'mode' is 3 bits and holds 0 to 7, not 8")]
     [InlineData("fn f(): void { var c = C {}; c.mode = 9; }", "LYR-SEM0099]: 'mode' is 3 bits and holds 0 to 7, not 9")]
     [InlineData("fn f(c: C): void { let d = c with { ready = true }; }", "LYR-SEM0116]")]
-    [InlineData("fn f(c: C): void { let e = c == c; }", "LYR-SEM0059]")]
+    [InlineData("fn f(c: C): void { let e = c == c; }", "write 'extend C :: [Equatable]'")]
     [InlineData("fn f(c: C): void { match (c) { C { mode = 1u8 } => {}, _ => {} } }", "LYR-SEM0031]: 'C' is no struct")]
     [InlineData("fn f(c: C): void { let w = c as uint8; }", "LYR-SEM0006]")]
     [InlineData("fn f(): void { let c = C {}; c.ready = true; }", "LYR-SEM0019]")]
     [InlineData("fn set(&v: uint8): void { v = 1u8; }\nfn f(): void { var c = C {}; set(&c.mode); }", "'mode' is bits of 'C' and has no address")]
+    [InlineData("fn f(): void { var c = C {}; c.speed = null; }\n", "'speed' is written a 'T': 'null' is only read")]
+    [InlineData("fn f(o: ?T): void { var c = C {}; c.speed = o; }", "'speed' is written a 'T'")]
+    [InlineData("fn f(o: ?T): void { var c = C {}; c.speed ??= o; }", "'speed' is written a 'T'")]
+    [InlineData("fn f(): void { let c = C { speed = null }; }", "'speed' is written a 'T'")]
+    [InlineData("fn f(p: *mut C): void { unsafe { p.speed = null; } }", "'speed' is written a 'T'")]
+    [InlineData("fn f(p: *mut C): void { unsafe { p.mode = 9; } }", "holds 0 to 7, not 9")]
     [InlineData("bits E { a: S at 0..=1 }", "LYR-PAR")]
     [InlineData("bits E: uint32 { a: S at 0..=1 }", "LYR-SEM0099]: 'bits E' holds no 'S' in 2 bits: not every pattern names a variant")]
     [InlineData("bits E: uint32 { a: ?T at 0 }", "LYR-SEM0099]: 'bits E' holds no '?T' in 1 bit: every pattern names a variant")]
@@ -153,7 +160,7 @@ public class BitsTests
         var dir = Program($$"""
             enum S { A, B, D }
             enum T { A, B }
-            bits C: uint32 { ready: bool at 0, mode: uint8 at 1..=3 }
+            bits C: uint32 { ready: bool at 0, mode: uint8 at 1..=3, speed: ?T at 4..=5 }
 
             {{lyric}}
 

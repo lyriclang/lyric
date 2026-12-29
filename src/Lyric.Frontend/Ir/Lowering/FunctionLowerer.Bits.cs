@@ -208,20 +208,9 @@ internal sealed partial class FunctionLowerer
         var done = _b.NewBlock();
         var patterns = field.Patterns!;
 
+        // a '?E' field is written an 'E': the checker refuses 'null' and a '?E' value
         if (field.Type is IrOptionalType optional)
         {
-            var some = _b.NewBlock();
-            var none = _b.NewBlock();
-            var there = _slots.NewTemp(BoolType);
-            _b.Emit(new OptIsSome(there, value, span));
-            _b.Seal(new CondBranch(there, some, none, span));
-            _b.SwitchTo(none);
-            // 'null' is written as the first pattern no variant has
-            var free = 0UL;
-            while (patterns.Contains(free)) free++;
-            _b.Emit(new StoreLocal(result, Number(free, Wide, span), span));
-            _b.Seal(new Branch(done, span));
-            _b.SwitchTo(some);
             var inner = _slots.NewTemp(optional.Inner);
             _b.Emit(new OptGet(inner, value, optional.Inner, span));
             value = inner;

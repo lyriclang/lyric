@@ -100,7 +100,8 @@ public sealed partial class TypeChecker
     /// <summary>The field of a <c>bits</c> type that an access reads or writes.</summary>
     private FieldSymbol? BitsFieldAt(MemberExpr member) =>
         _result.TypeOf(member.Target) is { } holder
-        && (holder is PointerType ? null : holder) is NamedRef { Symbol: var type } && IsBits(type)
+        && (PointerTypes.TryRead(holder, out var pointee, out _) ? pointee : holder) is NamedRef { Symbol: var type }
+        && IsBits(type)
             ? type.Members.LookupLocal(member.Member) as FieldSymbol
             : null;
 
@@ -110,6 +111,16 @@ public sealed partial class TypeChecker
             && IsBits(type) && type.Members.LookupLocal(member.Member) is FieldSymbol)
             _de.Report("LYR-SEM0099", Severity.Error, member.Span,
                 $"'?.' reads no field of 'bits {type.Name}': narrow first");
+    }
+
+    /// <summary>A <c>?E</c> field reads <c>null</c> for bits no variant has, and is written a real
+    /// value: what <c>null</c> would be in bits, nobody has said.</summary>
+    private void RefuseNullInBits(FieldSymbol field, Expr value, LyrType given)
+    {
+        if (FieldType(field) is Optional { Inner: var held } && given is Optional or NullType)
+            _de.Report("LYR-SEM0099", Severity.Error, value.Span,
+                $"'{field.Name}' is written a '{TypeFacts.Display(held)}': 'null' is only read, for bits no variant has. "
+                + "Narrow the value first, or write the integer with 'as'");
     }
 
     /// <summary>A number written for a field that is too large for its bits.</summary>

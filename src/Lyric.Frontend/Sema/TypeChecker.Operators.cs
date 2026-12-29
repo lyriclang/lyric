@@ -420,7 +420,10 @@ public sealed partial class TypeChecker
                 : [];
             _de.Report("LYR-SEM0059", Severity.Error, b.Span,
                 $"'{op}' is not defined for '{TypeFacts.Display(l)}' — equality comes from "
-                + $"'Equatable': declare the type with ':: [Equatable]' "
+                // a 'union' and a 'bits' declaration have no place for a list of interfaces
+                + (TypeFacts.SymbolOf(l) is { } shared && (IsUnion(shared) || IsBits(shared))
+                    ? $"'Equatable': write 'extend {shared.Name} :: [Equatable]' "
+                    : "'Equatable': declare the type with ':: [Equatable]' ")
                 + $"and a 'fn equals(o: {TypeFacts.Display(l)}): bool'", identity);
             return;
         }
@@ -1221,6 +1224,8 @@ public sealed partial class TypeChecker
         // The lvalue and mutability check happens in SemaRules; only type compatibility here.
         CheckAssignable(a.Value, value, targetType, a.Span);
         if (targetSym is not null) _narrowed.Remove(targetSym); // a reassignment drops the narrowing
+        if (a.Operator is null or BinaryOp.Coalesce && a.Target is MemberExpr bit && BitsFieldAt(bit) is { } written2)
+            RefuseNullInBits(written2, a.Value, value);
         return targetType;
     }
 
