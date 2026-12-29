@@ -325,12 +325,12 @@ public static partial class Program
         }
         if (values.TryGetValue("--opt", out var opt))
         {
-            if (opt is not ("0" or "1" or "2" or "3"))
+            if (opt is not ("0" or "1" or "2" or "3" or "size"))
             {
-                Unknown($"'--opt' is a level from 0 to 3, not '{opt}'");
+                Unknown($"'--opt' is a level from 0 to 3 or size, not '{opt}'");
                 return null;
             }
-            profile = profile with { Opt = opt[0] - '0' };
+            profile = profile with { Opt = opt == "size" ? 2 : opt[0] - '0', OptSize = opt == "size" };
         }
         if (values.TryGetValue("--gc", out var gcName))
         {

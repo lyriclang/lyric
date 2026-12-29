@@ -187,6 +187,23 @@ Your code, the C of your packages and the runtime are compiled for it. A program
 
 A level is an error for a target that is not x86-64, and `native` for any target but the machine's own, so a cross build of a package whose profile names one passes `--target-cpu baseline`. Arithmetic gives the same results at every level: a higher one fuses no multiply and add on its own. `lyric doctor` says which level your machine reaches.
 
+### A small binary
+
+`opt = "size"` — or `--opt size` — has the C compiler optimize for size instead of speed, the runtime's code included. Together with `debugInfo = false` it gives the smallest program:
+
+```toml
+[profile.small]
+inherits = "release"
+opt = "size"
+debugInfo = false
+```
+
+```sh
+lyric build --profile small
+```
+
+A program that prints one line goes from about 270 KB to 90 KB on Windows. What it costs depends on the program: in the toolchain's own benchmarks some run as fast as with `release`, and those that spend their time in maps or parsing JSON about a quarter slower. There is no `strip` — `debugInfo = false` is the switch — and no `panic = "abort"`: a panic ends the program at once, nothing is unwound.
+
 During editing, `lyric check` runs parsing, name resolution, type checking, lints, and compile-time evaluation without emitting C or linking a binary — making it the fastest way to verify a change:
 
 ```sh

@@ -89,7 +89,7 @@ public static partial class Program
             settings.Add(new($"profile.{field}", read(profile), origin));
         }
         static string Bool(bool on) => on ? "true" : "false";
-        Field("opt", "--opt", p => p.Opt.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Field("opt", "--opt", p => p.OptName);
         Field("gc", "--gc", p => p.Gc.ToString().ToLowerInvariant());
         Field("debugInfo", "--debug-info", p => Bool(p.DebugInfo));
         Field("lto", "--lto", p => Bool(p.Lto));

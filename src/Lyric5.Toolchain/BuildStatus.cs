@@ -139,7 +139,7 @@ public static class BuildStatus
     /// <summary>A profile's key settings as the <c>Finished</c> line summarizes them.</summary>
     public static string ProfileSummary(BuildProfile profile)
     {
-        var details = new List<string> { $"opt {profile.Opt}" };
+        var details = new List<string> { $"opt {profile.OptName}" };
         if (profile.DebugInfo) details.Add("debug info");
         details.Add(profile.OverflowChecks ? "checked" : "wrapping");
         if (profile.Lto) details.Add("lto");

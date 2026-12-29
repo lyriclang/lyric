@@ -8,7 +8,7 @@ namespace Lyric5.Build;
 /// <c>null</c> where it sets none — and, for a profile of the manifest's own, the one it inherits
 /// from.</summary>
 public sealed record ProfileSpec(string Name, string? Inherits, int? Opt, bool? DebugInfo, bool? Lto,
-    bool? DenyWarnings, bool? OverflowChecks, bool? FastMath, Collector? Gc, RuntimeLinkage? Runtime, string? TargetCpu, int Line);
+    bool? DenyWarnings, bool? OverflowChecks, bool? FastMath, Collector? Gc, RuntimeLinkage? Runtime, string? TargetCpu, int Line, bool OptSize = false);
 
 /// <summary>
 /// The profiles of a program: the four built in, changed by the root
@@ -39,6 +39,13 @@ public static partial class Profiles
         return false;
     }
 
+    /// <summary>What to say for a switch other toolchains have and Lyric does not (13 SC1).</summary>
+    public static readonly IReadOnlyDictionary<string, string> Instead = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["strip"] = "debugInfo = false leaves the debug information out of the binary",
+        ["panic"] = "a panic ends the program at once, so there is nothing to choose",
+    };
+
     /// <summary>The fields a profile table may set.</summary>
     public static readonly string[] Fields = ["opt", "debugInfo", "lto", "denyWarnings", "overflowChecks", "fastMath", "gc", "runtime", "targetCpu"];
 
@@ -57,6 +64,7 @@ public static partial class Profiles
         return over with
         {
             Opt = spec.Opt ?? over.Opt,
+            OptSize = spec.Opt is null ? over.OptSize : spec.OptSize,
             DebugInfo = spec.DebugInfo ?? over.DebugInfo,
             Lto = spec.Lto ?? over.Lto,
             DenyWarnings = spec.DenyWarnings ?? over.DenyWarnings,
@@ -91,13 +99,16 @@ public static partial class Profiles
                 throw Manifest.FailAt("LYR-PKG0002", file, Manifest.KeySpan(profiles, name), $"'{name}' is no profile name: a lowercase letter, then letters, digits, '_' and '-'");
             foreach (var key in table.Keys)
                 if (!Fields.Contains(key) && key != "inherits")
-                    throw Manifest.FailAt("LYR-PKG0003", file, Manifest.KeySpan(table, key), $"[profile.{name}] has no key '{key}'");
+                    throw Manifest.FailAt("LYR-PKG0003", file, Manifest.KeySpan(table, key),
+                        $"[profile.{name}] has no key '{key}'" + (Instead.TryGetValue(key, out var instead) ? $" — {instead}" : ""));
             int? opt = null;
+            var optSize = false;
             if (table.TryGet("opt", out var level))
             {
-                if (level is not long n || n is < 0 or > 3)
-                    throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "opt"), $"'opt' of [profile.{name}] is a level from 0 to 3");
-                opt = (int)n;
+                optSize = level is "size";
+                if (!optSize && (level is not long n || n is < 0 or > 3))
+                    throw Manifest.FailAt("LYR-PKG0002", file, Manifest.ValueSpan(table, "opt"), $"'opt' of [profile.{name}] is a level from 0 to 3 or \"size\"");
+                opt = optSize ? 2 : (int)(long)level;
             }
             bool? Flag(string key)
             {
@@ -142,7 +153,7 @@ public static partial class Profiles
                 throw Manifest.FailAt("LYR-PKG0002", file, Manifest.TableSpan(table),
                     $"[profile.{name}] is the manifest's own and inherits from a profile: inherits = \"release\"");
             specs[name] = new ProfileSpec(name, inherits, opt, Flag("debugInfo"), Flag("lto"), Flag("denyWarnings"),
-                Flag("overflowChecks"), Flag("fastMath"), gc, runtime, cpu, table.Line);
+                Flag("overflowChecks"), Flag("fastMath"), gc, runtime, cpu, table.Line, optSize);
         }
         // Every chain ends in a built-in profile.
         foreach (var spec in specs.Values.Where(s => s.Inherits is not null))

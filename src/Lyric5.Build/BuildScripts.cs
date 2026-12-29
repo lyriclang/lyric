@@ -328,7 +328,7 @@ public static class BuildScripts
     /// takes, for the target —, and <c>CFLAGS</c>, the profile's optimization.</summary>
     private static (string CC, string AR, string CFlags) CEnv(CCompiler compiler, Target target, BuildProfile profile, string dir)
     {
-        var cflags = profile.Opt > 0 ? $"-O{profile.Opt}" : "-O0 -g";
+        var cflags = profile.OptFlag == "-O0" ? "-O0 -g" : profile.OptFlag;
         // the script's C is for the CPU the program's is: zig's wrapper names it, another compiler
         // takes it in CFLAGS
         if (compiler.Kind != CCompilerKind.Zig)
