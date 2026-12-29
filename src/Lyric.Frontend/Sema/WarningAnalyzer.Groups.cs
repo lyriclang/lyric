@@ -63,7 +63,8 @@ internal sealed partial class WarningAnalyzer
 
     /// <summary>naming: types, their parameters and an enum's variants in PascalCase; functions,
     /// fields, parameters and locals in camelCase; modules in lower case. A leading <c>_</c> is
-    /// left out of the reading, and an <c>extern</c> function keeps the name its library gives it.</summary>
+    /// left out of the reading, and an <c>extern</c> function or type keeps the name its library
+    /// gives it.</summary>
     private void WarnNaming(ModuleSymbol module, Module ast)
     {
         var last = module.Path[^1];
@@ -123,7 +124,7 @@ internal sealed partial class WarningAnalyzer
             switch (decl)
             {
                 case FunctionDecl f when !f.IsMacro: Function(f); break;
-                case StructDecl s: Type(s.Name, s.NameSpan); Generics(s.Generics); Members(s.Members); break;
+                case StructDecl s when s.OpaqueIn is null: Type(s.Name, s.NameSpan); Generics(s.Generics); Members(s.Members); break;
                 case ClassDecl c: Type(c.Name, c.NameSpan); Generics(c.Generics); Members(c.Members); break;
                 case InterfaceDecl i: Type(i.Name, i.NameSpan); Generics(i.Generics); foreach (var f in i.Members) Function(f); break;
                 case EnumDecl e:

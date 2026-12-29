@@ -662,6 +662,14 @@ internal sealed partial class TypeTable
             $"'{_defs[enumId.Value].Name}' has no variant '{variantName}'", span);
     }
 
+    /// <summary>The type a field is declared with, as a value of it is held.</summary>
+    public IrType FieldTypeOf(FieldDecl field) => ValueOf(Lower(field.Type, field.Span));
+
+    private static IrScalar BackingScalar(string name) => name switch
+    {
+        "uint8" => IrScalar.U8, "uint16" => IrScalar.U16, "uint32" => IrScalar.U32, _ => IrScalar.U64,
+    };
+
     public TypeId Intern(TypeSymbol symbol) => Intern(symbol, []);
 
     /// <summary>
@@ -826,8 +834,15 @@ internal sealed partial class TypeTable
                 types[i] = ValueOf(Lower(fields[i].Type, fields[i].Span));
             }
 
+            // a 'bits' value is its integer: the fields are read and written by shifting
+            if (symbol.Declaration is StructDecl { Backing: NamedType { Path: [var stored] } })
+                (types, names) = ([new IrScalarType(BackingScalar(stored))], ["raw"]);
+            var (packed, alignment) = TypeChecker.ShapeOf(symbol);
             _defs[id.Value] = new IrTypeDef(name, types, names)
             {
+                IsUnion = TypeChecker.IsUnion(symbol),
+                IsPacked = packed,
+                Alignment = alignment,
                 IsStruct = symbol.Kind == TypeSymbolKind.Struct,
                 IsClass = symbol.Kind == TypeSymbolKind.Class,
                 IsAddress = IsAddressType(symbol),

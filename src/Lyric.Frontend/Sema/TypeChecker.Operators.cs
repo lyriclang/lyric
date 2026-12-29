@@ -420,7 +420,10 @@ public sealed partial class TypeChecker
                 : [];
             _de.Report("LYR-SEM0059", Severity.Error, b.Span,
                 $"'{op}' is not defined for '{TypeFacts.Display(l)}' — equality comes from "
-                + $"'Equatable': declare the type with ':: [Equatable]' "
+                // a 'union' and a 'bits' declaration have no place for a list of interfaces
+                + (TypeFacts.SymbolOf(l) is { } shared && (IsUnion(shared) || IsBits(shared))
+                    ? $"'Equatable': write 'extend {shared.Name} :: [Equatable]' "
+                    : "'Equatable': declare the type with ':: [Equatable]' ")
                 + $"and a 'fn equals(o: {TypeFacts.Display(l)}): bool'", identity);
             return;
         }
@@ -1079,7 +1082,18 @@ public sealed partial class TypeChecker
 
     private LyrType CheckAssign(AssignExpr a, SymbolTable scope)
     {
+        // a plain '=' writes what the target names and reads nothing of it
+        if (a.Operator is null)
+            for (var part = a.Target; ; )
+            {
+                _written.Add(part);
+                if (part is MemberExpr m) part = m.Target;
+                else if (part is IndexExpr ix) part = ix.Target;
+                else break;
+            }
         CheckExpr(a.Target, scope); // binds RefOf
+        if (a.Operator is null && a.Target is MemberExpr into && BitsFieldAt(into) is { } bitsField)
+            CheckBitsValue(bitsField, a.Value);
         // A string's characters are read and not written: the string is immutable, and a
         // view of it reads.
         if (a.Target is IndexExpr { Index: not SliceRangeExpr } ofText
@@ -1193,6 +1207,8 @@ public sealed partial class TypeChecker
         // The lvalue and mutability check happens in SemaRules; only type compatibility here.
         CheckAssignable(a.Value, value, targetType, a.Span);
         if (targetSym is not null) _narrowed.Remove(targetSym); // a reassignment drops the narrowing
+        if (a.Operator is null or BinaryOp.Coalesce && a.Target is MemberExpr bit && BitsFieldAt(bit) is { } written2)
+            RefuseNullInBits(written2, a.Value, value);
         return targetType;
     }
 

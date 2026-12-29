@@ -3783,6 +3783,8 @@ internal sealed partial class FunctionLowerer
     /// </summary>
     private TempId LowerFieldAssign(MemberExpr member, AssignExpr expr)
     {
+        if (BitsFieldOf(member) is { } bits) return LowerBitsAssign(member, bits, expr);
+
         var (obj, type, field, fieldType) = ResolveFieldAccess(member);
 
         if (expr.Operator is null)
@@ -5590,6 +5592,8 @@ internal sealed partial class FunctionLowerer
             or GenericInstance { Definition.Kind: TypeSymbolKind.Enum })
             return LowerStructVariant(expr);
 
+        if (BitsTypeOf(SubstituteType(_types.TypeOf(expr))) is { } packedBits) return LowerBitsInit(expr, packedBits);
+
         // An initializer for an instance of a generic type ('Box<int> { v = 3 }'): the type arguments
         // decide the layout, so they have to be present when interning — and through the own
         // substitution, in case the calling function is itself an instance.
@@ -5646,7 +5650,7 @@ internal sealed partial class FunctionLowerer
 
         foreach (var field in declaredFields)
         {
-            if (values.ContainsKey(field.Name)) continue;
+            if (layout.IsUnion || values.ContainsKey(field.Name)) continue;
 
             var index = Array.IndexOf(layout.FieldNames, field.Name);
 
@@ -5670,7 +5674,7 @@ internal sealed partial class FunctionLowerer
         }
 
         foreach (var name in layout.FieldNames)
-            if (!values.ContainsKey(name))
+            if (!layout.IsUnion && !values.ContainsKey(name))
                 throw Bug($"field '{name}' of '{declaring.Name}' has neither a value nor a default");
 
         // A struct value is the same slot array as a class object at runtime, so 'newobj' serves both.
@@ -5681,8 +5685,10 @@ internal sealed partial class FunctionLowerer
         var dest = _slots.NewTemp(result);
         _b.Emit(new NewObject(dest, type, result, expr.Span));
 
+        // a union holds the one field written; another's default would lie on top of it
         for (var i = 0; i < layout.FieldNames.Length; i++)
-            _b.Emit(new StoreField(dest, type, new FieldId(i), values[layout.FieldNames[i]], expr.Span));
+            if (!layout.IsUnion || expr.Fields.Any(f => f.Name == layout.FieldNames[i]))
+                _b.Emit(new StoreField(dest, type, new FieldId(i), values[layout.FieldNames[i]], expr.Span));
 
         // Freshly built: this value belongs to nobody yet, and a copy when binding would be ballast.
         _fresh.Add(dest);
@@ -5957,6 +5963,8 @@ internal sealed partial class FunctionLowerer
         // 'a?.b' accesses only when 'a' has a value.
         if (expr.IsOptional) return LowerOptionalMember(expr);
 
+        if (BitsFieldOf(expr) is { } bits) return LowerBitsMember(expr, bits);
+
         // 'table[i].x' of a constant: the element where it lies in the static data
         var held = ReadsConstant(expr.Target) && IsFrozen(TypeOfExpr(expr)) && SharedRead(expr.Target) is { } shared
             ? shared : (TempId?)null;
@@ -6037,6 +6045,22 @@ internal sealed partial class FunctionLowerer
         var from = TypeOfExpr(expr.Operand);
         var to = TypeOfExpr(expr);
         var operand = LowerExpr(expr.Operand);
+
+        // a 'bits' value and its integer: the one field, read or made
+        if (BitsTypeOf(SubstituteType(_types.TypeOf(expr.Operand))) is not null && from is IrStructType holding)
+        {
+            var raw = _slots.NewTemp(to);
+            _b.Emit(new LoadField(raw, operand, holding.Type, new FieldId(0), to, expr.Span));
+            return raw;
+        }
+        if (BitsTypeOf(SubstituteType(_types.TypeOf(expr))) is not null && to is IrStructType wrapping)
+        {
+            var made = _slots.NewTemp(to);
+            _b.Emit(new NewObject(made, wrapping.Type, to, expr.Span));
+            _b.Emit(new StoreField(made, wrapping.Type, new FieldId(0), operand, expr.Span));
+            _fresh.Add(made);
+            return made;
+        }
 
         // 'x as int' for x: int is legal Lyric but yields no meaningful opcode. The lowering elides the
         // identity; the verifier rejects it.
@@ -9043,7 +9067,9 @@ internal sealed partial class FunctionLowerer
             case "sizeOf" or "byteSizeOf" or "byteAlignOf":
             {
                 var size = _slots.NewTemp(u64);
-                _b.Emit(new SizeOf(size, LowerType(SubstituteType(_types.TypeArgumentsOf(expr)[0]), span), span,
+                var measured = SubstituteType(_types.TypeArgumentsOf(expr)[0]);
+                _instances.CheckHasSize(measured, span);
+                _b.Emit(new SizeOf(size, LowerType(measured, span), span,
                     Align: name == "byteAlignOf"));
                 return size;
             }

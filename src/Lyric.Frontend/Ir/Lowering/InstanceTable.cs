@@ -409,6 +409,22 @@ internal sealed partial class InstanceTable
             + "reference: the collector does not look there, and frees what it refers to", at)));
     }
 
+    /// <summary>The size of a C type without content, asked inside a generic body where the
+    /// checker saw a type parameter (<c>LYR-SEM0099</c>).</summary>
+    public void CheckHasSize(LyrType type, Core.Span span)
+    {
+        if (!TypeChecker.IsOpaque(type)) return;
+        var at = span;
+        if (_current >= 0)
+        {
+            var outer = _current;
+            while (_pending[outer].Parent >= 0) outer = _pending[outer].Parent;
+            at = _pending[outer].Asked;
+        }
+        Refused.Add(new UnsupportedConstructException("LYR-SEM0099",
+            $"'{TypeFacts.Display(type)}' is a C type without content, and it has no size", at));
+    }
+
     /// <summary>A request, chained to the instance whose body asks for it.</summary>
     private void Add(Pending request, Core.Span asked) =>
         _pending.Add(request with
