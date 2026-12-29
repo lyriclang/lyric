@@ -897,26 +897,14 @@ public static class Pipeline
 
     /// <summary>
     /// A library built by itself: every module under its <c>src/</c> through
-    /// the front end and the lowering, one compilation — a check; there is no program to build. Exit
-    /// 0 when it holds, 1 after reporting.
+    /// the build scripts, the front end and the lowering, one compilation — a check; there is no
+    /// program to build. Exit 0 when it holds, 1 after reporting.
     /// </summary>
-    public static int CheckLibrary(LibraryException library, TextWriter error, BuildProfile? profile = null, LintArgs? lints = null)
+    public static int CheckLibrary(LibraryException library, TextWriter error, BuildProfile profile, Target target, string version,
+        LintArgs lints)
     {
-        var manifest = library.Manifest;
-        var roots = SourcesOf(manifest);
-        // the library's packages at their own levels, the command line's in front of the library's
-        var levels = library.Graph.Packages.ToDictionary(p => p.Key,
-            p => new LintSettings(p.Key == manifest.Name ? (lints ?? LintArgs.None).Rules : [], p.Value.Lints), StringComparer.Ordinal);
-        var options = new CompilerOptions
-        {
-            StdlibRoot = StdlibRoot, PackageRoots = library.Graph.SourceRoots,
-            EmbedMissing = EmbedMissing(library.Graph),
-            PackageDependencies = library.Graph.Declared,
-            PackageBindingRoots = Bindings.Roots(Path.Combine(manifest.Root, "out", "cache"), library.Graph, null),
-            LintLevels = LintLevelsOf(levels, manifest.Name, profile), RootPackage = manifest.Name,
-            WarnDeps = (lints ?? LintArgs.None).WarnDeps,
-        };
-        var result = SourceCompiler.CheckProject(roots, options);
+        var (exit, result) = CheckPackage(library.Manifest, library.Graph, error, profile, target, version, lints);
+        if (result is null) return exit;
         return result.Render(error) ? 0 : 1;
     }
 
@@ -1015,27 +1003,43 @@ public static class Pipeline
     /// editor checks a single file with.</summary>
     public static CompilerOptions CheckOptions(Project project) => OptionsFor(project, null, null);
 
-    /// <summary>The front end on a library's modules, nothing rendered: what <c>lyric fix</c> reads.</summary>
+    /// <summary>The front end on a library's modules, nothing rendered: what <c>lyric fix</c> reads.
+    /// No build script runs, as none does for a program <c>fix</c> reads.</summary>
     public static CompileResult Check(LibraryException library, LintArgs? lints) =>
-        CheckPackage(library.Manifest, library.Graph, lints);
+        ModulesOf(PackageItself(library.Manifest, library.Graph, lints), null, null);
 
-    /// <summary>The front end on every module under a package's <c>src/</c>, a program's as a
-    /// library's, nothing rendered: what <c>lyric doc</c> reads.</summary>
-    public static CompileResult CheckPackage(Manifest manifest, PackageGraph graph, LintArgs? lints = null)
+    /// <summary>
+    /// A package's modules checked as a whole, where no program is compiled — <c>check</c> and
+    /// <c>build</c> of a library, <c>doc</c>, <c>api</c> —: its packages' build scripts first, as
+    /// before a program, for what they write into <c>gen/</c>, then every module under <c>src/</c>
+    /// in one compilation, nothing rendered. No result, and the exit code, where a script stopped it.
+    /// </summary>
+    public static (int Exit, CompileResult? Result) CheckPackage(Manifest manifest, PackageGraph graph, TextWriter error,
+        BuildProfile? profile = null, Target? target = null, string version = ScriptVersion, LintArgs? lints = null)
     {
-        var roots = SourcesOf(manifest);
-        var levels = graph.Packages.ToDictionary(p => p.Key,
-            p => new LintSettings(p.Key == manifest.Name ? (lints ?? LintArgs.None).Rules : [], p.Value.Lints), StringComparer.Ordinal);
-        return SourceCompiler.CheckProject(roots, new CompilerOptions
+        var package = PackageItself(manifest, graph, lints);
+        using var held = OutLock.Take(package.OutDir, error);
+        if (CCompiler.Locate() is { } compiler)
         {
-            StdlibRoot = StdlibRoot, PackageRoots = graph.SourceRoots,
-            EmbedMissing = EmbedMissing(graph),
-            PackageDependencies = graph.Declared,
-            PackageBindingRoots = Bindings.Roots(Path.Combine(manifest.Root, "out", "cache"), graph, null),
-            LintLevels = LintLevelsOf(levels, manifest.Name, null), RootPackage = manifest.Name,
-            WarnDeps = (lints ?? LintArgs.None).WarnDeps,
-        });
+            var (ran, directives) = BuildScripts.Run(package, target ?? Target.Host,
+                profile ?? BuildProfile.Of(Lyric5.Toolchain.Profile.Debug), compiler, version, error);
+            if (directives is null) return (ran, null);
+        }
+        return (0, ModulesOf(package, profile, target));
     }
+
+    /// <summary>The project that stands for a package as a whole: no program's entry, its modules
+    /// all of them.</summary>
+    private static Project PackageItself(Manifest manifest, PackageGraph graph, LintArgs? lints) =>
+        new(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"), manifest.Name, manifest.Name,
+            manifest.Root, manifest)
+        {
+            Graph = graph,
+            LintArgs = lints ?? LintArgs.None,
+        };
+
+    private static CompileResult ModulesOf(Project package, BuildProfile? profile, Target? target) =>
+        SourceCompiler.CheckProject(SourcesOf(package.Manifest!), OptionsFor(package, profile, target));
 
     /// <summary>Every module under a package's <c>src/</c>.</summary>
     private static List<ScriptSource> SourcesOf(Manifest manifest) => Directory.Exists(manifest.SourceRoot)

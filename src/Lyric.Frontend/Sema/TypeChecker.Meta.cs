@@ -173,7 +173,7 @@ public sealed partial class TypeChecker
         // A question to std.meta is a constant of the type it asks about, which in
         // a generic body is known per instance: the lowering answers it there. No site — a site is
         // evaluated once.
-        if (ct.Inner is CallExpr asked && IsMetaQuery(TargetSymbol(asked.Callee)))
+        if (ct.AssertText is null && ct.Inner is CallExpr asked && IsMetaQuery(TargetSymbol(asked.Callee)))
         {
             _result.MarkMetaSite(ct);
             return type;
@@ -269,6 +269,22 @@ public sealed partial class TypeChecker
         // reported its error twice
         if (pure && !_result.ComptimeSites.Contains(ct)) _result.ComptimeSites.Add(ct);
         return type;
+    }
+
+    /// <summary>More than zero in a branch of a <c>comptime if</c> that each instance chooses for
+    /// itself.</summary>
+    private int _underInstanceChoice;
+
+    private void CheckComptimeAssert(ComptimeAssertStmt asserted, SymbolTable scope)
+    {
+        // the text is a literal like any other: typed, so that a tool asking about it finds no error
+        _result.SetType(asserted.Text, LyrType.String);
+        var site = asserted.Condition;
+        var type = CheckComptime(site, scope, LyrType.Bool, mayBePerInstance: true);
+        _result.SetType(site, type);
+        // under a branch an instance chooses, it is asked by the instances that choose it
+        if (_underInstanceChoice > 0) _result.MarkPerInstanceSite(site);
+        if (!type.IsError) CheckAssignable(site.Inner, type, LyrType.Bool, site.Span);
     }
 
     /// <summary>The name a place is reached through: <c>t</c> of <c>t[i].x</c>.</summary>
@@ -853,8 +869,11 @@ public sealed partial class TypeChecker
             _result.SetRewrite(cif, arm);
             return type;
         }
+        var perInstance = cif.Condition is ComptimeExpr chosenBy && _result.IsMetaSite(chosenBy) ? 1 : 0;
+        _underInstanceChoice += perInstance;
         var thenType = CheckExpr(cif.Then, scope, expected);
         var elseType = CheckExpr(cif.Else, scope, expected ?? thenType);
+        _underInstanceChoice -= perInstance;
         if (!thenType.IsError && !elseType.IsError && !LyrType.Equal(thenType, elseType))
             return Report(cif.Span, "LYR-SEM0100",
                 $"the two arms of a 'comptime if' are one value: '{TypeFacts.Display(thenType)}' and '{TypeFacts.Display(elseType)}' differ");

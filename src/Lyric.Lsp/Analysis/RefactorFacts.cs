@@ -479,7 +479,7 @@ internal sealed class RefactorFacts
     public Crossing Cross(Node parent, Node child) => parent switch
     {
         LambdaExpr block when IsInitBlock(block) => Crossing.None,
-        LambdaExpr or DeferStmt or ComptimeExpr or QuoteExpr or MacroCallExpr or SpliceExpr or ComptimeIfExpr => Crossing.Deferred,
+        LambdaExpr or DeferStmt or ComptimeExpr or ComptimeAssertStmt or QuoteExpr or MacroCallExpr or SpliceExpr or ComptimeIfExpr => Crossing.Deferred,
         WhileStmt or DoWhileStmt or LoopExpr or StructInitRound => Crossing.Repeated,
         ForInStmt f => ReferenceEquals(child, f.Iterable) ? Crossing.None : Crossing.Repeated,
         IfStmt i => ReferenceEquals(child, i.Condition) ? Crossing.None : Crossing.Conditional,
@@ -499,7 +499,7 @@ internal sealed class RefactorFacts
     {
         LambdaExpr => "it is the body of a function value, which has no statement to put the variable before",
         DeferStmt => "it is deferred: a 'defer' runs at the end of the block, not here",
-        ComptimeExpr or ComptimeIfExpr or QuoteExpr or MacroCallExpr or SpliceExpr => "it is evaluated when the program is compiled",
+        ComptimeExpr or ComptimeAssertStmt or ComptimeIfExpr or QuoteExpr or MacroCallExpr or SpliceExpr => "it is evaluated when the program is compiled",
         WhileStmt or DoWhileStmt => "it belongs to a loop and is evaluated on every iteration",
         LoopExpr or ForInStmt or StructInitRound => "it belongs to a loop and is evaluated on every iteration",
         IfStmt { Else: IfStmt nested } when ReferenceEquals(child, nested)
