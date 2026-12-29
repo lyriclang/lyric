@@ -226,6 +226,8 @@ max = 9
 max = plum
 ```
 
+Since every set of type arguments gets its own copy, a program has to ask for finitely many of them. A function or a type that uses itself with a type built from its own — `mk<(T, T)>` inside `mk<T>` — is refused (`LYR-SEM0197`), however small the numbers it would run with.
+
 Generic type parameters are **invariant**: `List<Circle>` is not a `List<Shape>` and `Pair<int, string>` is unrelated to `Pair<int8, string>`.
 
 A bound is checked wherever a type with arguments is written: in a parameter, a result or an annotation, and as much in a struct or class field, in the payload of an enum variant, inside arrays, optionals, tuples and function types there, and on the right of an alias without parameters (once, where the alias is declared). `struct W<U> { a: Set<U> }` is refused for the same reason `fn f<U>(a: Set<U>)` is: `U` is not `Hashable` unless `U :: Hashable` says so. An alias with parameters is checked at each use, where its arguments are known. The same holds for an argument an `extend` block writes in its target: `extend Set<NoHash> { … }` is refused, while `extend<T :: Hashable> Set<T> { … }` takes the bound with it.

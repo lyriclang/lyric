@@ -255,6 +255,10 @@ internal sealed partial class InstanceTable
                 $"call to '{baseName}' supplies {typeArguments.Count} type argument(s), "
                 + $"but it declares {symbol.Generics.Length}", span);
 
+        // Before the name is built: the name of a type that doubles with every instance is what
+        // never ended.
+        Bound(symbol.Name, span, typeArguments, owner?.Arguments, receiverType is null ? null : [receiverType]);
+
         // The name IS the key: it carries the module path, the type arguments and, for a method, the
         // owning instance, is therefore unique, and a human can read off a disassembly which instance
         // is in front of them.
@@ -304,15 +308,33 @@ internal sealed partial class InstanceTable
         return id;
     }
 
+    /// <summary>Refuses a request whose types have grown past what an instance is made for
+    /// (<see cref="TypeGrowth"/>).</summary>
+    private void Bound(string name, Core.Span span, params IEnumerable<LyrType>?[] types)
+    {
+        foreach (var group in types)
+            if (group is not null && TypeGrowth.Exceeded(group))
+                throw TypeGrowth.Refusal(name, Chain(), span);
+    }
+
+    /// <summary>The instances whose bodies led to the one being lowered, the first first; empty
+    /// outside an instance.</summary>
+    public List<string> Chain()
+    {
+        var chain = new List<string>();
+        for (var at = _current; at >= 0; at = _pending[at].Parent) chain.Add(_pending[at].Name);
+        chain.Reverse();
+        return chain;
+    }
+
     /// <summary>Stops a monomorphization that does not terminate, and names the instance it was
     /// asked for when it gave up — that name is the shape of the recursion.</summary>
     private void Guard(string name, Core.Span span)
     {
         if (_current >= 0 && _pending[_current].Depth + 1 > MaxDepth)
         {
-            var chain = new List<string> { name };
-            for (var at = _current; at >= 0; at = _pending[at].Parent) chain.Add(_pending[at].Name);
-            chain.Reverse();
+            var chain = Chain();
+            chain.Add(name);
             var shown = chain.Count <= 5
                 ? chain.Select(Shorten)
                 : [.. chain.Take(3).Select(Shorten), $"… {chain.Count - 4} more …", Shorten(chain[^1])];
@@ -336,7 +358,7 @@ internal sealed partial class InstanceTable
 
     /// <summary>An instance's name as a chain shows it: without the modules, as the source names it,
     /// and of a long one the start and the end.</summary>
-    private static string Shorten(string name)
+    internal static string Shorten(string name)
     {
         var bare = ModulePrefix().Replace(name, "");
         return bare.Length <= 60 ? bare : $"{bare[..36]}…{bare[^20..]}";
@@ -405,6 +427,8 @@ internal sealed partial class InstanceTable
         Dictionary<GenericParamSymbol, LyrType> substitution, LyrType receiver, Core.Span span,
         IReadOnlyList<LyrType>? typeArguments = null)
     {
+        Bound(method.Name, span, typeArguments, substitution.Values, [receiver]);
+
         // A generic method's own arguments name its instance too: 'mapped<int>' and 'mapped<string>'
         // on one receiver are two functions.
         var own = typeArguments is { Count: > 0 } ? $"<{string.Join(", ", typeArguments.Select(NameOf))}>" : "";
@@ -443,6 +467,7 @@ internal sealed partial class InstanceTable
             throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable,
                 $"call to '{iface.Name}.{method.Name}' supplies {own.Count} type argument(s), "
                 + $"but it declares {method.Generics.Length}", span);
+        Bound(method.Name, span, own, ifaceArgs, [conformer]);
         var ifaceWritten = ifaceArgs.Count > 0 ? $"<{string.Join(", ", ifaceArgs.Select(NameOf))}>" : "";
         var written = own.Count > 0 ? $"<{string.Join(", ", own.Select(NameOf))}>" : "";
         var name = Qualify(decl, $"<default>.{iface.Name}{ifaceWritten}.{NameOf(conformer)}.{method.Name}{written}");
@@ -478,6 +503,7 @@ internal sealed partial class InstanceTable
     public FunctionId RequestMethod(FunctionSymbol method, FunctionDecl decl,
         GenericInstance owner, Core.Span span)
     {
+        Bound(method.Name, span, owner.Arguments);
         var ownerName = Qualify(owner.Definition.Declaration,
             $"{owner.Definition.Name}<{string.Join(", ", owner.Arguments.Select(NameOf))}>");
         var name = $"{ownerName}.{method.Name}{Suffix(decl)}";
