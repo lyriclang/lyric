@@ -33,6 +33,10 @@ on:
         description: The version whose Mac archives are delivered whatever its check said (the maintainer's decision)
         type: string
         default: ""
+      resume:
+        description: Set by a run itself, for what had no runner - the number of that run, whose failed jobs are run again once it has ended; leave it
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -40,8 +44,8 @@ permissions:
 jobs:
   plan:
     name: What changed
-    # a push of this file only lets GitHub know it
-    if: github.event_name != 'push'
+    # a push of this file only lets GitHub know it; a run that only reruns another's jobs plans nothing
+    if: github.event_name != 'push' && inputs.resume == ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -58,6 +62,7 @@ jobs:
       release_branch: ${{ steps.plan.outputs.release_branch }}
       release_commit: ${{ steps.plan.outputs.release_commit }}
       release_state: ${{ steps.plan.outputs.release_state }}
+      release_same: ${{ steps.plan.outputs.release_same }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -75,7 +80,7 @@ jobs:
   # for the stable channel's approval to do it.
   kick:
     name: Start the run on develop
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.resume == ''
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -101,7 +106,8 @@ jobs:
       issues: write
     with:
       ref: ${{ needs.plan.outputs.dev_commit }}
-      name: develop
+      # a release branch on the same commit is checked with it: the mark is the commit's
+      name: ${{ needs.plan.outputs.release_same == 'true' && format('develop and {0}', needs.plan.outputs.release_branch) || 'develop' }}
       channel: dev
       version: ${{ needs.plan.outputs.dev_version }}
       issues: ${{ github.event_name == 'schedule' || inputs.issues }}
@@ -142,3 +148,62 @@ jobs:
       issues: ${{ github.event_name == 'schedule' || inputs.issues }}
       skip_check: ${{ needs.plan.outputs.stable_state == 'green' }}
       forced: ${{ needs.plan.outputs.stable_forced == 'true' }}
+
+  # A job GitHub could not give a runner (it says "not acquired by Runner of type hosted even after multiple
+  # attempts" after a quarter of an hour to an hour) was not checked: it leaves no mark and no issue. What
+  # is missing is done again, and only that: a run cannot rerun itself while it runs, so this one starts a
+  # run with `resume` (this run's id), which waits until this run has ended and then reruns its failed jobs
+  # (`gh run rerun --failed`: the cancelled ones and what depends on them; what was green stays). The
+  # rerun is the run's next attempt, which gets here again; the third attempt is the last, the next night
+  # takes up what is still missing.
+  retry:
+    name: Once more for what had no runner
+    needs: [dev, release, stable]
+    if: >-
+      ${{ always() && github.event_name != 'push' && inputs.resume == '' && github.run_attempt < 3
+      && (needs.dev.outputs.kind == 'none' || needs.release.outputs.kind == 'none' || needs.stable.outputs.kind == 'none') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          echo "::warning::a macOS check had no runner; its failed jobs are run again once this run has ended"
+          gh workflow run nightly.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f resume="$GITHUB_RUN_ID"
+
+  resume:
+    name: Run the failed jobs of another run again
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.resume != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: write
+    steps:
+      - name: Wait for the run, then rerun what failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.resume }}
+        run: |
+          set -eu
+          # only a run of this workflow, in this repository, and not this one
+          case "$TARGET" in ''|*[!0-9]*) echo "::error::resume is the number of a run"; exit 1;; esac
+          [ "$TARGET" != "$GITHUB_RUN_ID" ] || { echo "::error::a run does not rerun itself"; exit 1; }
+          here=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
+          info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET" --jq '[.path, (.repository.id | tostring), (.head_repository.id | tostring)] | @tsv')
+          path=$(printf '%s' "$info" | cut -f1)
+          [ "${path%@*}" = ".github/workflows/nightly.yml" ] || { echo "::error::run $TARGET is not a run of nightly.yml"; exit 1; }
+          [ "$(printf '%s' "$info" | cut -f2)" = "$here" ] && [ "$(printf '%s' "$info" | cut -f3)" = "$here" ] \
+            || { echo "::error::run $TARGET is not of this repository"; exit 1; }
+          # the run has to have ended to be rerun
+          for _ in $(seq 1 100); do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET" --jq .status)
+            [ "$status" = completed ] && break
+            sleep 30
+          done
+          [ "$status" = completed ] || { echo "::error::run $TARGET has not ended"; exit 1; }
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET" --jq .conclusion)
+          if [ "$conclusion" = success ]; then echo "run $TARGET ended green: nothing to run again"; exit 0; fi
+          gh run rerun "$TARGET" --repo "$GITHUB_REPOSITORY" --failed
