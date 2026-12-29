@@ -245,8 +245,9 @@ What CI runs:
   said (`-f deliver_anyway=<version>`, the version required): that is the decision for a fault
   that is limited to the Mac. A delivery to the stable channel says so in the release.
   A job that GitHub could not give a Mac (it ends "not acquired by Runner") was not checked: it is no
-  red, leaves no issue and no mark, and the run starts itself once more for it (`attempt=2`; a second
-  shortage waits for the next night). A release branch on the commit of develop's newest version is
+  red, leaves no issue and no mark. The run then starts one that waits for it to end and reruns its
+  failed jobs only (`resume=<run id>`, up to the run's third attempt; what is still missing then waits
+  for the next night). A release branch on the commit of develop's newest version is
   checked once, with develop.
 
 A new test is shown to fail without the change and to pass with it.
