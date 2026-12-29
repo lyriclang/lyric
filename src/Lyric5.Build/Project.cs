@@ -132,9 +132,18 @@ public sealed record Project(string Source, string Name, string Module, string R
         Graph?.Declared ?? ModuleRoots?.ToDictionary(m => m.Key, _ => (IReadOnlySet<string>)new HashSet<string>(), StringComparer.Ordinal)
         ?? new Dictionary<string, IReadOnlySet<string>>();
 
-    /// <summary>Each package's edition; a build script's own module spaces are its root's.</summary>
-    public IReadOnlyDictionary<string, string>? PackageEditions => Graph?.Editions
-        ?? (Manifest is { } own ? ModuleRoots?.ToDictionary(m => m.Key, _ => own.Edition, StringComparer.Ordinal) : null);
+    /// <summary>Each package's edition; the root's own module spaces — a build script's, its
+    /// tests' — are the root's.</summary>
+    public IReadOnlyDictionary<string, string>? PackageEditions
+    {
+        get
+        {
+            if (Manifest is not { } own || ModuleRoots is null) return Graph?.Editions;
+            var editions = ModuleRoots.ToDictionary(m => m.Key, _ => own.Edition, StringComparer.Ordinal);
+            foreach (var (name, edition) in Graph?.Editions ?? editions) editions[name] = edition;
+            return editions;
+        }
+    }
 
     /// <summary>A single file's own module spaces by name — a build script's <c>build/</c>
     /// —; <c>null</c> for every other.</summary>

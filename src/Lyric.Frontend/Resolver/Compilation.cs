@@ -153,11 +153,11 @@ public sealed class Compilation
     public IReadOnlyDictionary<string, string>? PackageEditions { get; init; }
 
     /// <summary>The edition <paramref name="module"/> is read in: its package's, the toolchain's
-    /// for <c>std</c>, the newest for a file outside every package.</summary>
+    /// for <c>std</c>, <see cref="Editions.Default"/> for a file outside every package.</summary>
     public string EditionOf(ModuleSymbol module) =>
         module.Path[0] == "std" ? Editions.Std
         : PackageEditions is { } editions && editions.TryGetValue(module.Path[0], out var edition) ? edition
-        : Editions.Newest;
+        : Editions.Default;
 
     /// <summary>The package roots known to this compilation; <c>null</c> when no package map was
     /// provided (standalone/test compilations).</summary>

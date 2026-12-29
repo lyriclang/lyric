@@ -37,12 +37,12 @@ public class EditionTests
     }
 
     [Fact]
-    public void A_file_outside_every_package_is_read_in_the_newest_edition()
+    public void A_file_outside_every_package_is_read_in_edition_5()
     {
         var result = SourceCompiler.Check(ScriptSource.FromText("one", "fn main(): void { }\n"));
         Assert.True(result.Ok);
         var compilation = result.Model!.Compilation;
-        Assert.Equal(Editions.Newest, compilation.EditionOf(compilation.Entry!));
+        Assert.Equal(Editions.Default, compilation.EditionOf(compilation.Entry!));
     }
 
     [Fact]
