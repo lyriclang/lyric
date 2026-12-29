@@ -51,6 +51,7 @@ let closed: int = -2;
 
 extern "C" fn lyr_raw_retire(address: uint, bytes: int): void;
 extern "C" fn lyr_raw_thread_token(): uint;
+extern "C" fn memset(at: uint, value: int, count: uint): uint;
 
 fn outOfRange(index: int, length: int, state: int): never {
     if (state == closed) {
@@ -426,7 +427,7 @@ class Chunk {
     start: uint,
     size: int,
     var used: int = 0,
-    next: ?Chunk = null,
+    var next: ?Chunk = null,
 }
 
 fn newChunk(size: int, next: ?Chunk): Chunk {
@@ -500,9 +501,18 @@ pub class Arena :: [Closeable] {
             changeFailed(atomicLoad(&this.state), "reset");
         }
         atomicStore(&this.generation, this.generation + 1);
-        this.letGo();
-        // never the same memory again: another thread may be reading an array of before
-        this.chunk = newChunk(this.room, null);
+        // The newest piece is used again: its memory is warm, and stays memory of the arena, so a
+        // thread that is reading an array of before reads a value of after, never freed memory.
+        // The older pieces are let go of.
+        let newest = this.chunk!;
+        var older = newest.next;
+        while (let c = older) {
+            lyr_raw_retire(c.start, c.size);
+            older = c.next;
+        }
+        newest.next = null;
+        let _ = memset(newest.start, 0, newest.used as uint);
+        newest.used = 0;
         atomicStore(&this.state, 0);
     }
 
