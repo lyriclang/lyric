@@ -154,6 +154,24 @@ public sealed class Compilation
 
     /// <summary>The edition <paramref name="module"/> is read in: its package's, the toolchain's
     /// for <c>std</c>, <see cref="Editions.Default"/> for a file outside every package.</summary>
+    /// <summary>Whether what this file writes is held to the borrow rules' signatures: a
+    /// package of edition 5.4, and std, whose signatures those packages rely on.</summary>
+    public bool HoldsBorrowsIn(FileId file)
+    {
+        if (_heldFiles is null || _heldFilesOver != Modules.Count)
+        {
+            _heldFilesOver = Modules.Count;
+            _heldFiles = [];
+            foreach (var module in Modules)
+                if (module.Path[0] == "std" || EditionOf(module) != Editions.Five)
+                    _heldFiles.Add(AstOf(module).Span.File);
+        }
+        return _heldFiles.Contains(file);
+    }
+
+    private HashSet<FileId>? _heldFiles;
+    private int _heldFilesOver;
+
     public string EditionOf(ModuleSymbol module) =>
         module.Path[0] == "std" ? Editions.Std
         : PackageEditions is { } editions && editions.TryGetValue(module.Path[0], out var edition) ? edition

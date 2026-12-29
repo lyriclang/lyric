@@ -63,7 +63,7 @@ public sealed partial class TypeChecker
             InlineArrayOf ia => ia with { Element = Substitute(ia.Element, map, keepSet: false, resolvedTypes) },
             TupleOf t => new TupleOf(t.Elements.Select(e => Substitute(e, map, keepSet: false, resolvedTypes)).ToArray()) { Labels = t.Labels },
             FnType f => new FnType(f.Parameters.Select(p => Substitute(p, map, keepSet: false, resolvedTypes)).ToArray(), Substitute(f.Return, map, keepSet: false, resolvedTypes))
-                { Throws = ThrownAfter(f.Throws.Select(t => Substitute(t, map, keepSet: true, resolvedTypes))), Places = f.Places, IsC = f.IsC },
+                { Throws = ThrownAfter(f.Throws.Select(t => Substitute(t, map, keepSet: true, resolvedTypes))), Places = f.Places, Kept = f.Kept, IsC = f.IsC },
             // A join reduces once both its parts are known.
             GenericInstance gi => ReduceJoin(new GenericInstance(gi.Definition, gi.Arguments.Select(a => Substitute(a, map, keepSet: true, resolvedTypes)).ToArray())
             {
@@ -222,7 +222,7 @@ public sealed partial class TypeChecker
             SliceOf s => new SliceOf(Fix(s.Element)),
             InlineArrayOf ia => new InlineArrayOf(Fix(ia.Element), ia.Length),
             TupleOf tu => new TupleOf(tu.Elements.Select(Fix).ToArray()) { Labels = tu.Labels },
-            FnType f => new FnType(f.Parameters.Select(Fix).ToArray(), Fix(f.Return)) { Throws = f.Throws, Places = f.Places, IsC = f.IsC },
+            FnType f => new FnType(f.Parameters.Select(Fix).ToArray(), Fix(f.Return)) { Throws = f.Throws, Places = f.Places, Kept = f.Kept, IsC = f.IsC },
             GenericInstance g => new GenericInstance(g.Definition, g.Arguments.Select(Fix).ToArray()) { Fixations = g.Fixations, Throws = g.Throws },
             _ => t,
         };
@@ -254,7 +254,7 @@ public sealed partial class TypeChecker
             SliceOf s => new SliceOf(Fix(s.Element)),
             InlineArrayOf ia => new InlineArrayOf(Fix(ia.Element), ia.Length),
             TupleOf tu => new TupleOf(tu.Elements.Select(Fix).ToArray()) { Labels = tu.Labels },
-            FnType f => new FnType(f.Parameters.Select(Fix).ToArray(), Fix(f.Return)) { Throws = ThrownAfter(f.Throws.Select(Fix)), Places = f.Places, IsC = f.IsC },
+            FnType f => new FnType(f.Parameters.Select(Fix).ToArray(), Fix(f.Return)) { Throws = ThrownAfter(f.Throws.Select(Fix)), Places = f.Places, Kept = f.Kept, IsC = f.IsC },
             GenericInstance g => new GenericInstance(g.Definition, g.Arguments.Select(Fix).ToArray()) { Fixations = g.Fixations, Throws = g.Throws },
             RangeOf r => new RangeOf(Fix(r.Element)),
             CoroutineOf c => c with { Yield = Fix(c.Yield), Result = Fix(c.Result) },

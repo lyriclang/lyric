@@ -559,8 +559,11 @@ public sealed partial class TypeChecker
         // 'never' is a return type like any other: 'panic', 'unreachable' and 'todo' say it
         // in their declarations, and so may any function.
         var ret = fn.ReturnType is not null ? ValueTypeAt(ResolveType(fn.ReturnType, _comp.Builtins), null) : LyrType.Void;
-        return new FnType(ps, CoroutineThrowsOf(fn, ret, _comp.Builtins)) { Throws = DeclaredThrowsOf(fn), Places = PlacesOf(fn) };
+        return new FnType(ps, CoroutineThrowsOf(fn, ret, _comp.Builtins)) { Throws = DeclaredThrowsOf(fn), Places = PlacesOf(fn), Kept = KeptOf(fn) };
     }
+
+    private static bool[] KeptOf(FunctionDecl fn) =>
+        fn.Parameters.Any(p => p.IsKept) ? fn.Parameters.Select(p => p.IsKept).ToArray() : [];
 
     /// <summary>Which of a declaration's parameters take a place; empty when none does.</summary>
     private static bool[] PlacesOf(FunctionDecl fn) =>

@@ -262,6 +262,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | Owner | Table | Class | Crosses | Writers → readers (who needs it) |
 |---|---|---|---|---|
 | `Compilation` | `_modules` | Program | | `AddModule`, `AttachCached` → everything; the order is an identity (`FirstOrDefault` lookups, `InitializationOrder`) |
+| `Compilation` | `_heldFiles` | Cache | | the files of std and of editions past 5; rebuilt when the number of modules changes |
 | `Compilation` | `_asts`, `_loaded` | Module | | per module, at declaration; `AstOf` is read by lowering, `LoadedAstOf` by macros and the seeds |
 | `Compilation` | `_native`, `_cached` | Module | | one flag per module |
 | `Compilation` | `KnownLengths` | Constant | | set at construction (`LengthRound`), read by `ConstantLengths` |

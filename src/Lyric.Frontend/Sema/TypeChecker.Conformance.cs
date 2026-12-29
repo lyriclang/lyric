@@ -509,6 +509,7 @@ public sealed partial class TypeChecker
                             _result.RecordConformanceImpl(implementer, iface, im.Name,
                                 InstanceOfConformance(iface, subst), answering, self);
                             CheckWitnessWord(answering, implementer, iface, name, NodeSpan(node));
+                            CheckKeepsNoMore(im, answering, $"{name}.{im.Name}", NodeSpan(node));
                             continue;
                         }
                         var differs = GenericSignatureMismatch(want, promisedGeneric, found[0])!;
@@ -539,6 +540,7 @@ public sealed partial class TypeChecker
                             _result.RecordWitnessArguments(satisfying, InstanceOfConformance(iface, subst),
                                 satisfying.Generics.Select(g => witness[g]).ToArray());
                         CheckWitnessWord(satisfying, implementer, iface, name, NodeSpan(node));
+                        CheckKeepsNoMore(im, satisfying, $"{name}.{im.Name}", NodeSpan(node));
                         CheckCloseWithinError(at, iface, im, satisfying, name, NodeSpan(node));
                         continue;
                     }

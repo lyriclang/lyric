@@ -953,7 +953,7 @@ pub interface Index<K> {
 ///
 /// `x[k] += 1` reads and writes, `x` and `k` evaluated once.
 pub interface IndexSet<K> :: [Index<K>] {
-    mut fn setIndex(k: K, v: Self.Output): void;
+    mut fn setIndex(keep k: K, keep v: Self.Output): void;
 }
 
 /// How many elements a value holds: with its own `Index<int>`, `x[^n]` counts from its end.

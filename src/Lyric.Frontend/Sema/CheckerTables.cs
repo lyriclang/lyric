@@ -202,6 +202,7 @@ public static class CheckerTables
         new("Compilation", "_asked", TableClass.Cache, false, "dedup of loader questions inside one load run."),
         new("Compilation", "PackageDependencies", TableClass.Constant, false, "set at construction, never written."),
         new("Compilation", "PackageEditions", TableClass.Constant, false, "set at construction, never written."),
+        new("Compilation", "_heldFiles", TableClass.Cache, false, "the files of std and of editions past 5, rebuilt when the number of modules changes."),
         new("Compilation", "KnownPackages", TableClass.Constant, false, "set at construction, never written."),
         new("Compilation", "Entries", TableClass.Constant, false, "the programs of a check of several at once; set where the compilation is built, never written."),
         new("Compilation", "WellKnownModules", TableClass.Constant, false, "static initializer."),

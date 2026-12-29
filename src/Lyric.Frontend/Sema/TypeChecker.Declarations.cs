@@ -845,7 +845,10 @@ public sealed partial class TypeChecker
                             Labels = im.NameSpan.File.IsValid ? [new LabeledSpan(im.NameSpan, "interface method declared here")] : null,
                         });
                     else
+                    {
+                        CheckKeepsNoMore(im, found, $"{name}.{im.Name}", NodeSpan(node));
                         CheckCloseWithinError(self, iface, im, found, name, NodeSpan(node));
+                    }
                 }
                 foreach (var st in idecl.Statics)
                     _de.Report("LYR-SEM0020", Severity.Error, NodeSpan(node),

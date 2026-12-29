@@ -187,6 +187,12 @@ public sealed record FnType(LyrType[] Parameters, LyrType Return) : LyrType
     /// <c>fn(int) -&gt; void</c>.</summary>
     public bool[] Places { get; init; } = [];
 
+    /// <summary>Which parameters the function may keep a view of (<c>fn(keep T)</c>), by
+    /// position; empty when none. No part of the type's identity: a function that keeps less
+    /// stands where one that may keep is wanted, and the other way round is refused where
+    /// borrows are checked.</summary>
+    public bool[] Kept { get; init; } = [];
+
     /// <summary><c>extern "C" fn(int) -&gt; int</c>: a pointer to a C function, part of the type's
     /// identity — a Lyric function value is no C function, and a C function is called as C's.</summary>
     public bool IsC { get; init; }

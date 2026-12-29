@@ -1642,6 +1642,7 @@ public sealed partial class Parser
                 // '&n': the parameter takes a place, the mark at
                 // its start as on a declaration's. Read before a pattern is looked for: before
                 // one it is refused there, and the pattern is read on as the parameter it is.
+                var isKept = LambdaKeepMark();
                 var mark = LambdaPlaceMark();
                 if (_buffer.Check(TokenKind.LParen))
                 {
@@ -1663,7 +1664,7 @@ public sealed partial class Parser
                     var pstart = mark ?? nameTok.Span;
                     var pspan = type is null ? Span.Union(pstart, nameTok.Span) : Span.Union(pstart, type.Span);
                     parameters.Add(new LambdaParam(_sm.Slice(nameTok.Span).ToString(), type, pspan)
-                        { NameSpan = nameTok.Span, IsPlace = mark is not null });
+                        { NameSpan = nameTok.Span, IsPlace = mark is not null, IsKept = isKept });
                 }
                 if (!_buffer.Match(TokenKind.Comma)) break;
                 if (_buffer.Check(TokenKind.RParen)) break; // trailing comma
@@ -1851,6 +1852,7 @@ public sealed partial class Parser
             var parameters = new List<LambdaParam>();
             while (true)
             {
+                var isKept = LambdaKeepMark();
                 var mark = LambdaPlaceMark();
                 if (_buffer.Check(TokenKind.LParen))
                 {
@@ -1864,7 +1866,7 @@ public sealed partial class Parser
                         $"expected lambda parameter name, got {Shown(_buffer.Current)}");
                     parameters.Add(new LambdaParam(_sm.Slice(nameTok.Span).ToString(), null,
                         mark is { } from ? Span.Union(from, nameTok.Span) : nameTok.Span)
-                        { NameSpan = nameTok.Span, IsPlace = mark is not null });
+                        { NameSpan = nameTok.Span, IsPlace = mark is not null, IsKept = isKept });
                 }
                 if (!_buffer.Match(TokenKind.Comma)) break;
             }
@@ -1908,11 +1910,22 @@ public sealed partial class Parser
     /// <summary>Is there a parameter list before a <c>=&gt;</c> right after the <c>{</c> at the
     /// cursor? Names or parenthesized patterns, each with the '&amp;' of a place before it or
     /// without, comma-separated, then the arrow.</summary>
+    /// <summary><c>(keep r) =&gt; …</c>: the word before a parameter's name; alone it is a name.</summary>
+    private bool LambdaKeepMark()
+    {
+        if (!AtContextual("keep") || _buffer.Peek(1).TokenKind
+            is not (TokenKind.Identifier or TokenKind.Amp or TokenKind.LParen)) return false;
+        _buffer.Advance();
+        return true;
+    }
+
     private bool TrailingParametersAhead()
     {
         var i = 1;
         while (true)
         {
+            if (AtContextualAt(i, "keep") && _buffer.Peek(i + 1).TokenKind
+                is TokenKind.Identifier or TokenKind.Amp or TokenKind.LParen) i++;
             if (_buffer.Peek(i).TokenKind == TokenKind.Amp) i++; // '&n': a place parameter's mark
             if (_buffer.Peek(i).TokenKind == TokenKind.Identifier) i++;
             else if (_buffer.Peek(i).TokenKind == TokenKind.LParen)
@@ -2301,9 +2314,15 @@ public sealed partial class Parser
         var parameters = new List<TypeNode>();
         // 'fn(&int) -> void': the mark at the parameter's start, the type unmarked.
         var places = new List<bool>();
+        // 'fn(keep Slice<int>) -> void': the word before the type; 'keep' alone is a type's name.
+        var kept = new List<bool>();
         if (!_buffer.Check(TokenKind.RParen))
             do
             {
+                var keeps = AtContextual("keep") && _buffer.Peek(1).TokenKind
+                    is TokenKind.Identifier or TokenKind.Amp or TokenKind.Question or TokenKind.Fn or TokenKind.Star or TokenKind.LParen;
+                if (keeps) _buffer.Advance();
+                kept.Add(keeps);
                 places.Add(_buffer.Match(TokenKind.Amp));
                 parameters.Add(ParseType());
             } while (_buffer.Match(TokenKind.Comma) && !_buffer.Check(TokenKind.RParen));
@@ -2334,7 +2353,7 @@ public sealed partial class Parser
         }
         return new FunctionType(parameters.ToArray(), returnType,
             Span.Union(start.Span, throws?.Span ?? returnType.Span))
-            { Throws = throws, Places = places.Contains(true) ? places.ToArray() : [], ReturnGrouped = grouped };
+            { Throws = throws, Places = places.Contains(true) ? places.ToArray() : [], Kept = kept.Contains(true) ? kept.ToArray() : [], ReturnGrouped = grouped };
     }
 
     /// <summary>

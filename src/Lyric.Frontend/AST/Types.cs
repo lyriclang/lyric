@@ -101,6 +101,10 @@ public sealed record FunctionType(TypeNode[] Parameters, TypeNode ReturnType, Sp
     /// place, by position; empty when none does.</summary>
     public bool[] Places { get; init; } = [];
 
+    /// <summary><c>fn(keep Slice&lt;int&gt;) -&gt; void</c>: which parameters the function may keep
+    /// a view of, by position; empty when none.</summary>
+    public bool[] Kept { get; init; } = [];
+
     /// <summary><c>extern "C" fn(int) -&gt; int</c>: a pointer to a C function, its ABI; <c>null</c>
     /// for a Lyric function type.</summary>
     public string? Abi { get; init; }

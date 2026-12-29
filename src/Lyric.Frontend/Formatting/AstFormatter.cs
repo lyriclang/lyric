@@ -911,7 +911,7 @@ public sealed class AstFormatter
             {
                 Doc.From($"fn {binding.Name}("),
                 Doc.Join(Doc.From(", "), fn.Parameters.Select(p => p.Type is { } t
-                    ? Doc.Of(Doc.From((p.IsPlace ? "&" : "") + p.Name + ": "), TypeDoc(t))
+                    ? Doc.Of(Doc.From((p.IsKept ? "keep " : "") + (p.IsPlace ? "&" : "") + p.Name + ": "), TypeDoc(t))
                     : Doc.From(p.Name)).ToArray()),
                 Doc.From(")"),
             };
@@ -1565,7 +1565,7 @@ public sealed class AstFormatter
         if (lambda.Form == LambdaForm.Trailing && lambda.Parameters is not [{ Implicit: true }] && lambda.Body is Block withParameters)
         {
             var head = Doc.Join(Doc.From(", "), lambda.Parameters.Select(p =>
-                p.Pattern is { } pattern ? PatternDoc(pattern) : Doc.From((p.IsPlace ? "&" : "") + p.Name)).ToArray());
+                p.Pattern is { } pattern ? PatternDoc(pattern) : Doc.From((p.IsKept ? "keep " : "") + (p.IsPlace ? "&" : "") + p.Name)).ToArray());
             var closing = withParameters.Span.End - 1;
             if (withParameters.Statements.Length == 0)
             {
@@ -1599,7 +1599,7 @@ public sealed class AstFormatter
             Doc.From("("),
             Doc.Join(Doc.From(", "), lambda.Parameters.Select(p =>
             {
-                var head = p.Pattern is { } pattern ? PatternDoc(pattern) : Doc.From((p.IsPlace ? "&" : "") + p.Name);
+                var head = p.Pattern is { } pattern ? PatternDoc(pattern) : Doc.From((p.IsKept ? "keep " : "") + (p.IsPlace ? "&" : "") + p.Name);
                 return p.Type is { } type ? Doc.Of(head, Doc.From(": "), TypeDoc(type)) : head;
             }).ToArray()),
             Doc.From(")"),
@@ -1741,8 +1741,10 @@ public sealed class AstFormatter
         FunctionType f => Doc.Of(f.Abi is { } abi
                 ? Doc.Of(Doc.From("extern "), _synthesized ? Doc.From(Quote(abi)) : Src(f.AbiSpan), Doc.Space) : Doc.Nil,
             Doc.From("fn("),
-            Doc.Join(Doc.From(", "), f.Parameters.Select((p, i) => i < f.Places.Length && f.Places[i]
-                ? Doc.Of(Doc.From("&"), TypeDoc(p)) : TypeDoc(p)).ToArray()),
+            Doc.Join(Doc.From(", "), f.Parameters.Select((p, i) => Doc.Of(
+                i < f.Kept.Length && f.Kept[i] ? Doc.From("keep ") : Doc.Nil,
+                i < f.Places.Length && f.Places[i] ? Doc.From("&") : Doc.Nil,
+                TypeDoc(p))).ToArray()),
             Doc.From(") -> "), ReturnDoc(f.ReturnType, f.Throws, f.ReturnGrouped), f.Throws is { } thrown ? ThrowsDoc(thrown) : Doc.Nil),
         _ => throw new InternalCompilationException($"unreachable: unformatted {type.GetType().Name}"),
     };

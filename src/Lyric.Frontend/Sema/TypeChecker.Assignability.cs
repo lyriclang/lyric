@@ -318,6 +318,14 @@ public sealed partial class TypeChecker
     {
         if (from.IsError || to.IsError) return true;      // poison: no follow-up errors
         if (from is NeverType) return true;               // the bottom type: panic(...) fits anywhere
+        if (KeepsMore(from, to) && _comp.HoldsBorrowsIn(expr.Span.File))
+        {
+            if (_probing) return false;
+            _de.Report("LYR-SEM0246", Severity.Error, expr.Span,
+                "this function may keep a view it is handed, and a function of this type promises not to: "
+                + "write 'keep' before that parameter in the function type, or keep a copy inside");
+            return true;
+        }
         if (LyrType.Equal(from, to)) return true;
         // An associated type a constraint fixes is its answer inside any type (05 §8 rule 5).
         if (MentionsAssoc(from) || MentionsAssoc(to))

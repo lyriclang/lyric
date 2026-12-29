@@ -1,4 +1,6 @@
 using Lyric.Resolver;
+using Lyric.AST;
+using Lyric.Core;
 
 namespace Lyric.Sema;
 
@@ -8,6 +10,50 @@ public sealed partial class TypeChecker
     /// struct, enum, tuple or optional holding one? A class, an array and a string are never
     /// borrowed, and what stands in an array or an inline array is managed. A type parameter and an
     /// associated type may be a view: a generic body is checked once, for every instance.</summary>
+    /// <summary>A lambda keeps what it writes 'keep' at, and what the type it is written for
+    /// says it may.</summary>
+    private static bool[] LambdaKeeps(LambdaExpr lambda, FnType? expected)
+    {
+        var kept = lambda.Parameters
+            .Select((p, i) => p.IsKept || expected is not null && i < expected.Kept.Length && expected.Kept[i]).ToArray();
+        return kept.Contains(true) ? kept : [];
+    }
+
+    /// <summary>Whether a function of <paramref name="from"/> keeps a parameter that
+    /// <paramref name="to"/> promises not to.</summary>
+    private static bool KeepsMore(LyrType from, LyrType to) => (from, to) switch
+    {
+        (FnType f, FnType t) => f.Kept.Select((kept, i) => kept && !(i < t.Kept.Length && t.Kept[i])).Any(more => more),
+        (Optional f, Optional t) => KeepsMore(f.Inner, t.Inner),
+        (_, Optional t) => KeepsMore(from, t.Inner),
+        (TupleOf f, TupleOf t) when f.Elements.Length == t.Elements.Length =>
+            f.Elements.Zip(t.Elements).Any(pair => KeepsMore(pair.First, pair.Second)),
+        _ => false,
+    };
+
+    /// <summary>An implementation may promise more than its interface and never ask more: what it
+    /// keeps, the interface's signature says too, or a caller through the interface would not
+    /// know.</summary>
+    private void CheckKeepsNoMore(FunctionDecl promised, FunctionSymbol implementation, string what, Span at)
+    {
+        if (implementation.Declaration is not FunctionDecl found || _currentModule is null
+            || !_comp.HoldsBorrowsIn(found.Span.File)) return;
+        string? more = null;
+        for (var i = 0; i < found.Parameters.Length && i < promised.Parameters.Length && more is null; i++)
+            if (found.Parameters[i].IsKept && !promised.Parameters[i].IsKept)
+                more = $"it keeps '{found.Parameters[i].Name}', and the interface's signature does not say 'keep'";
+        if (more is null && found.Keeps is { This: true } && promised.Keeps is not { This: true })
+            more = "it keeps its receiver, and the interface's signature does not say 'keep this'";
+        if (more is null && found.Keeps is { Types.Length: > 0 } && promised.Keeps is not { Types.Length: > 0 })
+            more = "it keeps values of a type, and the interface's signature does not say so";
+        if (more is not null)
+            _de.Report(new Diagnostic("LYR-SEM0246", Severity.Error,
+                found.NameSpan.File.IsValid ? found.NameSpan : at, $"'{what}' asks more of its caller than the interface does: {more}")
+            {
+                Labels = promised.NameSpan.File.IsValid ? [new LabeledSpan(promised.NameSpan, "interface method declared here")] : null,
+            });
+    }
+
     internal bool MayHoldView(LyrType type) => MayHoldView(type, []);
 
     private bool MayHoldView(LyrType type, HashSet<TypeSymbol> seen) => type switch

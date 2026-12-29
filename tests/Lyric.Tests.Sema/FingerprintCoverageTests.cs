@@ -41,7 +41,7 @@ public class FingerprintCoverageTests
         "FunctionDecl.Attributes", "FunctionDecl.CVariadic", "FunctionDecl.Extern", "FunctionDecl.Generics", "FunctionDecl.IsInline", "FunctionDecl.IsMacro",
         "FunctionDecl.IsMut", "FunctionDecl.IsPrivateHelper", "FunctionDecl.IsStatic", "FunctionDecl.Keeps", "FunctionDecl.Name", "FunctionDecl.Parameters", "FunctionDecl.ReturnGrouped",
         "FunctionDecl.ReturnType", "FunctionDecl.Throws", "FunctionDecl.Visibility",
-        "FunctionType.Abi", "FunctionType.Parameters", "FunctionType.Places", "FunctionType.ReturnGrouped", "FunctionType.ReturnType", "FunctionType.Throws",
+        "FunctionType.Abi", "FunctionType.Kept", "FunctionType.Parameters", "FunctionType.Places", "FunctionType.ReturnGrouped", "FunctionType.ReturnType", "FunctionType.Throws",
         "GenericParam.Constraints", "GenericParam.Default", "GenericParam.Name", "GenericParam.ValueType", "ValueTypeNode.Value",
         "GlobalBindingDecl.Attributes", "GlobalBindingDecl.Binding", "GlobalBindingDecl.Name", "GlobalBindingDecl.Visibility",
         "ImportAlias.Alias", "ImportDecl.Clause", "ImportDecl.IsPublic", "ImportDecl.Path", "ImportSelective.Names", "ImportSelective.Renames",

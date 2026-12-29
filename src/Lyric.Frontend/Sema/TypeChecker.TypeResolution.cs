@@ -304,7 +304,7 @@ public sealed partial class TypeChecker
                 if (f.Throws is { } whose && LeavesOpenWhoseThrows(result, f.ReturnGrouped, whose)) return LyrType.Error;
                 if (f.Abi is { } abi) return ResolveCFunctionType(f, abi, parameters, result);
                 return new FnType(parameters, result)
-                    { Throws = f.Throws is { } thrown ? ResolveThrownSet(thrown, scope) : [], Places = f.Places };
+                    { Throws = f.Throws is { } thrown ? ResolveThrownSet(thrown, scope) : [], Places = f.Places, Kept = f.Kept };
             }
             default: return LyrType.Error; // ErrorType
         }

@@ -71,7 +71,10 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         {
             // a lambda's parameters are lent by whoever calls it
             case LambdaExpr lambda:
-                foreach (var parameter in lambda.Parameters) _borrowable.Add(parameter);
+                var kept = types.TypeOf(lambda) is FnType typed ? typed.Kept : [];
+                for (var i = 0; i < lambda.Parameters.Length; i++)
+                    if (!(i < kept.Length && kept[i]))
+                        _borrowable.Add(lambda.Parameters[i]);
                 break;
             case MatchStmt match:
                 foreach (var arm in match.Arms) Bind(arm.Pattern, OriginOf(match.Scrutinee));
@@ -167,9 +170,27 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         }
     }
 
+    private bool IsInterfaceType(TypeNode written)
+    {
+        if (written is NullableType optional) return IsInterfaceType(optional.Inner);
+        var symbol = binding.Resolve(written);
+        return (symbol is ImportBindingSymbol import ? import.Target : symbol) is TypeSymbol { Declaration: InterfaceDecl };
+    }
+
     private void Arguments(CallExpr call)
     {
-        if (SymbolOf(call.Callee) is not FunctionSymbol { Declaration: FunctionDecl callee }) return;
+        if (SymbolOf(call.Callee) is not FunctionSymbol { Declaration: FunctionDecl callee })
+        {
+            // a function value says in its type what it keeps
+            if (types.TypeOf(call.Callee) is not FnType { Kept: var mayKeep }) return;
+            var parameters = ((FnType)types.TypeOf(call.Callee)).Parameters;
+            for (var i = 0; i < call.Arguments.Length && i < parameters.Length; i++)
+                if (i < mayKeep.Length && mayKeep[i] && OriginOf(call.Arguments[i]) is { } lent)
+                    Kept(call.Arguments[i], lent, "a parameter the function's type marks 'keep'");
+                else if (IsInterface(parameters[i]) && OriginOf(call.Arguments[i]) is { } boxed)
+                    Kept(call.Arguments[i], boxed, "an interface value, as the function's parameter is one");
+            return;
+        }
         KeptTypes(call, callee);
         if (callee.Keeps is { This: true } && call.Callee is MemberExpr receiver && OriginOf(receiver.Target) is { } held)
             Kept(receiver.Target, held, $"'{callee.Name}', which keeps its receiver");
@@ -181,6 +202,9 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
                 : callee.Parameters.FirstOrDefault(p => p.Name == written);
             if (parameter is { IsKept: true } && OriginOf(call.Arguments[i]) is { } origin)
                 Kept(call.Arguments[i], origin, $"the parameter 'keep {parameter.Name}' of '{callee.Name}'");
+            // an interface value is a heap value nothing follows: who holds it holds the view
+            else if (parameter is not null && IsInterfaceType(parameter.Type) && OriginOf(call.Arguments[i]) is { } boxed)
+                Kept(call.Arguments[i], boxed, $"an interface value, as the parameter '{parameter.Name}' of '{callee.Name}' is one");
         }
     }
 
@@ -246,7 +270,30 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     {
         if (!_reporting) return;
         var from = origin == "this" ? "the receiver" : $"the parameter '{origin}'";
-        de.Report("LYR-SEM0246", Severity.Error, value.Span, $"this view is borrowed from {from} — it cannot be kept in {where}");
+        de.Report(new Diagnostic("LYR-SEM0246", Severity.Error, value.Span,
+            $"this view is borrowed from {from} — it cannot be kept in {where}", WaysOut(value, origin)));
+    }
+
+    /// <summary>What to do about it, each as a change: say 'keep' where the parameter is declared,
+    /// or keep a copy of the elements, where they are no views themselves.</summary>
+    private DiagnosticNote[] WaysOut(Expr value, string origin)
+    {
+        var notes = new List<DiagnosticNote>();
+        if (_borrowable.OfType<Param>().FirstOrDefault(p => p.Name == origin) is { IsPlace: false, NameSpan.File.IsValid: true } parameter)
+            notes.Add(DiagnosticNote.Suggest(
+                $"say 'keep {origin}' in the signature: the caller then hands a view that may be kept",
+                new Replacement(new Span(parameter.NameSpan.File, parameter.NameSpan.Start, parameter.NameSpan.Start),
+                    "keep ", Applicability.NeedsReview)));
+        if (value is IdentifierExpr or MemberExpr or IndexExpr && value.Span.File.IsValid
+            && types.TypeOf(value) is SliceOf view && !mayHoldView(view.Element))
+            notes.Add(DiagnosticNote.Suggest("or keep a copy: '.iter().toArray()'",
+                new Replacement(new Span(value.Span.File, value.Span.End, value.Span.End),
+                    ".iter().toArray()", Applicability.NeedsReview)));
+        if (notes.Count == 0)
+            notes.Add(DiagnosticNote.Help(origin == "this"
+                ? "say 'keep this' after the return type, or keep a copy of what it shows"
+                : "keep a copy of what the view shows instead"));
+        return [.. notes];
     }
 
     private void Note(Node local, string origin)
@@ -271,7 +318,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
                 _ => null,
             },
             ThisExpr => _thisBorrowed ? "this" : null,
-            LambdaExpr lambda => Captured(lambda.Body),
+            LambdaExpr lambda => Captured(lambda.Body, lambda.Span),
             StructInitExpr init when !IsClass(types.TypeOf(init)) => First(init.Fields.Select(f => f.Value)),
             WithExpr with => First(with.Fields.Select(f => f.Value).Prepend(with.Target)),
             MemberExpr member when !IsClass(types.TypeOf(member.Target)) => OriginOf(member.Target),
@@ -289,15 +336,20 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
 
     private string? First(IEnumerable<Expr> parts) => parts.Select(OriginOf).FirstOrDefault(origin => origin is not null);
 
-    /// <summary>What a closure holds on to: the first borrowed name its body reads.</summary>
-    private string? Captured(Node node)
+    /// <summary>What a closure holds on to: the first borrowed name its body reads from
+    /// outside it. Its own parameters and locals are not held by the closure.</summary>
+    private string? Captured(Node node, Span lambda)
     {
-        if (node is IdentifierExpr or ThisExpr && OriginOf((Expr)node) is { } origin) return origin;
+        if (node is IdentifierExpr or ThisExpr && !IsOwn((Expr)node, lambda) && OriginOf((Expr)node) is { } origin) return origin;
         foreach (var child in AstChildren.Of(node))
-            if (Captured(child) is { } found)
+            if (Captured(child, lambda) is { } found)
                 return found;
         return null;
     }
+
+    private bool IsOwn(Expr name, Span lambda) =>
+        name is IdentifierExpr id && SymbolOf(id)?.Declaration is { } declared
+        && declared.Span.File == lambda.File && declared.Span.Start >= lambda.Start && declared.Span.End <= lambda.End;
 
     private Symbol? SymbolOf(Node node)
     {

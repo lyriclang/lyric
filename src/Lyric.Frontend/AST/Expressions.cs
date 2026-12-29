@@ -250,6 +250,10 @@ public sealed record LambdaParam(string Name, TypeNode? Type, Span Span) : Node(
     /// the parameter takes a place, as a declaration's <c>&amp;n: T</c> does — the body
     /// reads and writes the caller's, and the lambda's type is <c>fn(&amp;T) -&gt; R</c>.</summary>
     public bool IsPlace { get; init; }
+
+    /// <summary><c>(keep r) =&gt; …</c>: the body may keep the view it is handed; the type the
+    /// lambda is written for says it too.</summary>
+    public bool IsKept { get; init; }
 }
 
 // --- control flow as an expression ---
