@@ -52,7 +52,7 @@ case "${GITHUB_REF:-}" in
   refs/heads/main)
     channel_part stable stable
     empty dev
-    echo "release_branch="; echo "release_commit="; echo "release_state=none"
+    echo "release_branch="; echo "release_commit="; echo "release_state=none"; echo "release_same=false"
     ;;
   *)
     channel_part dev dev
@@ -73,6 +73,15 @@ case "${GITHUB_REF:-}" in
     if [ -n "$branch" ]; then rsha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$branch" --jq .sha); fi
     echo "release_branch=$branch"
     echo "release_commit=$rsha"
-    echo "release_state=$([ -n "$rsha" ] && state_of "$rsha" no || echo none)"
+    release_state=$([ -n "$rsha" ] && state_of "$rsha" no || echo none)
+    # develop's newest version and the release branch on one commit: it is checked once, as develop, and
+    # the mark it leaves is the commit's, so it stands for both
+    release_same=false
+    if [ -n "$rsha" ] && [ "$rsha" = "$commit" ] && [ "$release_state" = todo ]; then
+      release_same=true
+      release_state=none
+    fi
+    echo "release_state=$release_state"
+    echo "release_same=$release_same"
     ;;
 esac
