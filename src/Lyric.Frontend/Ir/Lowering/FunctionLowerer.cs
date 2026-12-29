@@ -8705,8 +8705,16 @@ internal sealed class FunctionLowerer
             && mapping.TryGetValue(only, out var bound))
             return LowerType(bound, span);
 
-        if (node is ArrayType array)
+        if (node is ArrayType { Length: null, LengthName: null } array)
             return new IrArrayType(LowerDeclaredUnder(array.Element, mapping, span));
+
+        // 'T[N]' is the inline array, its length the instance's: under the mapping, or it would
+        // lower as 'T[]'.
+        if (node is ArrayType)
+        {
+            using (_typeTable.PushSubstitution(mapping))
+                return _typeTable.Lower(node);
+        }
 
         if (node is NullableType option)
             return new IrOptionalType(LowerDeclaredUnder(option.Inner, mapping, span));
