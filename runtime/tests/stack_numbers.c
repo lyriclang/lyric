@@ -35,12 +35,14 @@ NOINLINE static void collect_beside_numbers(void) {
 
 static int64_t program(void) {
     make_first();
-#ifndef LYR_GC_BOEHM
-    CHECK((uint32_t)lyr_gc_heap_base != 0);  /* no multiple of 4 GiB, whatever the frame holds */
-#endif
     wipe_stack();
     collect_beside_numbers();
     CHECK(deaths == 1);
+#ifndef LYR_GC_BOEHM
+    /* no multiple of 4 GiB, whatever a frame holds; read only now: the base is the first object's
+     * address, and a copy of it left in a register before the collections would keep the object */
+    CHECK((uint32_t)lyr_gc_heap_base != 0);
+#endif
     lyr_println(lyr_str_from_cstr("stack numbers ok"));
     return 0;
 }
