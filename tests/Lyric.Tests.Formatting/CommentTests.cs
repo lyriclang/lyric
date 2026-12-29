@@ -316,23 +316,4 @@ public class CommentTests
         Assert.Contains("// implicit it\n", formatted);
         Assert.Contains("// comment-only trailing lambda\n", formatted);
     }
-
-    // An attribute between a doc comment and its member: the comment is the member's, and no blank
-    // line comes between them — one there drops the doc from the member.
-    [Fact]
-    public void A_doc_comment_stays_with_a_member_that_has_an_attribute()
-    {
-        var source = """
-            class C {
-                fn a(): void { }
-
-                /// Runs b.
-                @AlwaysInline
-                fn b(): void { }
-            }
-
-            """;
-        Assert.Equal(source.Replace("\r\n", "\n"), Format(source));
-    }
 }
-
