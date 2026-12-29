@@ -34,6 +34,10 @@ public sealed record PackageGraph(Manifest Root, IReadOnlyDictionary<string, Man
             p => (IReadOnlySet<string>)p.Value.Dependencies.Select(d => d.Name).ToHashSet(StringComparer.Ordinal),
             StringComparer.Ordinal);
 
+    /// <summary>Each package's edition: its own, whatever the program it is part of.</summary>
+    public IReadOnlyDictionary<string, string> Editions =>
+        Packages.ToDictionary(p => p.Key, p => p.Value.Edition, StringComparer.Ordinal);
+
     /// <summary>Every revision of a repository the resolution read — the chosen versions and the
     /// ones read on the way — with its commit and content hash: the lock's entries.</summary>
     public IReadOnlyList<Locked> Locked { get; init; } = [];

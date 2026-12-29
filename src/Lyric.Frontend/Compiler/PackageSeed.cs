@@ -122,6 +122,7 @@ public sealed class PackageSeed
             o.SourceRoot ?? "-",
             Map(o.PackageRoots), Map(o.PackageTestRoots), Map(o.PackageGenRoots), Map(o.PackageBindingRoots),
             dependencies,
+            Map(o.PackageEditions),
             o.RootPackage ?? "-",
             o.WarnDeps ? "warn-deps" : "-",
             o.Library ? "library" : "-");

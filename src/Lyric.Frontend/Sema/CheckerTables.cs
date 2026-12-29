@@ -200,6 +200,7 @@ public static class CheckerTables
         new("Compilation", "DependencyTable", TableClass.Cache, false, "what each module's check depends on, kept by an edit taken in place and made again (IncrementalCheck Renew) for the modules it checked and those whose list holds one of them; null until first wanted."),
         new("Compilation", "_asked", TableClass.Cache, false, "dedup of loader questions inside one load run."),
         new("Compilation", "PackageDependencies", TableClass.Constant, false, "set at construction, never written."),
+        new("Compilation", "PackageEditions", TableClass.Constant, false, "set at construction, never written."),
         new("Compilation", "KnownPackages", TableClass.Constant, false, "set at construction, never written."),
         new("Compilation", "Entries", TableClass.Constant, false, "the programs of a check of several at once; set where the compilation is built, never written."),
         new("Compilation", "WellKnownModules", TableClass.Constant, false, "static initializer."),

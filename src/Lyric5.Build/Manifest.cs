@@ -176,7 +176,6 @@ public sealed partial record Manifest(string File, string Name, string Version, 
     public string SourceRoot => Path.Combine(Root, "src");
 
     /// <summary>The editions this toolchain knows.</summary>
-    private static readonly string[] Editions = ["5"];
 
     /// <summary>The keys of <c>[package]</c> the toolchain reads, and the ones that describe the
     /// package and change no build — for <c>lyric metadata</c>.</summary>
@@ -237,9 +236,9 @@ public sealed partial record Manifest(string File, string Name, string Version, 
         var edition = "5";
         if (package.TryGet("edition", out var given))
         {
-            if (given is not string e || !Editions.Contains(e))
+            if (given is not string e || !Lyric.Resolver.Editions.Known.Contains(e))
                 throw FailAt("LYR-PKG0002", file, ValueSpan(package, "edition"),
-                    $"edition {Describe(given)} is not one this toolchain knows: {string.Join(", ", Editions.Select(x => $"\"{x}\""))}");
+                    $"edition {Describe(given)} is not one this toolchain knows: {string.Join(", ", Lyric.Resolver.Editions.Known.Select(x => $"\"{x}\""))}");
             edition = e;
         }
 

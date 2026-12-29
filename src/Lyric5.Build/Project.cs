@@ -132,6 +132,10 @@ public sealed record Project(string Source, string Name, string Module, string R
         Graph?.Declared ?? ModuleRoots?.ToDictionary(m => m.Key, _ => (IReadOnlySet<string>)new HashSet<string>(), StringComparer.Ordinal)
         ?? new Dictionary<string, IReadOnlySet<string>>();
 
+    /// <summary>Each package's edition; a build script's own module spaces are its root's.</summary>
+    public IReadOnlyDictionary<string, string>? PackageEditions => Graph?.Editions
+        ?? (Manifest is { } own ? ModuleRoots?.ToDictionary(m => m.Key, _ => own.Edition, StringComparer.Ordinal) : null);
+
     /// <summary>A single file's own module spaces by name — a build script's <c>build/</c>
     /// —; <c>null</c> for every other.</summary>
     public IReadOnlyDictionary<string, string>? ModuleRoots { get; init; }

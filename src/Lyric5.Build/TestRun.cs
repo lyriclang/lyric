@@ -386,7 +386,7 @@ public static partial class TestRun
         var options = new CompilerOptions
         {
             StdlibRoot = Pipeline.StdlibRoot, PackageRoots = project.PackageRoots,
-            PackageDependencies = project.DeclaredDependencies,
+            PackageDependencies = project.DeclaredDependencies, PackageEditions = project.PackageEditions,
             PackageTestRoots = new Dictionary<string, string> { [manifest.Name] = testRoot },
             PackageGenRoots = Pipeline.GenRoots(project),
             PackageBindingRoots = Bindings.Roots(project, null),

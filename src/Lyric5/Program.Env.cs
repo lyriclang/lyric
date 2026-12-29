@@ -48,7 +48,7 @@ public static partial class Program
         var settings = new List<Setting>
         {
             new("toolchain", DisplayVersion(), toolchainOrigin),
-            new("edition", "5", "default"),
+            new("edition", manifest?.Edition ?? Lyric.Resolver.Editions.Newest, manifest is null ? "default" : "lyric.toml"),
             new("std", Pipeline.StdlibRoot, "default"),
             new("manifest", manifest?.File ?? "(none: a file is a package of its own)", manifest is null ? "default" : "lyric.toml"),
         };
