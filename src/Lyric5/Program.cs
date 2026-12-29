@@ -44,6 +44,12 @@ public static partial class Program
             Lyric.Core.Rendering.RenderStyle.Current.Events?.Summary();
             return exit;
         }
+        catch (Exception failed) when (NotStarted(failed) is { } failure)
+        {
+            Say.Error(Console.Error, "LYR-BLD0001", failure.Message);
+            Lyric.Core.Rendering.RenderStyle.Current.Events?.Summary();
+            return 2;
+        }
         catch (Exception crash)
         {
             return Crashed(crash, given);
@@ -152,6 +158,15 @@ public static partial class Program
         Verbs.Help(Console.Out, verb);
         return 0;
     }
+
+    /// <summary>The child process that did not start, where that is what failed — also from inside
+    /// a parallel loop, which hands it on in an <see cref="AggregateException"/>.</summary>
+    private static ProcessStartException? NotStarted(Exception failed) => failed switch
+    {
+        ProcessStartException one => one,
+        AggregateException many => many.Flatten().InnerExceptions.Select(NotStarted).FirstOrDefault(f => f is not null),
+        _ => null,
+    };
 
     /// <summary>The toolchain's own failure: not the program's fault, and worth a report — said with
     /// its trace, and written to a file beside it (<see cref="IceReport"/>).</summary>
@@ -307,7 +322,7 @@ public static partial class Program
     {
         Console.Out.WriteLine($"lyric {DisplayVersion()}");
         Console.Out.WriteLine("  edition     5");
-        Console.Out.WriteLine($"  c compiler  {DescribeCompiler(CCompiler.Locate())}");
+        Console.Out.WriteLine($"  c compiler  {DescribeCompiler(CCompiler.Locate(out var unstarted), unstarted)}");
         return 0;
     }
 
@@ -329,6 +344,6 @@ public static partial class Program
             : stamped;
     }
 
-    private static string DescribeCompiler(CCompiler? compiler) =>
-        compiler?.ToString() ?? "none found — lyric toolchain install zig installs one";
+    private static string DescribeCompiler(CCompiler? compiler, ProcessStartException? unstarted) =>
+        compiler?.ToString() ?? unstarted?.Message ?? "none found — lyric toolchain install zig installs one";
 }

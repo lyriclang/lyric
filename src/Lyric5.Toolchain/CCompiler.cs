@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text;
@@ -34,6 +35,11 @@ public sealed record CCompiler(CCompilerKind Kind, string Path, string Version)
     public string? Architecture => ExecutableArchitecture(Path);
 
     public static CCompiler? Locate() => Locate(Environment.GetEnvironmentVariable("LYRIC_CC"));
+
+    /// <summary>As <see cref="Locate()"/>, and <paramref name="unstarted"/> is the first candidate
+    /// that could not be started — what a caller that needs a compiler and got none says.</summary>
+    public static CCompiler? Locate(out ProcessStartException? unstarted) =>
+        Locate(Environment.GetEnvironmentVariable("LYRIC_CC"), LyricHome.Root, out unstarted);
 
     /// <summary>The architecture in an executable's header: ELF's machine, Mach-O's CPU type, or
     /// PE's machine.</summary>
@@ -73,23 +79,41 @@ public sealed record CCompiler(CCompilerKind Kind, string Path, string Version)
     /// <summary>The compiler <paramref name="chosen"/> names; else the zig installed under the home
     /// <paramref name="home"/> in the version this toolchain pins; else the first of <c>zig</c>,
     /// <c>clang</c> and <c>gcc</c> on the PATH.</summary>
-    public static CCompiler? Locate(string? chosen, string home)
+    public static CCompiler? Locate(string? chosen, string home) => Locate(chosen, home, out _);
+
+    /// <summary>A candidate that cannot be started is passed over like one that is not there, and
+    /// the first such is <paramref name="unstarted"/>.</summary>
+    public static CCompiler? Locate(string? chosen, string home, out ProcessStartException? unstarted)
     {
-        if (!string.IsNullOrWhiteSpace(chosen)) return Probe(chosen, KindOf(chosen));
-        return InstalledZig(home) ?? Probe("zig", CCompilerKind.Zig) ?? Probe("clang", CCompilerKind.Clang) ?? Probe("gcc", CCompilerKind.Gcc);
+        unstarted = null;
+        if (!string.IsNullOrWhiteSpace(chosen)) return Probe(chosen, KindOf(chosen), ref unstarted);
+        return InstalledZig(home, ref unstarted) ?? Probe("zig", CCompilerKind.Zig, ref unstarted)
+            ?? Probe("clang", CCompilerKind.Clang, ref unstarted) ?? Probe("gcc", CCompilerKind.Gcc, ref unstarted);
     }
 
     /// <summary>A specific kind, for profiles that require one (the sanitizer profiles need clang).</summary>
-    public static CCompiler? Locate(CCompilerKind kind) => kind switch
+    public static CCompiler? Locate(CCompilerKind kind) => Locate(kind, out _);
+
+    public static CCompiler? Locate(CCompilerKind kind, out ProcessStartException? unstarted)
     {
-        CCompilerKind.Zig => InstalledZig(LyricHome.Root) ?? Probe("zig", kind),
-        CCompilerKind.Clang => Probe("clang", kind),
-        _ => Probe("gcc", kind),
-    };
+        unstarted = null;
+        return kind switch
+        {
+            CCompilerKind.Zig => InstalledZig(LyricHome.Root, ref unstarted) ?? Probe("zig", kind, ref unstarted),
+            CCompilerKind.Clang => Probe("clang", kind, ref unstarted),
+            _ => Probe("gcc", kind, ref unstarted),
+        };
+    }
 
     /// <summary>The pinned zig under the home <paramref name="home"/>, where it is installed and answers.</summary>
-    public static CCompiler? InstalledZig(string home) =>
-        LyricHome.InstalledZig(home) is { } binary ? Probe(binary, CCompilerKind.Zig) : null;
+    public static CCompiler? InstalledZig(string home)
+    {
+        ProcessStartException? unstarted = null;
+        return InstalledZig(home, ref unstarted);
+    }
+
+    private static CCompiler? InstalledZig(string home, ref ProcessStartException? unstarted) =>
+        LyricHome.InstalledZig(home) is { } binary ? Probe(binary, CCompilerKind.Zig, ref unstarted) : null;
 
     private static CCompilerKind KindOf(string command)
     {
@@ -102,16 +126,27 @@ public sealed record CCompiler(CCompilerKind Kind, string Path, string Version)
     /// <summary>The compiler's own version line, asked once per installed binary: the answer is
     /// memoized under the binary's path, size and time, because starting `zig version` costs
     /// 25 ms — half of what a warm build may cost in all.</summary>
-    private static CCompiler? Probe(string command, CCompilerKind kind)
+    private static CCompiler? Probe(string command, CCompilerKind kind, ref ProcessStartException? unstarted)
     {
         var path = FindOnPath(command);
         if (path is null) return null;
         var version = kind == CCompilerKind.Zig ? "version" : "--version";
-        var first = UserCache.Memo("compiler-version", UserCache.FileStamp(path), () =>
+        string first;
+        try
         {
-            var result = ProcessRunner.TryRun(path, [version], TimeSpan.FromSeconds(10));
-            return result is null || result.ExitCode != 0 ? "" : result.Stdout.Split('\n', 2)[0].Trim();
-        });
+            // a run that did not happen throws out of Memo, and so is not remembered
+            first = UserCache.Memo("compiler-version", UserCache.FileStamp(path), () =>
+            {
+                var result = ProcessRunner.Run(path, [version], TimeSpan.FromSeconds(10));
+                return result.ExitCode != 0 ? "" : result.Stdout.Split('\n', 2)[0].Trim();
+            });
+        }
+        catch (TimeoutException) { return null; }
+        catch (ProcessStartException failure)
+        {
+            unstarted ??= failure;
+            return null;
+        }
         return first.Length == 0 ? null : new CCompiler(kind, path, first);
     }
 
@@ -135,6 +170,17 @@ public sealed record CCompiler(CCompilerKind Kind, string Path, string Version)
     }
 
     public override string ToString() => $"{Name} {Version} ({Path})";
+}
+
+/// <summary>A child process that did not start — no memory, no right to run it, no such file.
+/// The system's answer, not a fault of the toolchain, so it is said as one.</summary>
+public sealed class ProcessStartException(string file, Win32Exception cause)
+    : Win32Exception(cause.NativeErrorCode, $"'{file}' could not be started: {Reason(cause)}")
+{
+    /// <summary>The system's own words. .NET wraps them in a sentence that names the file and the
+    /// directory again.</summary>
+    private static string Reason(Win32Exception cause) =>
+        new Win32Exception(cause.NativeErrorCode).Message.TrimEnd('.', ' ');
 }
 
 /// <summary>Runs a process to completion and captures both streams.</summary>
@@ -170,7 +216,7 @@ public static class ProcessRunner
             foreach (var (key, value) in environment) info.Environment[key] = value;
         }
 
-        using var process = Process.Start(info) ?? throw new InvalidOperationException($"could not start {file}");
+        using var process = Start(info);
         process.StandardInput.Close();
         var stdout = new Reading(process.StandardOutput, "stdout");
         var stderr = new Reading(process.StandardError, "stderr");
@@ -302,7 +348,7 @@ public static class ProcessRunner
             WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
         };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        using var process = Process.Start(info) ?? throw new InvalidOperationException($"could not start {file}");
+        using var process = Start(info);
         process.WaitForExit();
         return process.ExitCode;
     }
@@ -340,7 +386,7 @@ public static class ProcessRunner
         if (output is not null) info.StandardOutputEncoding = Utf8;
         if (error is not null) info.StandardErrorEncoding = Utf8;
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        using var process = Process.Start(info) ?? throw new InvalidOperationException($"could not start {file}");
+        using var process = Start(info);
         // Ctrl+C at a console reaches no program without one: it is ended from here
         ConsoleCancelEventHandler end = (_, _) =>
         {
@@ -410,9 +456,8 @@ public static class ProcessRunner
         if (workingDirectory is not null) info.WorkingDirectory = workingDirectory;
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         foreach (var (name, value) in environment ?? new Dictionary<string, string>()) info.Environment[name] = value;
-        using var process = new Process { StartInfo = info };
+        using var process = Start(info);
         var gate = new object();
-        if (!process.Start()) throw new InvalidOperationException($"could not start {file}");
         process.StandardInput.Close();
         ExceptionDispatchInfo? thrown = null;
         Thread Lines(StreamReader stream, string name, Action<string> each) => OwnThread(name, () =>
@@ -436,6 +481,12 @@ public static class ProcessRunner
         errors.Join();
         thrown?.Throw();
         return process.ExitCode;
+    }
+
+    private static Process Start(ProcessStartInfo info)
+    {
+        try { return Process.Start(info) ?? throw new InvalidOperationException($"could not start {info.FileName}"); }
+        catch (Win32Exception cause) { throw new ProcessStartException(info.FileName, cause); }
     }
 
     public static Result? TryRun(string file, IEnumerable<string> arguments, TimeSpan timeout)
