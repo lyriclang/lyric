@@ -1983,6 +1983,8 @@ explanation = '''
 Where the grammar takes a value, a token that cannot begin an expression (a `;`, a `)`, a keyword such as `else`) leaves the place empty. The declaration that holds the gap reports this and nothing that would follow from it.
 
 Write the missing expression, or remove what expects one.
+
+`::` names the interfaces a type carries; a member stands behind `.`, `C.R`, not `C::R`. Negation is `!x`, not `not x`.
 '''
 wrong = '''
 fn main(): void {
@@ -2180,6 +2182,8 @@ explanation = '''
 A type is a name or a dotted path with its arguments, a function type `fn(…) -> T`, a tuple or grouping in parentheses, an optional `?T`, an array `T[]`.
 
 Write the type.
+
+A function type begins with `fn`: `(int) -> int` is written `fn(int) -> int`.
 '''
 wrong = '''
 fn show(x: ): void {
@@ -2304,6 +2308,8 @@ explanation = '''
 A statement ends with `;`, unless it ends in a block of its own (`if`, `while`, a call with a trailing block). Only the last expression of a value block — a lambda's body, a match arm, a branch — stands without one, as the block's value.
 
 Write the `;`.
+
+Two spellings of other languages end a statement early and are said as what they are: `fn f() -> int` is written `fn f(): int`, and `a and b`, `a or b` are written `a && b`, `a || b`.
 '''
 wrong = '''
 fn main(): void {

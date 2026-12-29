@@ -51,6 +51,37 @@ public class OtherSpellingTests
     }
 
     [Theory]
+    [InlineData("fn f(a: int) -> int { return a; }", "LYR-PAR0016", ":")]
+    [InlineData("fn g(f: (int) -> int): int { return f(1); }", "LYR-PAR0011", "fn")]
+    [InlineData("fn f(a: bool) { let _ = a and a; }", "LYR-PAR0016", "&&")]
+    [InlineData("fn f(a: bool) { if (a or a) { } }", "LYR-PAR0016", "||")]
+    [InlineData("fn f(a: bool) { if (not a) { } }", "LYR-PAR0002", "!")]
+    [InlineData("struct C { pub static fn r(): int { return 1; } }\nfn f() { let _ = C::r(); }", "LYR-PAR0002", ".")]
+    public void Another_languages_spelling_is_one_message_with_Lyrics(string program, string code, string written)
+    {
+        var error = OnlyError(program);
+        Assert.Equal(code, error.Code);
+        Assert.Equal(written, Written(error));
+    }
+
+    /// <summary>'!a == b' negates 'a', 'not a == b' elsewhere the comparison: the change is the
+    /// reader's to make.</summary>
+    [Fact]
+    public void A_not_before_a_comparison_waits_for_a_reader()
+    {
+        var error = OnlyError("fn f(a: bool, b: bool) { let _ = not a == b; }");
+        Assert.Equal(Applicability.NeedsReview, error.Notes!.Select(n => n.Fix).OfType<Replacement>().Single().Applicability);
+    }
+
+    /// <summary>The words stay names: a variable, a call.</summary>
+    [Fact]
+    public void And_or_and_not_are_names_where_a_name_stands()
+    {
+        var de = Check("fn not(b: bool): bool { return !b; }\nfn f(and: bool, or: bool) { let _ = not(and) && or; }");
+        Assert.DoesNotContain(de.Diagnostics, d => d.Severity == Severity.Error);
+    }
+
+    [Theory]
     [InlineData("let size = 4; let b: int[size] = [0] * size;")]
     [InlineData("let n = 2; let b: int[n * 2] = [0] * 4;")]
     public void A_name_as_an_array_length_is_one_message(string statement)

@@ -80,6 +80,17 @@ public class OfferedChangeTests
             Errors + "fn main(): void { try { try fail(); } catch (e: A, B) { let _ = e; } catch (_) { } }\n" },
         { "a missing ';'", "fn main(): void {\n    let a = 1\n    let _ = a;\n}\n" },
 
+        // ------------------------------------------------------------------ another language's spelling
+        { "'->' for a return type", "fn f(a: int) -> int { return a; }\nfn main(): void { let _ = f(1); }\n" },
+        { "a function type without 'fn'", "fn g(f: (int) -> int): int { return f(1); }\nfn main(): void { let _ = g(x => x); }\n" },
+        { "a function type of no parameter", "fn g(f: () -> int): int { return f(); }\nfn main(): void { let _ = g(() => 1); }\n" },
+        { "'and'", "fn main(): void { let a = true; let _ = a and a; }\n" },
+        { "'or' and 'not'", "fn main(): void { let a = true; if (a or not a) { } }\n" },
+        { "'::' for a member", "struct C { static fn r(): int { return 1; } }\nfn main(): void { let _ = C::r(); }\n" },
+        { "'::' in a pattern",
+            "enum E { R, S, }\nfn f(e: E): int { return match (e) { E::R => 1, E.S => 2 }; }\nfn main(): void { let _ = f(E.R); }\n" },
+        { "a print function without its import", "fn main(): void { println(\"a\"); }\n" },
+
         // ------------------------------------------------------------------ the type checker
         { "a mark missing", Fails },
         { "a second 'try'", Errors + "fn main(): void { try { try try fail(); } catch (_) { } }\n" },
