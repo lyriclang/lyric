@@ -317,7 +317,10 @@ fn reportEnded(cases: TestCase[], running: string): void {
         for (i in 0..cases.length()) {
             let c = cases[i];
             if (c.skip == "" && c.parallel && !tally.done.contains(i)) {
-                sayFailed(c.name, f"the process ended with exit code {code} while the parallel tests ran");
+                sayFailed(
+                    c.name,
+                    f"the process ended with exit code {code} while the parallel tests ran"
+                );
                 tally.failed += 1;
                 tally.done.push(i);
             }
