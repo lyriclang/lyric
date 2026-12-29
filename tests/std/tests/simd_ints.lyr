@@ -1,0 +1,656 @@
+// std.simd's vectors of integers, each operation against the same one on each number.
+import std.test { assertEq, assertPanics, assertTrue };
+import std.simd { Vec };
+import std.math;
+
+@Test
+fn theInt8VectorsWorkOnEachNumber(): void {
+    let x: int8[4] = [-100, 7, 100, -8];
+    let y: int8[4] = [3, -5, 7, 3];
+    let a = Vec<int8, 4>.from(x);
+    let b = Vec<int8, 4>.from(y);
+    let small = Vec<int8, 4>.from([1, 2, 3, 4]);
+    let two: int8 = 2;
+    let three: int8 = 3;
+    let sum = (small + b * small).toArray();
+    let difference = (a - small).toArray();
+    let quotient = (a / b).toArray();
+    let rest = (a % b).toArray();
+    let beside = (a / three).toArray();
+    let left = (two * small - small + two).toArray();
+    let and = (a & b).toArray();
+    let or = (a | three).toArray();
+    let xor = (three ^ a).toArray();
+    let not = (~a).toArray();
+    let up = (small << 2).toArray();
+    let down = (a >> 1).toArray();
+    let upEach = (b << small).toArray();
+    let downEach = (a >> small).toArray();
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let chosen = a.lt(b).select(a, b).toArray();
+    for (i in 0..4) {
+        let k = (i + 1) as int8;
+        assertEq(sum[i], k + y[i] * k);
+        assertEq(difference[i], x[i] - k);
+        assertEq(quotient[i], x[i] / y[i]);
+        assertEq(rest[i], x[i] % y[i]);
+        assertEq(beside[i], x[i] / three);
+        assertEq(left[i], two * k - k + two);
+        assertEq(and[i], x[i] & y[i]);
+        assertEq(or[i], x[i] | three);
+        assertEq(xor[i], three ^ x[i]);
+        assertEq(not[i], ~x[i]);
+        assertEq(up[i], k << 2);
+        assertEq(down[i], x[i] >> 1);
+        assertEq(upEach[i], y[i] << k);
+        assertEq(downEach[i], x[i] >> k);
+        assertEq(low[i], if (x[i] < y[i]) x[i] else y[i]);
+        assertEq(high[i], if (x[i] > y[i]) x[i] else y[i]);
+        assertEq(chosen[i], low[i]);
+    }
+    assertEq(small.sum(), 10);
+    assertEq(small.product(), 24);
+    assertEq(small.and(), 0);
+    assertEq(small.or(), 7);
+    assertEq(small.xor(), 4);
+    assertEq(a.smallest(), math.min(x[0], math.min(x[1], math.min(x[2], x[3]))));
+    assertEq(a.largest(), math.max(x[0], math.max(x[1], math.max(x[2], x[3]))));
+    assertEq(a.eq(a).count(), 4);
+    assertEq(a.ne(a).count(), 0);
+    assertEq(a.ge(b).count() + a.lt(b).count(), 4);
+    assertEq(a.gt(b).count() + a.le(b).count(), 4);
+}
+
+@Test
+fn theInt16VectorsWorkOnEachNumber(): void {
+    let x: int16[4] = [-100, 7, 100, -8];
+    let y: int16[4] = [3, -5, 7, 3];
+    let a = Vec<int16, 4>.from(x);
+    let b = Vec<int16, 4>.from(y);
+    let small = Vec<int16, 4>.from([1, 2, 3, 4]);
+    let two: int16 = 2;
+    let three: int16 = 3;
+    let sum = (small + b * small).toArray();
+    let difference = (a - small).toArray();
+    let quotient = (a / b).toArray();
+    let rest = (a % b).toArray();
+    let beside = (a / three).toArray();
+    let left = (two * small - small + two).toArray();
+    let and = (a & b).toArray();
+    let or = (a | three).toArray();
+    let xor = (three ^ a).toArray();
+    let not = (~a).toArray();
+    let up = (small << 2).toArray();
+    let down = (a >> 1).toArray();
+    let upEach = (b << small).toArray();
+    let downEach = (a >> small).toArray();
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let chosen = a.lt(b).select(a, b).toArray();
+    for (i in 0..4) {
+        let k = (i + 1) as int16;
+        assertEq(sum[i], k + y[i] * k);
+        assertEq(difference[i], x[i] - k);
+        assertEq(quotient[i], x[i] / y[i]);
+        assertEq(rest[i], x[i] % y[i]);
+        assertEq(beside[i], x[i] / three);
+        assertEq(left[i], two * k - k + two);
+        assertEq(and[i], x[i] & y[i]);
+        assertEq(or[i], x[i] | three);
+        assertEq(xor[i], three ^ x[i]);
+        assertEq(not[i], ~x[i]);
+        assertEq(up[i], k << 2);
+        assertEq(down[i], x[i] >> 1);
+        assertEq(upEach[i], y[i] << k);
+        assertEq(downEach[i], x[i] >> k);
+        assertEq(low[i], if (x[i] < y[i]) x[i] else y[i]);
+        assertEq(high[i], if (x[i] > y[i]) x[i] else y[i]);
+        assertEq(chosen[i], low[i]);
+    }
+    assertEq(small.sum(), 10);
+    assertEq(small.product(), 24);
+    assertEq(small.and(), 0);
+    assertEq(small.or(), 7);
+    assertEq(small.xor(), 4);
+    assertEq(a.smallest(), math.min(x[0], math.min(x[1], math.min(x[2], x[3]))));
+    assertEq(a.largest(), math.max(x[0], math.max(x[1], math.max(x[2], x[3]))));
+    assertEq(a.eq(a).count(), 4);
+    assertEq(a.ne(a).count(), 0);
+    assertEq(a.ge(b).count() + a.lt(b).count(), 4);
+    assertEq(a.gt(b).count() + a.le(b).count(), 4);
+}
+
+@Test
+fn theInt32VectorsWorkOnEachNumber(): void {
+    let x: int32[4] = [-100, 7, 100, -8];
+    let y: int32[4] = [3, -5, 7, 3];
+    let a = Vec<int32, 4>.from(x);
+    let b = Vec<int32, 4>.from(y);
+    let small = Vec<int32, 4>.from([1, 2, 3, 4]);
+    let two: int32 = 2;
+    let three: int32 = 3;
+    let sum = (small + b * small).toArray();
+    let difference = (a - small).toArray();
+    let quotient = (a / b).toArray();
+    let rest = (a % b).toArray();
+    let beside = (a / three).toArray();
+    let left = (two * small - small + two).toArray();
+    let and = (a & b).toArray();
+    let or = (a | three).toArray();
+    let xor = (three ^ a).toArray();
+    let not = (~a).toArray();
+    let up = (small << 2).toArray();
+    let down = (a >> 1).toArray();
+    let upEach = (b << small).toArray();
+    let downEach = (a >> small).toArray();
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let chosen = a.lt(b).select(a, b).toArray();
+    for (i in 0..4) {
+        let k = (i + 1) as int32;
+        assertEq(sum[i], k + y[i] * k);
+        assertEq(difference[i], x[i] - k);
+        assertEq(quotient[i], x[i] / y[i]);
+        assertEq(rest[i], x[i] % y[i]);
+        assertEq(beside[i], x[i] / three);
+        assertEq(left[i], two * k - k + two);
+        assertEq(and[i], x[i] & y[i]);
+        assertEq(or[i], x[i] | three);
+        assertEq(xor[i], three ^ x[i]);
+        assertEq(not[i], ~x[i]);
+        assertEq(up[i], k << 2);
+        assertEq(down[i], x[i] >> 1);
+        assertEq(upEach[i], y[i] << k);
+        assertEq(downEach[i], x[i] >> k);
+        assertEq(low[i], if (x[i] < y[i]) x[i] else y[i]);
+        assertEq(high[i], if (x[i] > y[i]) x[i] else y[i]);
+        assertEq(chosen[i], low[i]);
+    }
+    assertEq(small.sum(), 10);
+    assertEq(small.product(), 24);
+    assertEq(small.and(), 0);
+    assertEq(small.or(), 7);
+    assertEq(small.xor(), 4);
+    assertEq(a.smallest(), math.min(x[0], math.min(x[1], math.min(x[2], x[3]))));
+    assertEq(a.largest(), math.max(x[0], math.max(x[1], math.max(x[2], x[3]))));
+    assertEq(a.eq(a).count(), 4);
+    assertEq(a.ne(a).count(), 0);
+    assertEq(a.ge(b).count() + a.lt(b).count(), 4);
+    assertEq(a.gt(b).count() + a.le(b).count(), 4);
+}
+
+@Test
+fn theIntVectorsWorkOnEachNumber(): void {
+    let x: int[4] = [-100, 7, 100, -8];
+    let y: int[4] = [3, -5, 7, 3];
+    let a = Vec<int, 4>.from(x);
+    let b = Vec<int, 4>.from(y);
+    let small = Vec<int, 4>.from([1, 2, 3, 4]);
+    let two: int = 2;
+    let three: int = 3;
+    let sum = (small + b * small).toArray();
+    let difference = (a - small).toArray();
+    let quotient = (a / b).toArray();
+    let rest = (a % b).toArray();
+    let beside = (a / three).toArray();
+    let left = (two * small - small + two).toArray();
+    let and = (a & b).toArray();
+    let or = (a | three).toArray();
+    let xor = (three ^ a).toArray();
+    let not = (~a).toArray();
+    let up = (small << 2).toArray();
+    let down = (a >> 1).toArray();
+    let upEach = (b << small).toArray();
+    let downEach = (a >> small).toArray();
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let chosen = a.lt(b).select(a, b).toArray();
+    for (i in 0..4) {
+        let k = (i + 1) as int;
+        assertEq(sum[i], k + y[i] * k);
+        assertEq(difference[i], x[i] - k);
+        assertEq(quotient[i], x[i] / y[i]);
+        assertEq(rest[i], x[i] % y[i]);
+        assertEq(beside[i], x[i] / three);
+        assertEq(left[i], two * k - k + two);
+        assertEq(and[i], x[i] & y[i]);
+        assertEq(or[i], x[i] | three);
+        assertEq(xor[i], three ^ x[i]);
+        assertEq(not[i], ~x[i]);
+        assertEq(up[i], k << 2);
+        assertEq(down[i], x[i] >> 1);
+        assertEq(upEach[i], y[i] << k);
+        assertEq(downEach[i], x[i] >> k);
+        assertEq(low[i], if (x[i] < y[i]) x[i] else y[i]);
+        assertEq(high[i], if (x[i] > y[i]) x[i] else y[i]);
+        assertEq(chosen[i], low[i]);
+    }
+    assertEq(small.sum(), 10);
+    assertEq(small.product(), 24);
+    assertEq(small.and(), 0);
+    assertEq(small.or(), 7);
+    assertEq(small.xor(), 4);
+    assertEq(a.smallest(), math.min(x[0], math.min(x[1], math.min(x[2], x[3]))));
+    assertEq(a.largest(), math.max(x[0], math.max(x[1], math.max(x[2], x[3]))));
+    assertEq(a.eq(a).count(), 4);
+    assertEq(a.ne(a).count(), 0);
+    assertEq(a.ge(b).count() + a.lt(b).count(), 4);
+    assertEq(a.gt(b).count() + a.le(b).count(), 4);
+}
+
+@Test
+fn theUint8VectorsWorkOnEachNumber(): void {
+    let x: uint8[4] = [200, 7, 100, 8];
+    let y: uint8[4] = [3, 5, 7, 3];
+    let a = Vec<uint8, 4>.from(x);
+    let b = Vec<uint8, 4>.from(y);
+    let small = Vec<uint8, 4>.from([1, 2, 3, 4]);
+    let two: uint8 = 2;
+    let three: uint8 = 3;
+    let sum = (small + b * small).toArray();
+    let difference = (a - small).toArray();
+    let quotient = (a / b).toArray();
+    let rest = (a % b).toArray();
+    let beside = (a / three).toArray();
+    let left = (two * small - small + two).toArray();
+    let and = (a & b).toArray();
+    let or = (a | three).toArray();
+    let xor = (three ^ a).toArray();
+    let not = (~a).toArray();
+    let up = (small << 2).toArray();
+    let down = (a >> 1).toArray();
+    let upEach = (b << small).toArray();
+    let downEach = (a >> small).toArray();
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let chosen = a.lt(b).select(a, b).toArray();
+    for (i in 0..4) {
+        let k = (i + 1) as uint8;
+        assertEq(sum[i], k + y[i] * k);
+        assertEq(difference[i], x[i] - k);
+        assertEq(quotient[i], x[i] / y[i]);
+        assertEq(rest[i], x[i] % y[i]);
+        assertEq(beside[i], x[i] / three);
+        assertEq(left[i], two * k - k + two);
+        assertEq(and[i], x[i] & y[i]);
+        assertEq(or[i], x[i] | three);
+        assertEq(xor[i], three ^ x[i]);
+        assertEq(not[i], ~x[i]);
+        assertEq(up[i], k << 2);
+        assertEq(down[i], x[i] >> 1);
+        assertEq(upEach[i], y[i] << k);
+        assertEq(downEach[i], x[i] >> k);
+        assertEq(low[i], if (x[i] < y[i]) x[i] else y[i]);
+        assertEq(high[i], if (x[i] > y[i]) x[i] else y[i]);
+        assertEq(chosen[i], low[i]);
+    }
+    assertEq(small.sum(), 10);
+    assertEq(small.product(), 24);
+    assertEq(small.and(), 0);
+    assertEq(small.or(), 7);
+    assertEq(small.xor(), 4);
+    assertEq(a.smallest(), math.min(x[0], math.min(x[1], math.min(x[2], x[3]))));
+    assertEq(a.largest(), math.max(x[0], math.max(x[1], math.max(x[2], x[3]))));
+    assertEq(a.eq(a).count(), 4);
+    assertEq(a.ne(a).count(), 0);
+    assertEq(a.ge(b).count() + a.lt(b).count(), 4);
+    assertEq(a.gt(b).count() + a.le(b).count(), 4);
+}
+
+@Test
+fn theUint16VectorsWorkOnEachNumber(): void {
+    let x: uint16[4] = [200, 7, 100, 8];
+    let y: uint16[4] = [3, 5, 7, 3];
+    let a = Vec<uint16, 4>.from(x);
+    let b = Vec<uint16, 4>.from(y);
+    let small = Vec<uint16, 4>.from([1, 2, 3, 4]);
+    let two: uint16 = 2;
+    let three: uint16 = 3;
+    let sum = (small + b * small).toArray();
+    let difference = (a - small).toArray();
+    let quotient = (a / b).toArray();
+    let rest = (a % b).toArray();
+    let beside = (a / three).toArray();
+    let left = (two * small - small + two).toArray();
+    let and = (a & b).toArray();
+    let or = (a | three).toArray();
+    let xor = (three ^ a).toArray();
+    let not = (~a).toArray();
+    let up = (small << 2).toArray();
+    let down = (a >> 1).toArray();
+    let upEach = (b << small).toArray();
+    let downEach = (a >> small).toArray();
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let chosen = a.lt(b).select(a, b).toArray();
+    for (i in 0..4) {
+        let k = (i + 1) as uint16;
+        assertEq(sum[i], k + y[i] * k);
+        assertEq(difference[i], x[i] - k);
+        assertEq(quotient[i], x[i] / y[i]);
+        assertEq(rest[i], x[i] % y[i]);
+        assertEq(beside[i], x[i] / three);
+        assertEq(left[i], two * k - k + two);
+        assertEq(and[i], x[i] & y[i]);
+        assertEq(or[i], x[i] | three);
+        assertEq(xor[i], three ^ x[i]);
+        assertEq(not[i], ~x[i]);
+        assertEq(up[i], k << 2);
+        assertEq(down[i], x[i] >> 1);
+        assertEq(upEach[i], y[i] << k);
+        assertEq(downEach[i], x[i] >> k);
+        assertEq(low[i], if (x[i] < y[i]) x[i] else y[i]);
+        assertEq(high[i], if (x[i] > y[i]) x[i] else y[i]);
+        assertEq(chosen[i], low[i]);
+    }
+    assertEq(small.sum(), 10);
+    assertEq(small.product(), 24);
+    assertEq(small.and(), 0);
+    assertEq(small.or(), 7);
+    assertEq(small.xor(), 4);
+    assertEq(a.smallest(), math.min(x[0], math.min(x[1], math.min(x[2], x[3]))));
+    assertEq(a.largest(), math.max(x[0], math.max(x[1], math.max(x[2], x[3]))));
+    assertEq(a.eq(a).count(), 4);
+    assertEq(a.ne(a).count(), 0);
+    assertEq(a.ge(b).count() + a.lt(b).count(), 4);
+    assertEq(a.gt(b).count() + a.le(b).count(), 4);
+}
+
+@Test
+fn theUint32VectorsWorkOnEachNumber(): void {
+    let x: uint32[4] = [200, 7, 100, 8];
+    let y: uint32[4] = [3, 5, 7, 3];
+    let a = Vec<uint32, 4>.from(x);
+    let b = Vec<uint32, 4>.from(y);
+    let small = Vec<uint32, 4>.from([1, 2, 3, 4]);
+    let two: uint32 = 2;
+    let three: uint32 = 3;
+    let sum = (small + b * small).toArray();
+    let difference = (a - small).toArray();
+    let quotient = (a / b).toArray();
+    let rest = (a % b).toArray();
+    let beside = (a / three).toArray();
+    let left = (two * small - small + two).toArray();
+    let and = (a & b).toArray();
+    let or = (a | three).toArray();
+    let xor = (three ^ a).toArray();
+    let not = (~a).toArray();
+    let up = (small << 2).toArray();
+    let down = (a >> 1).toArray();
+    let upEach = (b << small).toArray();
+    let downEach = (a >> small).toArray();
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let chosen = a.lt(b).select(a, b).toArray();
+    for (i in 0..4) {
+        let k = (i + 1) as uint32;
+        assertEq(sum[i], k + y[i] * k);
+        assertEq(difference[i], x[i] - k);
+        assertEq(quotient[i], x[i] / y[i]);
+        assertEq(rest[i], x[i] % y[i]);
+        assertEq(beside[i], x[i] / three);
+        assertEq(left[i], two * k - k + two);
+        assertEq(and[i], x[i] & y[i]);
+        assertEq(or[i], x[i] | three);
+        assertEq(xor[i], three ^ x[i]);
+        assertEq(not[i], ~x[i]);
+        assertEq(up[i], k << 2);
+        assertEq(down[i], x[i] >> 1);
+        assertEq(upEach[i], y[i] << k);
+        assertEq(downEach[i], x[i] >> k);
+        assertEq(low[i], if (x[i] < y[i]) x[i] else y[i]);
+        assertEq(high[i], if (x[i] > y[i]) x[i] else y[i]);
+        assertEq(chosen[i], low[i]);
+    }
+    assertEq(small.sum(), 10);
+    assertEq(small.product(), 24);
+    assertEq(small.and(), 0);
+    assertEq(small.or(), 7);
+    assertEq(small.xor(), 4);
+    assertEq(a.smallest(), math.min(x[0], math.min(x[1], math.min(x[2], x[3]))));
+    assertEq(a.largest(), math.max(x[0], math.max(x[1], math.max(x[2], x[3]))));
+    assertEq(a.eq(a).count(), 4);
+    assertEq(a.ne(a).count(), 0);
+    assertEq(a.ge(b).count() + a.lt(b).count(), 4);
+    assertEq(a.gt(b).count() + a.le(b).count(), 4);
+}
+
+@Test
+fn theUintVectorsWorkOnEachNumber(): void {
+    let x: uint[4] = [200, 7, 100, 8];
+    let y: uint[4] = [3, 5, 7, 3];
+    let a = Vec<uint, 4>.from(x);
+    let b = Vec<uint, 4>.from(y);
+    let small = Vec<uint, 4>.from([1, 2, 3, 4]);
+    let two: uint = 2;
+    let three: uint = 3;
+    let sum = (small + b * small).toArray();
+    let difference = (a - small).toArray();
+    let quotient = (a / b).toArray();
+    let rest = (a % b).toArray();
+    let beside = (a / three).toArray();
+    let left = (two * small - small + two).toArray();
+    let and = (a & b).toArray();
+    let or = (a | three).toArray();
+    let xor = (three ^ a).toArray();
+    let not = (~a).toArray();
+    let up = (small << 2).toArray();
+    let down = (a >> 1).toArray();
+    let upEach = (b << small).toArray();
+    let downEach = (a >> small).toArray();
+    let low = a.min(b).toArray();
+    let high = a.max(b).toArray();
+    let chosen = a.lt(b).select(a, b).toArray();
+    for (i in 0..4) {
+        let k = (i + 1) as uint;
+        assertEq(sum[i], k + y[i] * k);
+        assertEq(difference[i], x[i] - k);
+        assertEq(quotient[i], x[i] / y[i]);
+        assertEq(rest[i], x[i] % y[i]);
+        assertEq(beside[i], x[i] / three);
+        assertEq(left[i], two * k - k + two);
+        assertEq(and[i], x[i] & y[i]);
+        assertEq(or[i], x[i] | three);
+        assertEq(xor[i], three ^ x[i]);
+        assertEq(not[i], ~x[i]);
+        assertEq(up[i], k << 2);
+        assertEq(down[i], x[i] >> 1);
+        assertEq(upEach[i], y[i] << k);
+        assertEq(downEach[i], x[i] >> k);
+        assertEq(low[i], if (x[i] < y[i]) x[i] else y[i]);
+        assertEq(high[i], if (x[i] > y[i]) x[i] else y[i]);
+        assertEq(chosen[i], low[i]);
+    }
+    assertEq(small.sum(), 10);
+    assertEq(small.product(), 24);
+    assertEq(small.and(), 0);
+    assertEq(small.or(), 7);
+    assertEq(small.xor(), 4);
+    assertEq(a.smallest(), math.min(x[0], math.min(x[1], math.min(x[2], x[3]))));
+    assertEq(a.largest(), math.max(x[0], math.max(x[1], math.max(x[2], x[3]))));
+    assertEq(a.eq(a).count(), 4);
+    assertEq(a.ne(a).count(), 0);
+    assertEq(a.ge(b).count() + a.lt(b).count(), 4);
+    assertEq(a.gt(b).count() + a.le(b).count(), 4);
+}
+
+@Test
+fn theInt8VectorsPanicAsTheirNumbersDo(): void {
+    let most = Vec<int8, 4>.from([1, 1, int8.max, 1]);
+    let one = Vec<int8, 4>.splat(1);
+    let zero = Vec<int8, 4>.splat(0);
+    assertPanics(() => {
+        let _ = most + one;
+    });
+    assertPanics(() => {
+        let _ = Vec<int8, 4>.splat(int8.min) - one;
+    });
+    assertPanics(() => {
+        let _ = most * Vec<int8, 4>.splat(2);
+    });
+    assertPanics(() => {
+        let _ = one / zero;
+    });
+    assertPanics(() => {
+        let _ = one % zero;
+    });
+    assertPanics(() => {
+        let _ = one << 64;
+    });
+    assertPanics(() => {
+        let _ = one >> most;
+    });
+    assertPanics(() => {
+        let _ = most.sum();
+    });
+    assertPanics(() => {
+        let _ = Vec<int8, 4>.splat(int8.max).product();
+    });
+}
+
+@Test
+fn theUint8VectorsPanicAsTheirNumbersDo(): void {
+    let most = Vec<uint8, 4>.from([1, 1, uint8.max, 1]);
+    let one = Vec<uint8, 4>.splat(1);
+    let zero = Vec<uint8, 4>.splat(0);
+    assertPanics(() => {
+        let _ = most + one;
+    });
+    assertPanics(() => {
+        let _ = Vec<uint8, 4>.splat(uint8.min) - one;
+    });
+    assertPanics(() => {
+        let _ = most * Vec<uint8, 4>.splat(2);
+    });
+    assertPanics(() => {
+        let _ = one / zero;
+    });
+    assertPanics(() => {
+        let _ = one % zero;
+    });
+    assertPanics(() => {
+        let _ = one << 64;
+    });
+    assertPanics(() => {
+        let _ = one >> most;
+    });
+    assertPanics(() => {
+        let _ = most.sum();
+    });
+    assertPanics(() => {
+        let _ = Vec<uint8, 4>.splat(uint8.max).product();
+    });
+}
+
+@Test
+fn theIntVectorsPanicAsTheirNumbersDo(): void {
+    let most = Vec<int, 4>.from([1, 1, int.max, 1]);
+    let one = Vec<int, 4>.splat(1);
+    let zero = Vec<int, 4>.splat(0);
+    assertPanics(() => {
+        let _ = most + one;
+    });
+    assertPanics(() => {
+        let _ = Vec<int, 4>.splat(int.min) - one;
+    });
+    assertPanics(() => {
+        let _ = most * Vec<int, 4>.splat(2);
+    });
+    assertPanics(() => {
+        let _ = one / zero;
+    });
+    assertPanics(() => {
+        let _ = one % zero;
+    });
+    assertPanics(() => {
+        let _ = one << 64;
+    });
+    assertPanics(() => {
+        let _ = one >> most;
+    });
+    assertPanics(() => {
+        let _ = most.sum();
+    });
+    assertPanics(() => {
+        let _ = Vec<int, 4>.splat(int.max).product();
+    });
+}
+
+@Test
+fn theUint32VectorsPanicAsTheirNumbersDo(): void {
+    let most = Vec<uint32, 4>.from([1, 1, uint32.max, 1]);
+    let one = Vec<uint32, 4>.splat(1);
+    let zero = Vec<uint32, 4>.splat(0);
+    assertPanics(() => {
+        let _ = most + one;
+    });
+    assertPanics(() => {
+        let _ = Vec<uint32, 4>.splat(uint32.min) - one;
+    });
+    assertPanics(() => {
+        let _ = most * Vec<uint32, 4>.splat(2);
+    });
+    assertPanics(() => {
+        let _ = one / zero;
+    });
+    assertPanics(() => {
+        let _ = one % zero;
+    });
+    assertPanics(() => {
+        let _ = one << 64;
+    });
+    assertPanics(() => {
+        let _ = one >> most;
+    });
+    assertPanics(() => {
+        let _ = most.sum();
+    });
+    assertPanics(() => {
+        let _ = Vec<uint32, 4>.splat(uint32.max).product();
+    });
+}
+
+@Test
+fn onlyTheExactSumOfIntegersHasToFit(): void {
+    let v = Vec<int8, 4>.from([100, 100, -100, -90]);
+    assertEq(v.sum(), 10);
+}
+
+@Test
+fn theSmallestNumberDividedByMinusOnePanics(): void {
+    let v = Vec<int32, 4>.splat(int32.min);
+    assertPanics(() => {
+        let _ = v / Vec<int32, 4>.splat(-1);
+    });
+}
+
+@Test
+fn unsignedNumbersCompareAsUnsigned(): void {
+    let big = Vec<uint32, 4>.splat(uint32.max);
+    let one = Vec<uint32, 4>.splat(1);
+    assertTrue(big.gt(one).all());
+    assertEq(big.max(one).smallest(), uint32.max);
+}
+
+@Test
+fn theRestOfAnIntegerSliceIsTakenInPart(): void {
+    let xs = [1, 2, 3, 4, 5, 6];
+    let (rest, taken) = Vec<int, 4>.loadPartial(xs[..], at: 4);
+    assertEq(rest.sum(), 11);
+    (rest * 10).storePartial(xs[..], at: 4, taken: taken);
+    assertEq(xs[4] + xs[5], 110);
+}
+
+@Test
+fn theMinusOfASignedVectorNegatesEachNumber(): void {
+    let small = (-Vec<int8, 4>.from([-100, 7, 0, 127])).toArray();
+    let expected: int8[4] = [100, -7, 0, -127];
+    for (i in 0..4) {
+        assertEq(small[i], expected[i]);
+    }
+    assertEq((-Vec<int, 2>.from([5, -9])).sum(), 4);
+    assertPanics(() => {
+        let _ = -Vec<int8, 4>.splat(int8.min);
+    });
+}

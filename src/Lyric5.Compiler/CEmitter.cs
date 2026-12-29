@@ -2939,7 +2939,7 @@ public sealed partial class CEmitter
         RootObject r => $"{Temp(r.Dest)} = (uint64_t)(uintptr_t)lyr_root_new({Temp(r.Value)});",
         RootedObject r => $"{Temp(r.Dest)} = ({CType(r.Type)})lyr_ffi_rooted((uint64_t){Temp(r.Root)}, &{DescriptorName(r.Type.Type)});",
         CClosureCallback c => $"{Temp(c.Dest)} = (void *)&{ClosureTrampolineName(c)};",
-        CallImport call => Assign(call.Dest, Intrinsics.Call(_module.Imports[call.Target.Value].Name, call.Args.Select(Value).ToArray())),
+        CallImport call => Assign(call.Dest, RuntimeCall(call)),
         NewObject { Result: IrRefType r } n => $"{Temp(n.Dest)} = ({CType(r)})lyr_alloc(&{DescriptorName(r.Type)});",
         NewObject n => $"{Storage(n.Dest)} = ({CType(n.Result)}){{0}}; {Temp(n.Dest)} = &{Storage(n.Dest)};",
         StructCopy c => $"{Storage(c.Dest)} = *{Temp(c.Value)}; {Temp(c.Dest)} = &{Storage(c.Dest)};",
@@ -3093,6 +3093,28 @@ public sealed partial class CEmitter
         return IsAggregate(g.Inner)
             ? $"{check}{Temp(g.Dest)} = &{option}->value;"
             : $"{check}{Temp(g.Dest)} = {option}->value;";
+    }
+
+    /// <summary>The C of a call of the runtime: a vector operation on integers has its own macro,
+    /// which the element type of the first argument tells.</summary>
+    private string RuntimeCall(CallImport call)
+    {
+        var name = _module.Imports[call.Target.Value].Name;
+        var arguments = RuntimeArguments(call);
+        return call.Args.Length > 0 && TypeOf(call.Args[0]) is IrInlineArrayType { Element: var element } && !IsFloat(element)
+            && Intrinsics.IntegerCall(name, _overflowChecks, arguments) is { } integer
+                ? integer
+                : Intrinsics.Call(name, arguments);
+    }
+
+    /// <summary>A runtime macro's arguments: the call's own, and before them, for a macro that
+    /// cannot tell its result's shape from them, a value of the result's type.</summary>
+    private string[] RuntimeArguments(CallImport call)
+    {
+        var arguments = call.Args.Select(Value).ToArray();
+        return Intrinsics.TakesShape(_module.Imports[call.Target.Value].Name)
+            ? [$"({CType(TypeOf(call.Dest!.Value))}){{0}}", .. arguments]
+            : arguments;
     }
 
     private string Assign(TempId? dest, string call) => dest switch
