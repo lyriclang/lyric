@@ -48,7 +48,11 @@ public class OpaqueTypeTests
                 if (let c = counter_new()) {
                     let holder = Holder { held = c };
                     counter_bump(c);
-                    counter_bump(c);
+                    unsafe {
+                        // there and back: 'cast' names the type, as only a pointer is made
+                        let any: *mut void = c;
+                        counter_bump(any.cast<Counter>());
+                    }
                     println(f"{counter_read(c)} {holder.held == c}");
                     counter_free(c);
                 }

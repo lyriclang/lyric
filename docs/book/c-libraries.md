@@ -314,7 +314,7 @@ fn main(): void {
 
 It stands behind a pointer and nowhere else: there is no value of it, no size, no field and no element. Two such
 types are two different types, so a handle of one kind is not accepted where another belongs. Like every
-pointer it widens to `*void`. The name stays the one the C library gives it.
+pointer it widens to `*void`, and `p.cast<File>()` comes back from there. The name stays the one the C library gives it.
 
 ### Elements and fields
 
