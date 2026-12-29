@@ -3164,7 +3164,7 @@ summary = "The mark `&` stands before an operand that is no argument of a call a
 explanation = '''
 `&x` passes the place `x` to a parameter that takes a place, `fn bump(&n: int)`, or to a pointer parameter. As a value of its own it is the address of `x`, which only an `unsafe` block has, and only where a pointer type says what is meant: `let p: *mut int = &x;`.
 
-Remove the `&`, pass the place to a function that takes one, or write the pointer's type inside an `unsafe` block.
+Where no pointer is meant, remove the `&`, or pass the place to a function that takes one. Where the address is meant, write it in an `unsafe` block with the pointer's type: `unsafe { let p: *mut int = &x; }`.
 '''
 wrong = '''
 fn main(): void {
