@@ -521,6 +521,18 @@ pub struct MustUse :: OnCallable & OnType { }
 /// attribute a type is the compiler's to lay out, and does not cross.
 pub struct Layout :: OnType & OnInterface { }
 
+/// Lays a struct out without padding: each field right after the one before, the whole aligned to
+/// one byte. It is how a record of a file or a packet is read and written where it lies.
+///
+/// A field is a number, a `bool`, a `char`, a raw pointer, an `@Layout` enum, another `@Packed`
+/// struct, or an inline array of bytes. A field that C would align is read and written, and gives
+/// no address: `&p.length` and a `&` argument are refused.
+pub struct Packed :: OnType { }
+
+/// Aligns a struct to `bytes`, a power of two up to 16: `@Align(16)`. Its size becomes a multiple
+/// of it, in a variable, an array, an object and C's memory alike.
+pub struct Align :: OnType { }
+
 /// Makes a function C's to call, by a symbol of its own.
 ///
 /// `@Export("geo_area")` on a `pub fn` gives C the function `geo_area`; a bare `@Export` names it

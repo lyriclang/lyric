@@ -89,21 +89,28 @@ internal sealed partial class FunctionLowerer
         return value;
     }
 
-    private (TempId Object, TypeId Type, FieldId Field, IrType FieldType) ResolvePointeeField(MemberExpr expr)
+    /// <summary>The value a field read or written through a pointer stands in.</summary>
+    private (TempId Object, TypeId Type) PointeeObject(MemberExpr expr)
     {
         PointerTypes.TryRead(SubstituteType(_types.TypeOf(expr.Target)), out var pointee, out _);
         _instances.CheckInCMemory($"p.{expr.Member}", pointee, expr.Span);
         if (LowerType(pointee, expr.Span) is not IrStructType held)
             throw Bug($"a field through a pointer to no struct, for {expr.Span}");
         var (place, _) = PlaceAtPointer(expr.Target, null, held, expr.Span);
-        var obj = LoadFrom(place, held, expr.Span);
-        var layout = _typeTable.Defs[held.Type.Value];
-        var index = Array.IndexOf(layout.FieldNames, expr.Member);
-        if (index < 0) throw Bug($"no field '{expr.Member}' through a pointer, for {expr.Span}");
-        return (obj, held.Type, new FieldId(index), layout.FieldTypes[index]);
+        return (LoadFrom(place, held, expr.Span), held.Type);
     }
 
-    /// <summary><c>p[i] = v</c> and <c>p[i] += v</c>: the place found once.</summary>
+    private (TempId Object, TypeId Type, FieldId Field, IrType FieldType) ResolvePointeeField(MemberExpr expr)
+    {
+        var (obj, type) = PointeeObject(expr);
+        var layout = _typeTable.Defs[type.Value];
+        var index = Array.IndexOf(layout.FieldNames, expr.Member);
+        if (index < 0) throw Bug($"no field '{expr.Member}' through a pointer, for {expr.Span}");
+        return (obj, type, new FieldId(index), layout.FieldTypes[index]);
+    }
+
+    /// <summary><c>p[i] = v</c> and <c>p[i] += v</c>: the place found once, through a type's own operator
+    /// as through the built-in ones.</summary>
     private TempId LowerPointeeAssign(IndexExpr indexed, AssignExpr expr)
     {
         var (place, element) = PointeePlace(indexed);
@@ -120,8 +127,7 @@ internal sealed partial class FunctionLowerer
             return LowerShortCircuitAssign(expr, element, () => LoadFrom(place, element, indexed.Span), Store);
 
         var current = LoadFrom(place, element, indexed.Span);
-        var operand = LowerExpr(expr.Value);
-        var result = EmitBinary(IrBinKindExtensions.FromAst(expr.Operator.Value), element, current, operand, expr.Span);
+        var result = EmitCompound(expr, _types.OperatorCallOf(expr), expr.Target, element, current);
         Store(result);
         return result;
     }

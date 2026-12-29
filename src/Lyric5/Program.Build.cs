@@ -155,6 +155,8 @@ public static partial class Program
         {
             return Unknown($"unknown target '{values["--target"]}': {string.Join(", ", Target.Tier1.Select(t => t.Triple))}");
         }
+        // 'check' and '--emit' refuse it too: they say what a build of this command line would
+        if (TargetCpus.Refusal(profile.TargetCpu, target) is { } cannot) return Unknown(cannot);
 
         // the emission is the target's too: 'comptime if (target.os == …)' chose for it
         if (values.TryGetValue("--emit", out var emit))
@@ -210,7 +212,9 @@ public static partial class Program
         // in the directory the command stands in: -C's, as if the toolchain had been started there
         // the program may run for hours: the driver does not hold on to what compiled it
         FrontEndMemory.Release();
-        return ProcessRunner.RunInherited(executable!, programArgs, baseDirectory);
+        return programs[0].Window && target.Os == TargetOs.Windows
+            ? ProcessRunner.RunWindow(executable!, programArgs, baseDirectory)
+            : ProcessRunner.RunInherited(executable!, programArgs, baseDirectory);
     }
 
     /// <summary>The last status lines of a build that succeeded: the profile, what it compiles with,
@@ -323,12 +327,12 @@ public static partial class Program
         }
         if (values.TryGetValue("--opt", out var opt))
         {
-            if (opt is not ("0" or "1" or "2" or "3"))
+            if (opt is not ("0" or "1" or "2" or "3" or "size"))
             {
-                Unknown($"'--opt' is a level from 0 to 3, not '{opt}'");
+                Unknown($"'--opt' is a level from 0 to 3 or size, not '{opt}'");
                 return null;
             }
-            profile = profile with { Opt = opt[0] - '0' };
+            profile = profile with { Opt = opt == "size" ? 2 : opt[0] - '0', OptSize = opt == "size" };
         }
         if (values.TryGetValue("--gc", out var gcName))
         {
@@ -353,6 +357,15 @@ public static partial class Program
                 return null;
             }
             profile = profile with { Runtime = rt.Value };
+        }
+        if (values.TryGetValue("--target-cpu", out var cpu))
+        {
+            if (!TargetCpus.All.Contains(cpu))
+            {
+                Unknown($"'--target-cpu' is {TargetCpus.Listed}, not '{cpu}'");
+                return null;
+            }
+            profile = profile with { TargetCpu = cpu };
         }
         foreach (var (field, set) in FieldFlags)
         {
@@ -379,14 +392,25 @@ public static partial class Program
 
     /// <summary>The C compiler a profile and target build with; <c>null</c> after reporting that
     /// there is none.</summary>
+    /// <summary>A compiler that is there and could not be started: the system's reason, in place of
+    /// "not found".</summary>
+    private static void SayUnstarted(ProcessStartException why) => Say.Error(Console.Error, "LYR-BLD0001",
+        $"{why.Message}\nif the machine is short of memory, compile fewer C units at once with '-j'");
+
     private static CCompiler? CompilerFor(BuildProfile profile, Target? target = null, string? ccOverride = null)
     {
+        if (TargetCpus.Refusal(profile.TargetCpu, target ?? Target.Host) is { } cannot)
+        {
+            Unknown(cannot);
+            return null;
+        }
         var requested = string.IsNullOrWhiteSpace(ccOverride) ? null : ccOverride;
         if (requested is not null)
         {
-            var chosen = CCompiler.Locate(requested);
+            var chosen = CCompiler.Locate(requested, LyricHome.Root, out var why);
             if (chosen is null)
             {
+                if (why is not null) { SayUnstarted(why); return null; }
                 Console.Error.WriteLine($"error[LYR-CLI0002]: C compiler '{requested}' was not found — put zig, clang or gcc on the PATH, or pass another path");
                 return null;
             }
@@ -399,19 +423,21 @@ public static partial class Program
         }
         if (profile.RequiresClang)
         {
-            var clang = CCompiler.Locate(CCompilerKind.Clang);
-            if (clang is null)
+            var clang = CCompiler.Locate(CCompilerKind.Clang, out var why);
+            if (clang is null && why is not null) SayUnstarted(why);
+            else if (clang is null)
                 Console.Error.WriteLine($"error[LYR-CLI0002]: the {profile.Name} profile needs clang, and none was found");
             return clang;
         }
-        var compiler = CCompiler.Locate();
+        var compiler = CCompiler.Locate(out var unstarted);
         // When cross-compiling without an explicit LYRIC_CC override, fall back to zig if the
         // default compiler found on host cannot cross-compile (e.g. clang or gcc).
         if (compiler is not null && target is { IsHost: false } && !compiler.CanCrossCompile
             && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LYRIC_CC"))
             && CCompiler.Locate(CCompilerKind.Zig) is { } zig)
             compiler = zig;
-        if (compiler is null)
+        if (compiler is null && unstarted is not null) SayUnstarted(unstarted);
+        else if (compiler is null)
             Console.Error.WriteLine("error[LYR-CLI0002]: no C compiler found — 'lyric toolchain install zig' installs the one this toolchain is tested with; or put zig, clang or gcc on the PATH, or set LYRIC_CC");
         return compiler;
     }

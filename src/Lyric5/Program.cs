@@ -322,7 +322,7 @@ public static partial class Program
     {
         Console.Out.WriteLine($"lyric {DisplayVersion()}");
         Console.Out.WriteLine("  edition     5");
-        Console.Out.WriteLine($"  c compiler  {DescribeCompiler(CCompiler.Locate())}");
+        Console.Out.WriteLine($"  c compiler  {DescribeCompiler(CCompiler.Locate(out var unstarted), unstarted)}");
         return 0;
     }
 
@@ -344,6 +344,6 @@ public static partial class Program
             : stamped;
     }
 
-    private static string DescribeCompiler(CCompiler? compiler) =>
-        compiler?.ToString() ?? "none found — lyric toolchain install zig installs one";
+    private static string DescribeCompiler(CCompiler? compiler, ProcessStartException? unstarted) =>
+        compiler?.ToString() ?? unstarted?.Message ?? "none found — lyric toolchain install zig installs one";
 }

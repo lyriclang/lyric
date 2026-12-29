@@ -2329,6 +2329,8 @@ summary = "The body of `if`, `else`, `while`, `do` or `for` is a single statemen
 explanation = '''
 The body of a control statement is a block, braced even around one statement: `if (c) { f(); }`. A braceless body is refused once and read as the block it belongs in. Declarations and `match` open their bodies with `{` as well.
 
+A function's body is a block too: `fn twice(): int => 2 * x;`, the short form of other languages, is written `fn twice(): int { return 2 * x; }`. `=>` stands before the body of a lambda and of a match arm.
+
 Put the body in braces.
 '''
 wrong = '''
@@ -2531,6 +2533,8 @@ explanation = '''
 A type alias is written `type Name = T;`: the name, `=`, and the type it stands for.
 
 Write `=` between the name and the type.
+
+`type Name;` without a type is a C type of which only the name is known; that line stands in an `extern "C"` block: `extern "C" { type FILE; }`.
 '''
 wrong = '''
 type Id int;
@@ -3164,7 +3168,7 @@ summary = "The mark `&` stands before an operand that is no argument of a call a
 explanation = '''
 `&x` passes the place `x` to a parameter that takes a place, `fn bump(&n: int)`, or to a pointer parameter. As a value of its own it is the address of `x`, which only an `unsafe` block has, and only where a pointer type says what is meant: `let p: *mut int = &x;`.
 
-Remove the `&`, pass the place to a function that takes one, or write the pointer's type inside an `unsafe` block.
+Where no pointer is meant, remove the `&`, or pass the place to a function that takes one. Where the address is meant, write it in an `unsafe` block with the pointer's type: `unsafe { let p: *mut int = &x; }`.
 '''
 wrong = '''
 fn main(): void {
@@ -5101,7 +5105,7 @@ fn main(): void {
 title = "an operator its operands do not provide"
 severity = "error"
 area = "03-types"
-summary = "An operator is applied to a type it is not defined for: arithmetic on a `bool` or `char`, `<` on a type without `Ordered`, `+` on a type without the operator interface, `same` on values that are not references, or a compound assignment through an operator interface on a field or element."
+summary = "An operator is applied to a type it is not defined for: arithmetic on a `bool` or `char`, `<` on a type without `Ordered`, `+` on a type without the operator interface, or `same` on values that are not references."
 explanation = '''
 The built-in operators work on the numeric types (and `+` on strings); everything else comes from an interface of std.core — `Add`, `Sub`, `Neg`, … for arithmetic, `Ordered` for `<`, `<=`, `>`, `>=`. A type that does not conform has no operator, and operands of two numeric types are not widened to a common one.
 
@@ -7644,6 +7648,8 @@ Declare the C function with types that cross, and convert at the Lyric side.
 The same holds for C's memory: `alloc`, `Ptr.of`, `read` and `write` take only what C holds, where the type is written out.
 
 The collector does not look into C's memory, so what only a value stored there refers to is freed under the program. A generic function is therefore refused at each instance whose type holds a reference — an object, a string, an array, a view, a function, an interface value, a coroutine, or a struct, enum, tuple, optional or inline array that holds one —, and the error is at the call that chose the type. A type that holds none, as a struct of numbers or an enum with such payloads, passes: the program reads back what it wrote, though C is not told its layout. A `GcHandle` is how an object is handed to C.
+
+`type Name;` in an `extern "C"` block names a C struct whose content Lyric does not know. Nothing holds a value of it: it has no size and no fields, and it stands behind a pointer only.
 '''
 wrong = '''
 extern "C" fn shout(s: string): int;
@@ -8951,7 +8957,7 @@ level = "warn"
 area = "06-errors"
 summary = "A value of a 'Closeable' type is made and dropped by an expression statement, or bound with a plain 'let', used, and neither closed nor handed on."
 explanation = '''
-A `Closeable` holds a resource — a file, a socket, a buffered writer's unwritten bytes — that is released by `close()`. One that nothing closes leaks it, and a buffered writer loses what is still in its buffer. The warning fires when a binding is used through its methods but never closed and never passed, returned or stored elsewhere.
+A `Closeable` holds a resource — a file, a socket, a buffered writer's unwritten bytes — that is released by `close()`. One that nothing closes leaks it, and a buffered writer loses what is still in its buffer. The warning fires when a binding is used through its methods but never closed and never passed, returned or stored elsewhere. A second name for a variable that is itself closed (`using let b = …; let l = b;`) does not warn.
 
 Bind it with `using let`, which closes it when the scope is left, or call `close()` on every path.
 '''
@@ -10814,6 +10820,8 @@ Lyric compiles generic code by monomorphization: one copy per set of type argume
 
 The compiler follows each chain of instances, a body asking for the next, to a depth of 128, and a program to 500 000 instances; past either it stops with this error. A chain that ran to the depth is named by its first and last links. The count ends an instantiation that branches — every instance asking for two more — and stays shallow for long; a finite program that asks for more than that is refused too and has to be split into several.
 
+A type that doubles with every instance — `mk<(T, T)>` in `mk<T>` — runs out of memory long before the chain is 128 long, so a type argument is bounded too: at more than 1000 parts, or types nested more than 200 deep, the instantiation is refused with this code, and so is a type whose fields name ever larger instances of itself (`class Node<T> { next: ?Node<(T, T)> }`). The message shows the first links of the chain. Real programs stay far below: a type of ten parts is already a rare one.
+
 Give the recursion a type that stays the same — `grow(x, n - 1)`, or a box of one type — or write the method as a free generic function, which is instantiated per use rather than per instance.
 '''
 example = '''
@@ -11990,7 +11998,7 @@ fn main(): void {
 title = "a memory operation outside an unsafe block"
 severity = "error"
 area = "13-abi"
-summary = "A pointer's `read`, `write`, `offset` or `cast`, `std.ffi`'s `alloc` or `free`, or `GcHandle.from`, is called outside an `unsafe { … }` block, and so are `p[i]` and `p.x` through a pointer and `as` from a `*T` to a `*mut T`."
+summary = "A pointer's `read`, `write`, `offset` or `cast`, `std.ffi`'s `alloc` or `free`, or `GcHandle.from`, is called outside an `unsafe { … }` block, and so are `p[i]` and `p.x` through a pointer and `as` from a `*T` to a `*mut T`; reading a field of a `union` is such an operation too."
 explanation = '''
 These operations hold to what the compiler cannot see: that memory is there, that it holds a value of the type, that nothing else frees it. The `unsafe` block is where the program says it holds to that, and the one place a reader looks for it. Calling a C function is not unsafe, and neither is an array's `asPtr()`; what reads and writes through the pointer is.
 
@@ -12345,6 +12353,8 @@ The length of an inline array is part of its type. It is a number or names a 'co
 positive integer value; a constant declared in a function body has to be written as a number or as
 arithmetic over such constants, one of a module or a type may be computed by any code the compiler
 can run. A 'let' is no length.
+A count that fills an inline array, '[x] * n', is a length too: arithmetic in it that leaves its
+type, where the program would panic, gives none.
 '''
 wrong = '''
 let size = 4;

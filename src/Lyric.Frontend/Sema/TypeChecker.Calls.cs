@@ -1010,6 +1010,10 @@ public sealed partial class TypeChecker
                 for (var i = 0; i < explicitArgs.Length; i++)
                 {
                     if (IsPlaceholder(written[i])) { placeholders = true; continue; }
+                    // 'p.cast<Hwnd>()' makes a pointer to a 'Hwnd' and no value of it, so a C type
+                    // without content may be written there
+                    _behindPointer = fsym.Name == "cast" && call.Callee is MemberExpr { Target: var pointer }
+                        && _result.TypeOf(pointer) is { } held && PointerTypes.TryRead(held, out _, out _);
                     explicitArgs[i] = ResolveType(written[i], scope);
                     map[fsym.Generics[i]] = explicitArgs[i];
                 }

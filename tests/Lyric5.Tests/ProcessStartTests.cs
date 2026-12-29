@@ -29,11 +29,28 @@ public class ProcessStartTests
     }
 
     [Fact]
-    public void A_compiler_that_did_not_start_is_asked_again()
+    public void A_compiler_that_did_not_start_is_not_one_and_is_asked_again()
     {
         var file = Unrunnable();
-        Assert.Throws<ProcessStartException>(() => CCompiler.Locate(file));
-        Assert.Throws<ProcessStartException>(() => CCompiler.Locate(file)); // no empty answer was remembered
+        var home = TestDirectories.Fresh("lyric5-start-");
+        for (var asked = 0; asked < 2; asked++) // no empty answer was remembered
+        {
+            Assert.Null(CCompiler.Locate(file, home, out var why));
+            Assert.StartsWith($"'{file}' could not be started: ", why?.Message);
+        }
+    }
+
+    [Fact]
+    public void An_installed_zig_that_cannot_be_started_leaves_the_search_to_the_PATH()
+    {
+        var home = TestDirectories.Fresh("lyric5-start-");
+        var onPath = CCompiler.Locate(null, home);
+        Assert.NotNull(onPath);
+        var binary = LyricHome.ZigBinary(home, LyricHome.ZigVersion);
+        Directory.CreateDirectory(Path.GetDirectoryName(binary)!);
+        File.WriteAllText(binary, "not a program\n");
+        Assert.Equal(onPath.Path, CCompiler.Locate(null, home, out var why)?.Path);
+        Assert.StartsWith($"'{binary}' could not be started: ", why?.Message);
     }
 
     [Theory]
@@ -53,6 +70,28 @@ public class ProcessStartTests
         var failure = Assert.Throws<CBuildException>(() => build.Compile(units));
         Assert.Contains("could not be started: ", failure.Message);
         Assert.Contains("'-j'", failure.Message);
+    }
+
+    [Fact]
+    public void What_needs_no_compiler_goes_on_and_names_the_one_that_did_not_start()
+    {
+        var file = Unrunnable();
+        using var _ = Variable("LYRIC_CC", file);
+        var root = TestDirectories.Fresh("lyric5-start-");
+        File.WriteAllText(Path.Combine(root, "hello.lyr"), "fn main(): void {}\n");
+
+        var (checkExit, _, checkError) = RunRaw("check", Path.Combine(root, "hello.lyr"));
+        Assert.True(checkExit == 0, checkError);
+        var (doctorExit, doctor, _) = RunRaw("doctor");
+        Assert.Equal(1, doctorExit);
+        Assert.Contains($"'{file}' could not be started: ", doctor);
+        Assert.Matches(@"(?m)^  ok       ", doctor); // the other checks are still made
+        foreach (var verb in new[] { "env", "version" })
+        {
+            var (exit, output, error) = RunRaw(verb);
+            Assert.True(exit == 0, error);
+            Assert.Contains($"'{file}' could not be started: ", output);
+        }
     }
 
     [Fact]

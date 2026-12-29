@@ -1,0 +1,1 @@
+- **A function body written `=> e;` is one message**, `LYR-PAR0017` with the block to write (`{ return e; }`), instead of a chain of errors about the lines behind it. A field read from a line the parser refused is no longer reported as missing by an initializer.
