@@ -1,7 +1,7 @@
 //! Provides vectors of a fixed length, computed with the processor's vector instructions.
 //!
-//! A [Vec] has the size and alignment of the array `T[N]`; `N` is a power of two from 1 to 64,
-//! written in the type. A function may take it as a parameter `const N: int` and read it from its
+//! A [Vec] has the size and alignment of the array `T[N]`; `N` is a power of two from 1 to 64
+//! (another count is refused, `LYR-CT0008`), written in the type. A function may take it as a parameter `const N: int` and read it from its
 //! arguments. `T` is an integer type, `float32` or `float`. Arithmetic works element
 //! by element, a value of the element type beside a vector stands for a vector of that value, and
 //! a comparison gives a [Mask]. Integer elements also have `& | ^ ~` and `<< >>`.
@@ -108,6 +108,9 @@ extend float :: FloatLane { }
 /// `N` values of the type `T`, one beside the other.
 pub struct Vec<T :: [Lane], const N: int> {
     lanes: T[N],
+    comptime assert(N >= 1
+        && N <= 64
+        && (N & (N - 1)) == 0, "a vector holds a power of two of elements, from 1 to 64");
 }
 
 // The operations: one native each, generic, on the arrays alone; each is a macro of the
@@ -162,6 +165,9 @@ fn storePartialTo<T, const N: int>(a: T[N], xs: Slice<T>, at: int, mask: T[N]): 
 /// gives.
 pub struct Mask<T :: [Lane], const N: int> {
     lanes: T[N],
+    comptime assert(N >= 1
+        && N <= 64
+        && (N & (N - 1)) == 0, "a vector holds a power of two of elements, from 1 to 64");
 }
 
 extend<T :: [Lane], const N: int> Mask<T, N> {
@@ -408,7 +414,7 @@ extend<T :: [Lane], const N: int> Vec<T, N> :: Rem<T> {
 }
 
 extend<T :: [FloatLane], const N: int> Vec<T, N> {
-    /// Returns each element without its sign.
+    /// Returns each element without its sign; a NaN stays as it is.
     pub inline fn abs(): Vec<T, N> {
         return Vec<T, N> { lanes = vabs<T, N>(this.lanes) };
     }
