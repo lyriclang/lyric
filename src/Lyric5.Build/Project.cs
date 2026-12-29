@@ -47,6 +47,10 @@ public sealed record Project(string Source, string Name, string Module, string R
     /// <c>null</c> where <see cref="Source"/> holds it.</summary>
     public string? EntryText { get; init; }
 
+    /// <summary>The file <see cref="EntryText"/> is laid out in, line for line, where it is: its
+    /// diagnostics name that file.</summary>
+    public string? EntryPath { get; init; }
+
     public string OutDir => Path.Combine(Root, "out");
 
     public string CacheDir => Path.Combine(OutDir, "cache");

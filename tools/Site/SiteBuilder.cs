@@ -240,7 +240,7 @@ public static partial class SiteBuilder
             new Entry(new Link("Standard library", "std/"), "Every module, type and function of std."),
             new Entry(new Link("Specification", "spec/"), "The rules of the language, precisely."),
         ],
-        Status: version == "dev" ? "5.0 preview (dev)" : $"Lyric {version}",
+        Status: version == "dev" ? "Development build (dev)" : $"Lyric {version}",
         LegacyNote: "Lyric 5 compiles to native binaries through C. Looking for the archived 1.x–4.x interpreted line (Lyric-Script)? See");
 
     /// <summary>The download page: install instructions per platform, <c>lyric toolchain</c>,
@@ -248,43 +248,50 @@ public static partial class SiteBuilder
     public static ArticleContent Download()
     {
         const string markdown = """
-            Lyric 5 is in **5.0 preview (`dev`)**. Rolling development builds are published for Linux,
-            macOS, and Windows from every change on `main` — see [Releases](releases/) and
-            [GitHub Releases](https://github.com/lyriclang/lyric/releases).
+            Lyric 5 is released as **stable** versions, tagged `vX.Y.Z` on
+            [GitHub Releases](https://github.com/lyriclang/lyric/releases), and built continuously as the
+            **`dev`** channel, from every change on `develop`: see [Releases](releases/). Windows and Linux
+            are tested in full by every change; macOS is tested as far as possible, nightly and for every
+            release, and its archive follows those of the other systems, usually within a day. Until it is
+            there, `lyric toolchain install` on a Mac takes the newest version that has one for it and says
+            that a newer one is not there yet.
 
             ## Installing
 
-            Take the archive for your platform from
-            [the `dev` prerelease on GitHub](https://github.com/lyriclang/lyric/releases/tag/dev)
-            and unpack it where you keep tools.
+            Take the archive for your system from the newest
+            [stable release](https://github.com/lyriclang/lyric/releases/latest), or, for a development build,
+            from [the `dev` prerelease](https://github.com/lyriclang/lyric/releases/tag/dev), and unpack it
+            where you keep tools. The archives are named `lyric-<version>-<system>`:
 
-            ### Linux (x64 and ARM64)
+            | System | Archive |
+            | --- | --- |
+            | Linux, x64 | `lyric-<version>-linux-x64.tar.gz` |
+            | Linux, ARM64 | `lyric-<version>-linux-arm64.tar.gz` |
+            | macOS, Apple Silicon | `lyric-<version>-osx-arm64.tar.gz` |
+            | macOS, Intel | `lyric-<version>-osx-x64.tar.gz` |
+            | Windows, x64 | `lyric-<version>-win-x64.zip` |
+
+            An archive holds the toolchain at its top level, with no folder around it: the `lyric` command
+            beside `stdlib5/` and `runtime/`. So unpack it into a directory of its own and put that
+            directory on your `PATH`. Each archive has a `.minisig` signature beside it; the release lists
+            how to check one by hand.
+
+            ### Linux and macOS
 
             ```sh
             mkdir -p ~/.local/lyric
-            tar -xzf lyric-5.0.0-dev.*-linux-x64.tar.gz -C ~/.local/lyric
+            tar -xzf lyric-*-linux-x64.tar.gz -C ~/.local/lyric   # the archive of your system
             export PATH="$HOME/.local/lyric:$PATH"
             ```
-
-            For ARM64 (`aarch64`), use `lyric-5.0.0-dev.*-linux-arm64.tar.gz`.
-
-            ### macOS (Apple Silicon and Intel)
-
-            ```sh
-            mkdir -p ~/.local/lyric
-            tar -xzf lyric-5.0.0-dev.*-macos-arm64.tar.gz -C ~/.local/lyric
-            export PATH="$HOME/.local/lyric:$PATH"
-            ```
-
-            For Intel Macs, use `lyric-5.0.0-dev.*-macos-x64.tar.gz`.
 
             ### Windows (x64)
 
-            Download `lyric-5.0.0-dev.*-windows-x64.zip`, extract it, and add the directory to `PATH`:
-
-            ```text
-            Expand-Archive lyric-5.0.0-dev.*-windows-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"
+            ```powershell
+            Expand-Archive -Path lyric-*-win-x64.zip -DestinationPath "$env:LOCALAPPDATA\lyric"
             ```
+
+            Then add that directory to your `PATH`: in Windows Settings, search for "environment variables",
+            choose "Edit environment variables for your account", and add it to the `Path` of your user.
 
             ### C compiler and verification
 
@@ -304,10 +311,10 @@ public static partial class SiteBuilder
             `LYRIC_HOME`), verifying signatures and hashes before activating them:
 
             ```sh
-            lyric toolchain install dev          # or stable, or a version such as 5.0.0
+            lyric toolchain install stable       # or dev, or a version number
             lyric toolchain install zig          # installs the pinned Zig C compiler
             lyric toolchain list                 # installed toolchains (--available for channels)
-            lyric toolchain default 5.0.0        # sets the default toolchain
+            lyric toolchain default <version>    # sets the default toolchain
             lyric toolchain update               # installs the newest build on the active channel
             ```
 

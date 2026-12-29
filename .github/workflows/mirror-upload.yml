@@ -4,7 +4,7 @@ name: Mirror upload
 # place with the index last. The job holds the deploy key and runs nothing of the repository. The key
 # reaches only the gate on the server, which can upload and publish and do nothing else, and the
 # server's identity is pinned by the caller, from tooling/mirror/known_hosts. A toolchain trusts the
-# signatures, not this upload.
+# signatures, not this upload. A mirror that cannot be reached at all is a warning, not a failed run.
 on:
   workflow_call:
     inputs:
@@ -32,7 +32,20 @@ jobs:
           path: files
           merge-multiple: true
 
+      # A mirror that cannot be reached is said, and the run goes on: GitHub carries the channel without
+      # it. Only that: a key it refuses, a file it will not take, an index its gate rejects stay errors.
+      - name: Is the mirror there
+        id: there
+        run: |
+          if timeout 30 bash -c 'exec 3<> /dev/tcp/dl.lyriclang.de/22' 2> /dev/null; then
+            echo "there=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::the mirror does not answer on its ssh port: nothing is uploaded to it"
+            echo "there=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload and publish
+        if: steps.there.outputs.there == 'true'
         env:
           DEPLOY_KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ inputs.known_hosts }}

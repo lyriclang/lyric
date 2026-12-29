@@ -1,0 +1,1 @@
+- **Windows and Linux in full, macOS as far as possible:** the README, the Download page and the Book say that macOS is tested nightly and for every release, and that its archive follows the others. The Download page now names the real archives (`lyric-<version>-osx-arm64.tar.gz`, `-win-x64.zip` and so on), puts the stable releases first and no longer calls Lyric 5 a preview.
