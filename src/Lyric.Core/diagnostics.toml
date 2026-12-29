@@ -297,6 +297,8 @@ explanation = '''
 The command line is strict: what it does not know is refused rather than ignored, so a typo in an option never builds something other than what was asked for. The message names what was refused and, where the choice is closed, the values that exist.
 
 `lyric help` lists the verbs and their options. A binary built with `--target` for another machine is built and kept; `run` refuses to start it and says where it is.
+
+A `lyric test --filter` that no test's name holds is refused too, with exit code 2, naming the filter: a typo never makes a run that checked nothing look like one that passed. Where several filters are given and only some choose a test, the others are named in a warning and the run goes on with the tests the rest choose.
 '''
 example = '''
 $ lyric frobnicate
@@ -2014,6 +2016,8 @@ explanation = '''
 Where the grammar takes a value, a token that cannot begin an expression (a `;`, a `)`, a keyword such as `else`) leaves the place empty. The declaration that holds the gap reports this and nothing that would follow from it.
 
 Write the missing expression, or remove what expects one.
+
+`::` names the interfaces a type carries; a member stands behind `.`, `C.R`, not `C::R`. Negation is `!x`, not `not x`.
 '''
 wrong = '''
 fn main(): void {
@@ -2211,6 +2215,8 @@ explanation = '''
 A type is a name or a dotted path with its arguments, a function type `fn(…) -> T`, a tuple or grouping in parentheses, an optional `?T`, an array `T[]`.
 
 Write the type.
+
+A function type begins with `fn`: `(int) -> int` is written `fn(int) -> int`.
 '''
 wrong = '''
 fn show(x: ): void {
@@ -2335,6 +2341,8 @@ explanation = '''
 A statement ends with `;`, unless it ends in a block of its own (`if`, `while`, a call with a trailing block). Only the last expression of a value block — a lambda's body, a match arm, a branch — stands without one, as the block's value.
 
 Write the `;`.
+
+Two spellings of other languages end a statement early and are said as what they are: `fn f() -> int` is written `fn f(): int`, and `a and b`, `a or b` are written `a && b`, `a || b`.
 '''
 wrong = '''
 fn main(): void {

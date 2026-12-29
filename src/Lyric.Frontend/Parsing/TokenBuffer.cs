@@ -79,6 +79,14 @@ namespace Lyric.Parsing
         /// </summary>
         public IReadOnlyDictionary<int, string> DocComments => _docs;
 
+        /// <summary>The block keyed at <paramref name="from"/> is the one of <paramref name="to"/>
+        /// too, where that has none: a doc comment between a declaration's attributes and the
+        /// declaration, which begins at the first of them.</summary>
+        public void Carry(int from, int to)
+        {
+            if (from != to && _docs.TryGetValue(from, out var block)) _docs.TryAdd(to, block);
+        }
+
         /// <summary>
         /// Is there a blank line between the two offsets?
         ///

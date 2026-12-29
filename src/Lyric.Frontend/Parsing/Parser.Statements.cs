@@ -902,7 +902,9 @@ public sealed partial class Parser
             or TokenKind.Private or TokenKind.Internal or TokenKind.Import
             || (cur.TokenKind == TokenKind.Identifier && (AtContextual("using") || AtContextual("mod") || AtContextual("type") || AtContextual("opaque") || AtContextual("union") || AtContextual("bits")))
             || (prev.Span.File == cur.Span.File && _sm.LocateEnd(prev.Span).Line < _sm.LocateStart(cur.Span).Line);
-        if (unambiguous)
+        // no change where the line is broken already: what follows such an error is read by
+        // recovery, and a ';' there repairs nothing ('P { x 1 }' would get one before its '}')
+        if (unambiguous && !BrokenOnLine(anchor))
         {
             _de.Report(new Diagnostic("LYR-PAR0016", Severity.Error, anchor, message,
                 [DiagnosticNote.Suggest("insert ';'", new Replacement(anchor, ";", Applicability.Safe))]));
@@ -912,5 +914,16 @@ public sealed partial class Parser
             _de.Report("LYR-PAR0016", Severity.Error, anchor, message);
         }
         return new Token(TokenKind.Semicolon, anchor);
+    }
+
+    /// <summary>Whether a syntax error that carries no safe change stands on the line of
+    /// <paramref name="at"/>, before it.</summary>
+    private bool BrokenOnLine(Span at)
+    {
+        var line = _sm.LocateStart(at).Line;
+        return _de.Diagnostics.Any(d => d.Severity == Severity.Error && d.Span.File == at.File && d.Span.Start <= at.Start
+            && (d.Code.StartsWith("LYR-PAR", StringComparison.Ordinal) || d.Code.StartsWith("LYR-LEX", StringComparison.Ordinal))
+            && !(d.Notes ?? []).Any(n => n.Fix is { Applicability: Applicability.Safe })
+            && _sm.LocateStart(d.Span).Line == line);
     }
 }

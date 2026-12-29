@@ -101,8 +101,8 @@ public class TestCommandTests
     public void A_filter_that_matches_nothing_says_that_nothing_was_checked()
     {
         var (exit, output, error) = Run("test", "-C", App(), "-f", "nothing");
-        Assert.True(exit == 0, output + error);
-        Assert.Contains("no test's name holds 'nothing'", output);
+        Assert.True(exit == 2, output + error);
+        Assert.Contains("error[LYR-CLI0003]: no test's name holds 'nothing'", error);
         Assert.Contains("2 modules no chosen test reaches are not checked", error);
     }
 
@@ -206,9 +206,11 @@ public class TestCommandTests
         var (exit, output, error) = Run("test", "-C", dir, "-f", "adds");
         Assert.True(exit == 0, output + error);
         Assert.Equal("ok    app.tests.arith.addsTwo\n\n1 test: 1 passed, 0 failed, 0 skipped\n", output);
-        var (none, said, _) = Run("test", "-C", dir, "--filter", "nothing");
-        Assert.Equal(0, none);
-        Assert.Equal("no test's name holds 'nothing'\n", said);
+        // no test chosen is a wrong use of the command: exit code 2, and no run that looks like a passed one
+        var (none, said, refused) = Run("test", "-C", dir, "--filter", "nothing");
+        Assert.Equal(2, none);
+        Assert.Equal("", said);
+        Assert.Contains("error[LYR-CLI0003]: no test's name holds 'nothing'", refused);
     }
 
     [Fact]
@@ -222,9 +224,59 @@ public class TestCommandTests
         var (one, said, _) = Run("test", "-C", dir, "-f", "twice", "-fadds");
         Assert.Equal(0, one);
         Assert.Contains("2 tests: 2 passed", said);
-        var (none, nothing, _) = Run("test", "-C", dir, "-f", "no", "-f", "nothing", "-f", "never");
-        Assert.Equal(0, none);
-        Assert.Equal("no test's name holds 'no', 'nothing' or 'never'\n", nothing);
+        var (none, nothing, refused) = Run("test", "-C", dir, "-f", "no", "-f", "nothing", "-f", "never");
+        Assert.Equal(2, none);
+        Assert.Equal("", nothing);
+        Assert.Contains("error[LYR-CLI0003]: no test's name holds 'no', 'nothing' or 'never'", refused);
+    }
+
+    /// <summary>Where one of two filters chooses nothing, the tests of the other run, and the warning names the empty one: a typo among
+    /// several filters is seen, and it does not take the run of the others away.</summary>
+    [Fact]
+    public void A_filter_that_chooses_nothing_beside_one_that_does_is_named_and_the_others_run()
+    {
+        var (exit, output, error) = Run("test", "-C", App(), "-f", "adds", "-f", "nothing");
+        Assert.True(exit == 0, output + error);
+        Assert.Equal("ok    app.tests.arith.addsTwo\n\n1 test: 1 passed, 0 failed, 0 skipped\n", output);
+        Assert.Contains("warning[LYR-CLI0003]: no test's name holds 'nothing'", error);
+        Assert.DoesNotContain("'adds'", error);
+    }
+
+    private const string Probe = "import std.os { exit };\nimport std.test { assertEq };\n\n"
+        + "@Test\nfn first(): void {\n    assertEq(1, 1);\n}\n\n"
+        + "@Test\nfn second(): void {\n    exit(0);\n}\n\n"
+        + "@Test\nfn third(): void {\n    exit(3);\n}\n\n"
+        + "@Test\nfn fourth(): void {\n    assertEq(1, 2);\n}\n\n"
+        + "@Test\nfn last(): void {\n    assertEq(2, 2);\n}\n";
+
+    /// <summary>A test program that ends in the middle of a test, with any exit code, is a failed run: the test is named, with what the
+    /// process ended with, and the tests after it run.</summary>
+    [Fact]
+    public void A_test_that_ends_the_process_fails_with_its_exit_code_and_the_rest_runs()
+    {
+        var (exit, output, error) = Run("test", "-C", App(("tests/probe.lyr", Probe)), "-f", "probe");
+        Assert.True(exit == 1, output + error);
+        Assert.StartsWith("ok    app.tests.probe.first\n"
+                          + "FAIL  app.tests.probe.second\n      the process ended with exit code 0 during the test\n"
+                          + "FAIL  app.tests.probe.third\n      the process ended with exit code 3 during the test\n"
+                          + "FAIL  app.tests.probe.fourth\n", output);
+        Assert.EndsWith("ok    app.tests.probe.last\n\n5 tests: 2 passed, 3 failed, 0 skipped\n", output);
+    }
+
+    [Fact]
+    public void The_json_form_of_a_run_that_a_test_ended_names_the_test_and_counts_the_run()
+    {
+        const string probe = "import std.os { exit };\nimport std.test { assertEq };\n\n"
+            + "@Test\nfn first(): void {\n    assertEq(1, 1);\n}\n\n"
+            + "@Test\nfn second(): void {\n    exit(0);\n}\n\n"
+            + "@Test\nfn third(): void {\n    assertEq(1, 2);\n}\n";
+        var (exit, said, error) = RunRaw("test", "-C", App(("tests/probe.lyr", probe)), "-f", "probe", "--json");
+        Assert.True(exit == 1, said + error);
+        Assert.Contains("{\"type\":\"test\",\"version\":1,\"name\":\"app.tests.probe.first\",\"outcome\":\"passed\"}", said);
+        Assert.Contains("{\"type\":\"test\",\"version\":1,\"name\":\"app.tests.probe.second\",\"outcome\":\"failed\","
+                        + "\"message\":\"the process ended with exit code 0 during the test\"}", said);
+        Assert.Contains("\"name\":\"app.tests.probe.third\",\"outcome\":\"failed\"", said);
+        Assert.Contains("{\"type\":\"tests\",\"version\":1,\"passed\":1,\"failed\":2,\"skipped\":0}", said);
     }
 
     [Fact]
