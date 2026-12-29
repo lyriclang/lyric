@@ -6466,10 +6466,13 @@ internal sealed partial class FunctionLowerer
     /// parameter: <c>T :: [Mul&lt;int, T&gt;]</c>. In an instance that <c>T</c> is settled, and
     /// the entry is <c>Mul&lt;int, Vec2&gt;</c> — resolving the node as written would look for a
     /// type called <c>T</c> and report "this type argument is not supported".</para></summary>
-    private IrInterfaceType LiftTargetOf(TypeNode constraint, Core.Span span)
+    private IrInterfaceType LiftTargetOf(TypeNode constraint, Core.Span span, LyrType? self = null)
     {
         if (_substitution.Count == 0) return _typeTable.InterfaceOf(constraint, span);
-        using var scope = _typeTable.PushSubstitution(NamedSubstitution());
+        var names = NamedSubstitution();
+        // 'Add' in a bound is 'Add<Self>': Self is the constrained type.
+        if (self is not null) names["Self"] = self;
+        using var scope = _typeTable.PushSubstitution(names);
         return _typeTable.InterfaceOf(constraint, span);
     }
 
@@ -6485,8 +6488,12 @@ internal sealed partial class FunctionLowerer
     private FunctionSymbol? BlockMemberFor(TypeSymbol owner, MemberExpr member, LyrType concrete) =>
         _types.RefOf(member) is FunctionSymbol promised
         && TypeTable.InterfaceOwning(promised) is { } iface
+        // Without the instance a scalar's own arithmetic and a block's 'add' of another operand
+        // are one name: the bound says which was meant.
         && (_types.ConformanceImpl(owner, iface, member.Member,
-                _types.ConstraintInstanceOf(member) is { } asked ? SubstituteType(asked) : null, concrete)
+                _types.ConstraintInstanceOf(member) is { } asked ? SubstituteType(asked)
+                    : iface.Generics.Length > 0 && AnswersSeveral(owner, member.Member)
+                    ? ConstraintInstance(member, iface, member.Span) : null, concrete)
             ?? _types.ConformanceImpl(owner, iface, member.Member, null, concrete)) is { } settled
         && _typeTable.BlockOf(settled) is not null
             ? settled
@@ -6598,6 +6605,14 @@ internal sealed partial class FunctionLowerer
         return true;
     }
 
+    // Only then is the instance asked of the bound: asking makes a type of it, and every conformer
+    // of that type gets its tables, needed or not.
+    private bool AnswersSeveral(TypeSymbol owner, string member) =>
+        _typeTable.Compilation is { } compilation
+        && compilation.Extensions.Blocks.Count(block => ReferenceEquals(block.Target, owner)
+               && block.MethodScope.LookupLocal(member) is FunctionSymbol)
+           + (owner.Members.LookupLocal(member) is FunctionSymbol ? 1 : 0) > 1;
+
     /// <summary>The instance of <paramref name="iface"/> the receiver's constraint names, in this
     /// instance's terms — <c>From&lt;string&gt;</c> for <c>U :: [From&lt;T&gt;]</c> with <c>T = string</c>:
     /// of a type that answers several instances, the one the call means (05 §3 rule 5).</summary>
@@ -6617,7 +6632,7 @@ internal sealed partial class FunctionLowerer
             return asked;
         foreach (var constraint in parameter.Constraints)
             if (ReferenceEquals(_typeTable.ConstraintInterface(constraint), iface))
-                return _typeTable.InstanceOf(LiftTargetOf(constraint, span).Type);
+                return _typeTable.InstanceOf(LiftTargetOf(constraint, span, _substitution.GetValueOrDefault(parameter)).Type);
         return null;
     }
 
@@ -6751,6 +6766,29 @@ internal sealed partial class FunctionLowerer
         _b.Emit(new Call(result, target, passed, expr.Span));
         _fresh.Add(result);
         return result;
+    }
+
+    /// <summary>The block whose own parameters the bound's instance of the interface binds, with
+    /// its method of the name, or none.</summary>
+    private (FunctionSymbol Method, ExtensionBlock Block, IReadOnlyDictionary<GenericParamSymbol, LyrType> Map)? OpenBlockFor(
+        MemberExpr member, LyrType concrete)
+    {
+        if (_typeTable.Compilation is not { } compilation || _types.BlockBinding is not { } bind
+            || _types.RefOf(member) is not FunctionSymbol promised
+            || TypeTable.InterfaceOwning(promised) is not { Generics.Length: > 0 } iface
+            || (TypeFacts.SymbolOf(concrete) ?? _typeTable.BuiltinSymbolOf(concrete)) is not { } owner)
+            return null;
+        LyrType? instance = null;
+        foreach (var block in compilation.Extensions.Blocks)
+        {
+            if (!ReferenceEquals(block.Target, owner) || block.Generics.Length == 0
+                || block.MethodScope.LookupLocal(member.Member) is not FunctionSymbol method) continue;
+            instance ??= ConstraintInstance(member, iface, member.Span);
+            if (instance is null) return null;
+            if (bind(block, concrete, instance) is { Opened.Length: > 0 } bound)
+                return (method, block, bound.Subst);
+        }
+        return null;
     }
 
     /// <summary>The static member the constraint promised, on the type the parameter stands for:
@@ -7014,6 +7052,11 @@ internal sealed partial class FunctionLowerer
     /// </summary>
     private TempId? LowerConstraintCall(MemberExpr member, LyrType concrete, CallExpr expr)
     {
+        // 'extend<T> float32 :: [Mul<W<T>>]' (05 §13 rule 9): the bound's instance binds 'T', and
+        // the method is that block's, whatever else of the name the type has.
+        if (OpenBlockFor(member, concrete) is { } opening)
+            return LowerBlockMethodCall(member, opening.Method, opening.Block, concrete, expr, open: opening.Map);
+
         // An interface's private helper is never overridden: a conformer's method of its
         // name is the conformer's own, which the defaults do not call — the helper's instance for
         // the type, as a default's is.
@@ -7994,6 +8037,15 @@ internal sealed partial class FunctionLowerer
                 when SubstituteType(ReceiverType(member.Target)) is GenericInstance
                      { Definition.Kind: TypeSymbolKind.Interface } genericIface:
                 return LowerVirtualCall(member, genericIface, expr);
+
+            // A method of a block whose parameter the call bound, not the receiver (05 §13
+            // rule 9): 'extend<T> float32 :: [Mul<W<T>>]' is one function per T, on a scalar too.
+            case MemberExpr member
+                when _types.OpenBlockArgumentsOf(expr) is not null
+                     && _types.RefOf(member) is FunctionSymbol opened
+                     && _typeTable.BlockOf(opened) is { Generics.Length: > 0 } openBlock
+                     && ReceiverType(member.Target) is not (TypeParamType or AssocOf):
+                return LowerBlockMethodCall(member, opened, openBlock, SubstituteType(ReceiverType(member.Target)), expr);
 
             // The receiver is a TYPE PARAMETER with a constraint: 'fn total<T :: [P]>(x: T)
             // { x.price(); }'. The sema binds 'price' to the interface, where it has no body. In an
