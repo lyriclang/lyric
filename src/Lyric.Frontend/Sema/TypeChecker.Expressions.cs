@@ -1667,7 +1667,7 @@ public sealed partial class TypeChecker
         HashSet<string> given, StructInitField[] written, int rounds)
     {
         // A '?T' field has the default 'null' without saying so.
-        var missing = declared.Where(f => f.Default is null && f.Type is not NullableType && !given.Contains(f.Name))
+        var missing = declared.Where(f => f.Default is null && !f.Recovered && f.Type is not NullableType && !given.Contains(f.Name))
             .Select(f => f.Name).ToArray();
         if (missing.Length == 0) return;
 

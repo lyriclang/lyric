@@ -2327,6 +2327,8 @@ summary = "The body of `if`, `else`, `while`, `do` or `for` is a single statemen
 explanation = '''
 The body of a control statement is a block, braced even around one statement: `if (c) { f(); }`. A braceless body is refused once and read as the block it belongs in. Declarations and `match` open their bodies with `{` as well.
 
+A function's body is a block too: `fn twice(): int => 2 * x;`, the short form of other languages, is written `fn twice(): int { return 2 * x; }`. `=>` stands before the body of a lambda and of a match arm.
+
 Put the body in braces.
 '''
 wrong = '''

@@ -284,6 +284,9 @@ public sealed record FieldDecl(string Name, TypeNode Type, Expr? Default, Span S
 
     public required Span NameSpan { get; init; }
 
+    /// <summary>The parser read this from a line it had refused: no missing field is reported for it.</summary>
+    public bool Recovered { get; init; }
+
     /// <summary>Since 2.1; the sema admits only <c>@Deprecated</c> on a member.</summary>
     public AttributeNode[] Attributes { get; init; } = [];
 
