@@ -997,7 +997,7 @@ internal sealed class FunctionLowerer
             case TryStmt s: return LowerTry(s);
             case ThrowStmt s: return LowerThrow(s);
             // 'defer' only registers; LowerScope places the bodies at the exits.
-            case DeferStmt s: _defers.Peek().Add(s); _cleanup = true; return true;
+            case DeferStmt s: _defers.Peek().Add(Registered(s)); _cleanup = true; return true;
             case YieldStmt s: return LowerYield(s);
             case ErrorStmt s: throw Bug($"error statement reached lowering at {s.Span}");
 
@@ -1015,7 +1015,51 @@ internal sealed class FunctionLowerer
     /// and would cost something on every path, including where there is nothing to do. The price is code
     /// duplication per exit.</para>
     /// </summary>
-    private readonly Stack<List<DeferStmt>> _defers = new();
+    private readonly Stack<List<Deferred>> _defers = new();
+
+    /// <summary>A registered defer: its statement and where it was written, which is where it runs.
+    /// <paramref name="Names"/> holds the slots of the names as they stood there, kept inside an
+    /// expansion only: a function set in place inside itself declares its names anew.</summary>
+    private sealed record Deferred(DeferStmt Statement, InlineContext Written, Dictionary<Symbol, LocalId>? Names);
+
+    private Deferred Registered(DeferStmt defer) =>
+        new(defer, CurrentInlineContext(), _inlineSpans.Count > 0 ? _slots.Bindings() : null);
+
+    /// <summary>
+    /// Lowers a defer's body for one of its exits, where it was written: its receiver, its
+    /// expansion and type arguments, and the names as they stood there. The exit may stand
+    /// elsewhere — in a lambda an inline call set in place, or in the body of an inline function —
+    /// and lowered there the body ran on the other side's <c>this</c>, or found none (#1009).
+    ///
+    /// <para>Each exit has the body as code of its own, so its calls get their error edges at each:
+    /// kept across exits, only the first had one, and at the others an error of the defer was
+    /// dropped.</para>
+    /// </summary>
+    private bool LowerDeferred(Deferred deferred)
+    {
+        var written = deferred.Written;
+        var saved = (_inline, _inlineThis, _substitution);
+        var savedSink = _tailSink;
+        var edged = new HashSet<CallExpr>(_errorEdged, ReferenceEqualityComparer.Instance);
+        var names = deferred.Names is null ? null : _slots.Bindings();
+        if (deferred.Names is { } registered) _slots.Rebind(registered);
+        (_inline, _inlineThis, _substitution) = (written.Frame, written.This, written.Substitution);
+        _tailSink = null;
+        _errorEdged.Clear();
+        try
+        {
+            using (_typeTable.PushSubstitution(written.Named ?? NoNames))
+                return LowerStmt(deferred.Statement.Body);
+        }
+        finally
+        {
+            (_inline, _inlineThis, _substitution) = saved;
+            _tailSink = savedSink;
+            _errorEdged.Clear();
+            _errorEdged.UnionWith(edged);
+            if (names is not null) _slots.Rebind(names);
+        }
+    }
 
     /// <summary>Whether a defer — a <c>using</c>'s close among them — registers anywhere in the
     /// function: for a coroutine's body, what dropping it without <c>close()</c> skips.</summary>
@@ -1042,13 +1086,13 @@ internal sealed class FunctionLowerer
     }
 
     private readonly Stack<TryFrame> _tryFrames = new();
-    private readonly Dictionary<(List<DeferStmt> Scope, int Count, object? End), BlockId> _chains = new();
+    private readonly Dictionary<(List<Deferred> Scope, int Count, object? End), BlockId> _chains = new();
     private BlockId? _bottom;
 
     /// <summary>How many of a scope's defers a landing runs, where not all of them: while the scope's
     /// defers run on a normal exit, those registered before the one running (they run all
     /// the same); none, once they all ran. Keyed by the scope's list itself.</summary>
-    private readonly Dictionary<List<DeferStmt>, int> _deferLimits = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<List<Deferred>, int> _deferLimits = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>A defer body running with an error in flight: the try and defer depths it began at —
     /// a site deeper in either is the body's own business — and the block where an error of its
@@ -1101,20 +1145,20 @@ internal sealed class FunctionLowerer
             floor = _suppressing.Peek().DeferDepth;
         }
         var scopes = _defers.ToArray(); // innermost first
-        var pending = new List<List<DeferStmt>>();
+        var pending = new List<List<Deferred>>();
         for (var i = 0; i < scopes.Length - floor; i++)
             if (CountOf(scopes[i]) > 0) pending.Add(scopes[i]);
         return Chain(pending, 0, pending.Count > 0 ? CountOf(pending[0]) : 0, end, span);
     }
 
     /// <summary>How many of a scope's defers a landing runs (<see cref="_deferLimits"/>).</summary>
-    private int CountOf(List<DeferStmt> scope) =>
+    private int CountOf(List<Deferred> scope) =>
         _deferLimits.TryGetValue(scope, out var limit) ? limit : scope.Count;
 
     /// <summary>The landing from the <paramref name="count"/>-th defer of the
     /// <paramref name="at"/>-th pending scope down, ending at <paramref name="end"/>: a try's
     /// dispatch, a defer body's merge, or (null) the bottom.</summary>
-    private BlockId Chain(List<List<DeferStmt>> pending, int at, int count, object? end, Span span)
+    private BlockId Chain(List<List<Deferred>> pending, int at, int count, object? end, Span span)
     {
         if (at == pending.Count) return end switch
         {
@@ -1140,7 +1184,7 @@ internal sealed class FunctionLowerer
         var sites = _errorSites;
         _suppressing.Push(body);
         bool open;
-        try { open = LowerStmt(scope[count - 1].Body); }
+        try { open = LowerDeferred(scope[count - 1]); }
         finally { _suppressing.Pop(); }
         int? stash = _errorSites == sites ? null : _stashes++;
         if (stash is { } aside) _b.Prepend(step, new StashError(aside, span));
@@ -1646,7 +1690,7 @@ internal sealed class FunctionLowerer
         // nearly all of them.
         var hasDefers = block.Statements.Any(st => st is DeferStmt or BindingStmt { Cleanup: not null });
         if (!hasDefers) return LowerPlainScope(block);
-        _defers.Push(new List<DeferStmt>());
+        _defers.Push(new List<Deferred>());
         try
         {
             // The normal exit runs the bodies here, inline, latest first, while the scope still
@@ -1663,7 +1707,7 @@ internal sealed class FunctionLowerer
     /// <summary>A scope without a <c>defer</c>: nothing to guard, nothing to clean up.</summary>
     private bool LowerPlainScope(Block block)
     {
-        _defers.Push(new List<DeferStmt>());
+        _defers.Push(new List<Deferred>());
         try
         {
             return LowerStatements(block);
@@ -1689,7 +1733,7 @@ internal sealed class FunctionLowerer
         // pushes onto exactly this stack. Stack<T>.ToArray() yields top to bottom, innermost first.
         var scopes = _defers.ToArray();
         var hidden = new Stack<TryFrame>();
-        var limited = new List<List<DeferStmt>>();
+        var limited = new List<List<Deferred>>();
         try
         {
             for (var k = 0; k < count && k < scopes.Length; k++)
@@ -1701,7 +1745,7 @@ internal sealed class FunctionLowerer
                 for (var i = scope.Count - 1; i >= 0; i--)
                 {
                     _deferLimits[scope] = i;
-                    if (!LowerStmt(scope[i].Body)) return false;
+                    if (!LowerDeferred(scope[i])) return false;
                 }
                 _deferLimits[scope] = 0;
             }
@@ -1749,7 +1793,7 @@ internal sealed class FunctionLowerer
 
         // 'using let': its close joins the scope's one LIFO list, registered once the
         // value stands — a failure in the initializer has nothing to close yet.
-        if (binding.Cleanup is { } cleanup) _defers.Peek().Add(cleanup);
+        if (binding.Cleanup is { } cleanup) _defers.Peek().Add(Registered(cleanup));
         return true;
     }
 
@@ -2065,7 +2109,7 @@ internal sealed class FunctionLowerer
         // concrete iterator is Closeable, and goes where it is not.
         if (protocol.CloseIfCloseable && !InstanceIsCloseable(SubstituteType(protocol.Cursor.Type)))
             protocol = protocol with { Close = null };
-        if (protocol.Close is { } close) _defers.Push(new List<DeferStmt> { close });
+        if (protocol.Close is { } close) _defers.Push(new List<Deferred> { Registered(close) });
         try { return LowerProtocolLoop(stmt, protocol, loopVar, cursor, cursorType); }
         finally { if (protocol.Close is not null) _defers.Pop(); }
     }
