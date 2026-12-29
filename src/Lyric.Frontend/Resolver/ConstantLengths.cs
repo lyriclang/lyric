@@ -114,10 +114,7 @@ internal sealed class ConstantLengths
             var (node, place) = pending.Pop();
             var declared = AstChildren.Of(node).OfType<GenericParam>().Where(g => g.ValueType is not null).Select(g => g.Name).ToArray();
             if (declared.Length > 0) place = place with { Values = [.. place.Values ?? [], .. declared] };
-            // the blocks of 'T[N]' are written for the lengths a value argument makes, too
-            if (node is ValueTypeNode { Value: IntLiteralExpr { Value: > 0 and <= int.MaxValue } literal })
-                _comp.ArgumentLengths.TryAdd((int)literal.Value, node.Span);
-            else if (node is NamedType { IsArgument: true, TypeArguments.Length: 0 } argument
+            if (node is NamedType { IsArgument: true, TypeArguments.Length: 0 } argument
                      && !(argument.Path is [var parameter] && NamesValueParameter(parameter, place with { At = argument.Span.Start })))
                 ValueArgument(argument, place with { At = argument.Span.Start });
             if (node is Block block)
@@ -154,7 +151,6 @@ internal sealed class ConstantLengths
         {
             // a constant of a function body is folded where it is asked for
             constant.FoldedNumber = number;
-            if (number is > 0 and <= int.MaxValue) _comp.ArgumentLengths.TryAdd((int)number, argument.Span);
         }
         else if (outcome == Outcome.NotFoldable && named.Symbol is GlobalSymbol symbol)
             _comp.PendingLengths.Add(new PendingLength(constant, symbol, new NamedLength(argument.Path, argument.Span, [argument.Span])));

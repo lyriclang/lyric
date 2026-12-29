@@ -198,10 +198,12 @@ public static class TypeFacts
                 return true;
             case ArrayOf pa when actual is ArrayOf aa: return Match(pa.Element, aa.Element, map);
             case SliceOf ps when actual is SliceOf sa: return Match(ps.Element, sa.Element, map);
-            // An inline array of the same length (the blocks synthesized per length).
-            case InlineArrayOf { Param: { } lengthParam } sized when actual is InlineArrayOf { Param: null } concrete:
-                map[lengthParam] = new ValueArg(concrete.Length);
-                return Match(sized.Element, concrete.Element, map);
+            // 'T[N]' takes an inline array of any length, a written one or another value parameter
+            case InlineArrayOf { Param: { } lengthParam } sized when actual is InlineArrayOf other:
+                LyrType length = other.Param is { } forwarded ? new TypeParamType(forwarded) : new ValueArg(other.Length);
+                if (map.TryGetValue(lengthParam, out var earlier) && !LyrType.Equal(earlier, length)) return false;
+                map[lengthParam] = length;
+                return Match(sized.Element, other.Element, map);
             case InlineArrayOf pi when actual is InlineArrayOf ai && pi.Length == ai.Length && ReferenceEquals(pi.Param, ai.Param):
                 return Match(pi.Element, ai.Element, map);
             case Optional po when actual is Optional ao: return Match(po.Inner, ao.Inner, map);

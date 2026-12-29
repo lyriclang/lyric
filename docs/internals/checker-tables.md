@@ -259,10 +259,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `_modules` | Program | | `AddModule`, `AttachCached` → everything; the order is an identity (`FirstOrDefault` lookups, `InitializationOrder`) |
 | `Compilation` | `_asts`, `_loaded` | Module | | per module, at declaration; `AstOf` is read by lowering, `LoadedAstOf` by macros and the seeds |
 | `Compilation` | `_native`, `_cached` | Module | | one flag per module |
-| `Compilation` | `_cachedInlineArrayLengths` | Program | | `AttachCached` once → `Resolver.cs:115` |
-| `Compilation` | `InlineArrayBlocks` | Program | **yes** | `Resolver.cs:212` (`SynthesizeInlineArrays`, scan `:107-119`) makes the `T[N]` blocks inside `std.core` for a `T[N]` written in any module → `Declarations.cs:443` (SEM0047), `PackageSeed`, `StdlibCache`; lowering does not read it |
 | `Compilation` | `KnownLengths` | Constant | | set at construction (`LengthRound`), read by `ConstantLengths` |
-| `Compilation` | `ArgumentLengths` | Program | | `ConstantLengths` → `SynthesizeInlineArrays` |
 | `Compilation` | `PendingLengths`, `ComputedConstants` | Program | | `ConstantLengths` → `LengthRound` and the check after the sites; a compilation with computed lengths takes no edit in place |
 | `Compilation` | `ReadConstants` | Program | | `ConstantLengths` → the check after the sites |
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |

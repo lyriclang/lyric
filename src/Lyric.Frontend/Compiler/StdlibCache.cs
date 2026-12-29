@@ -180,15 +180,6 @@ public sealed class StdlibCache
             loadedAsts[m] = compilation.LoadedAstOf(m);
             if (compilation.IsNative(m)) native.Add(m);
         }
-        var inlineArrayBlocks = new HashSet<AST.ExtendDecl>(ReferenceEqualityComparer.Instance);
-        var inlineArrayLengths = new HashSet<int>();
-        foreach (var block in compilation.InlineArrayBlocks)
-        {
-            inlineArrayBlocks.Add(block);
-            if (block.Target is AST.ArrayType { Length: int len })
-                inlineArrayLengths.Add(len);
-        }
-
         return new StdlibSnapshot(
             fullRoot,
             sources,
@@ -199,8 +190,6 @@ public sealed class StdlibCache
             native,
             compilation.Documentation,
             compilation.Extensions.Blocks.ToArray(),
-            inlineArrayBlocks,
-            inlineArrayLengths,
             binding,
             types,
             comptime,
@@ -346,8 +335,6 @@ internal sealed class StdlibSnapshot
     public IReadOnlySet<ModuleSymbol> Native { get; }
     public DocumentationTable Documentation { get; }
     public IReadOnlyList<ExtensionBlock> Extensions { get; }
-    public IReadOnlySet<AST.ExtendDecl> InlineArrayBlocks { get; }
-    public IReadOnlySet<int> InlineArrayLengths { get; }
     public BindingResult Binding { get; }
     public TypeResult Types { get; }
     public ComptimeTable? Comptime { get; }
@@ -363,8 +350,6 @@ internal sealed class StdlibSnapshot
         IReadOnlySet<ModuleSymbol> native,
         DocumentationTable documentation,
         IReadOnlyList<ExtensionBlock> extensions,
-        IReadOnlySet<AST.ExtendDecl> inlineArrayBlocks,
-        IReadOnlySet<int> inlineArrayLengths,
         BindingResult binding,
         TypeResult types,
         ComptimeTable? comptime,
@@ -379,8 +364,6 @@ internal sealed class StdlibSnapshot
         Native = native;
         Documentation = documentation;
         Extensions = extensions;
-        InlineArrayBlocks = inlineArrayBlocks;
-        InlineArrayLengths = inlineArrayLengths;
         Binding = binding;
         Types = types;
         Comptime = comptime;
@@ -405,7 +388,5 @@ internal sealed class StdlibSnapshot
             LoadedAsts,
             Native,
             Documentation,
-            Extensions,
-            InlineArrayBlocks,
-            InlineArrayLengths);
+            Extensions);
 }

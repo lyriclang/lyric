@@ -208,6 +208,41 @@ public class ValueParamTests
         Assert.Equal("5.0 3 2 2 2 4\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>An inline array of a length the program writes nowhere compares, hashes, clones and
+    /// shows: one block each covers every length.</summary>
+    [Fact]
+    public void Every_length_compares_and_shows()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+            import std.core { Equatable, Debug };
+
+            const n = three();
+
+            fn three(): int {
+                return 3;
+            }
+
+            fn same<T :: Equatable, const N: int>(a: T[N], b: T[N]): bool {
+                return a == b;
+            }
+
+            fn show<T :: Debug, const N: int>(a: T[N]): string {
+                return a.debug();
+            }
+
+            fn main(): void {
+                let grid: int[2][n] = [[1, 2], [3, 4], [5, 6]];
+                var copy = grid.clone();
+                copy[0][0] = 9;
+                println(f"{same([1, 2, 3, 4, 5], [1, 2, 3, 4, 6])} {show([7, 8, 9, 10, 11, 12, 13])}");
+                println(f"{grid} {copy:?} {grid == copy} {same(grid, grid)}");
+            }
+            """));
+        Assert.Equal("false [7, 8, 9, 10, 11, 12, 13]\n[[1, 2], [3, 4], [5, 6]] [[9, 2], [3, 4], [5, 6]] false true\n",
+            BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     private const string Declarations = """
         struct Ring<const N: int> {
             items: int[N],

@@ -83,10 +83,8 @@ public sealed class Resolver
         _blockPhase = 0;
         EachModule(DeclareModule, only);
         _cancellation.ThrowIfCancellationRequested();
-        // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
         _blockPhase = 1;
         ConstantLengths.Fold(_comp, _de);
-        if (only is null) SynthesizeInlineArrays();
         _blockPhase = 2;
         EachModule(ResolveImports, resolved);
         CheckOneNamespace(resolved);
@@ -104,138 +102,6 @@ public sealed class Resolver
         ResolveExtensionTargets(resolved);
         _comp.Extensions.BuildIndex();
         return _binding;
-    }
-
-    /// <summary>
-    /// An inline array is <c>Equatable</c> and <c>Hashable</c> where its element is,
-    /// and <c>Debug</c> and <c>Display</c> as an array is:
-    /// for every length the program writes — in any module,
-    /// std's among them — a block of each, synthesized as source into std.core as the conformances
-    /// of a type are. A block over a generic length cannot be written (no generic constant);
-    /// one over a written length can, and no other block targets an inline array. A
-    /// length nobody compares or hashes costs nothing: the lowering takes what is reached. A fault
-    /// in a block is pointed at the first place the length was written.
-    /// </summary>
-    private void SynthesizeInlineArrays()
-    {
-        var core = _comp.Modules.FirstOrDefault(m => m.FullName == "std.core");
-        if (core is null) return;
-        var declared = _comp.AstOf(core).Declarations.OfType<InterfaceDecl>().Select(i => i.Name).ToHashSet(StringComparer.Ordinal);
-        if (!declared.Contains("Equatable") || !declared.Contains("Hashable") || !declared.Contains("Hasher")) return;
-        var shows = declared.Contains("Debug") && declared.Contains("Display");
-
-        var lengths = new SortedDictionary<int, Span>();
-        foreach (var module in _comp.Modules)
-        {
-            if (_comp.IsCached(module)) continue;
-            var pending = new Stack<Node>();
-            pending.Push(_comp.AstOf(module));
-            while (pending.Count > 0)
-            {
-                var node = pending.Pop();
-                if (node is ArrayType { Length: { } n } && !_comp.CachedInlineArrayLengths.Contains(n) && !lengths.ContainsKey(n))
-                    lengths[n] = node.Span;
-                foreach (var child in AstChildren.Of(node)) pending.Push(child);
-            }
-        }
-        foreach (var (n, at) in _comp.ArgumentLengths)
-            if (!_comp.CachedInlineArrayLengths.Contains(n) && !lengths.ContainsKey(n)) lengths[n] = at;
-        foreach (var (n, at) in lengths)
-        {
-            var text = $$"""
-                extend<T :: [Equatable]> T[{{n}}] :: [Equatable] {
-                    fn equals(o: T[{{n}}]): bool {
-                        var i = 0;
-                        while (i < {{n}}) {
-                            if (this[i] != o[i]) {
-                                return false;
-                            }
-                            i += 1;
-                        }
-                        return true;
-                    }
-                }
-
-                extend<T :: [Hashable]> T[{{n}}] :: [Hashable] {
-                    fn hash<H :: [Hasher]>(&h: H): void {
-                        var i = 0;
-                        while (i < {{n}}) {
-                            this[i].hash(&h);
-                            i += 1;
-                        }
-                    }
-                }
-
-                """;
-            // Clone element by element: std.core's Clone default clones each field with
-            // 'clone()', where the provisional synthesis unrolled an inline array itself. After the
-            // two above, so their lines stay as they were.
-            if (declared.Contains("Clone"))
-                text += $$"""
-                    extend<T :: [Clone]> T[{{n}}] :: [Clone] {
-                        fn clone(): T[{{n}}] {
-                            var out = this;
-                            var i = 0;
-                            while (i < {{n}}) {
-                                out[i] = this[i].clone();
-                                i += 1;
-                            }
-                            return out;
-                        }
-                    }
-
-                    """;
-            Declare(_sm.AddSynthesized($"<synthesized Equatable and Hashable for T[{n}]>", text, at,
-                $"in the 'Equatable' and 'Hashable' synthesized for 'T[{n}]'"));
-            if (!shows) continue;
-
-            // Debug and Display as an array's: `[1, 2]`,
-            // each element in its debug text, the display text the same. A source of its own, so
-            // the first one's name — in the #line of a lowered 'equals' — stays as it was.
-            var shown = $$"""
-                extend<T :: [Debug]> T[{{n}}] :: Debug & Display {
-                    fn debug(): string {
-                        let out = StringBuilder.new();
-                        this.debugTo(out);
-                        return out.toString();
-                    }
-
-                    fn debugTo(out: StringBuilder): void {
-                        out.appendChar('[');
-                        var i = 0;
-                        while (i < {{n}}) {
-                            if (i > 0) {
-                                out.appendStr(", ");
-                            }
-                            this[i].debugTo(out);
-                            i += 1;
-                        }
-                        out.appendChar(']');
-                    }
-
-                    fn show(): string {
-                        return this.debug();
-                    }
-
-                    fn showTo(out: StringBuilder): void {
-                        this.debugTo(out);
-                    }
-                }
-
-                """;
-            Declare(_sm.AddSynthesized($"<synthesized Debug and Display for T[{n}]>", shown, at,
-                $"in the 'Debug' and 'Display' synthesized for 'T[{n}]'"));
-        }
-
-        void Declare(FileId id)
-        {
-            foreach (var synthesized in new Parser(_sm, id, _de).ParseModule().Declarations)
-                if (synthesized is ExtendDecl block)
-                {
-                    _comp.InlineArrayBlocks.Add(block);
-                    DeclareExtend(core, block, implicitly: true);
-                }
-        }
     }
 
     // --- pass 1: declaring ---
