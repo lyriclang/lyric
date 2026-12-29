@@ -44,6 +44,21 @@ public class WarningAnalyzerTests
             + string.Join("\n", de.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
     }
 
+    [Theory]
+    [InlineData("fn f<const M: int>(a: int[M]): void { let _ = a; }")]
+    [InlineData("struct Row<const N: int> { cells: int[N] }\nfn f<const M: int>(r: Row<M>): void { let _ = r; }")]
+    [InlineData("fn f<const M: int>(): void { let a: ?int[M] = null; let _ = a; }")]
+    [InlineData("fn f<const M: int>(): ?int[M] { return null; }")]
+    public void A_value_parameter_that_is_a_length_is_used(string source)
+        => Assert.DoesNotContain(Check(source).Diagnostics, d => d.Code == "LYR-SEM0200" || d.Severity == Severity.Error);
+
+    [Fact]
+    public void A_value_parameter_beside_one_that_is_a_length_still_warns()
+    {
+        var de = Check("fn f<const M: int, const K: int>(a: int[M]): void { let _ = a; }");
+        Assert.Contains("'K'", Assert.Single(de.Diagnostics, d => d.Code == "LYR-SEM0200").Message);
+    }
+
     [Fact]
     public void An_import_used_only_in_a_pattern_path_is_used()
     {

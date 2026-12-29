@@ -1,3 +1,4 @@
+using Lyric5.Toolchain;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -39,7 +40,8 @@ internal static class Git
         info.Environment["GIT_TERMINAL_PROMPT"] = "0";
         Process? started;
         try { started = Process.Start(info); }
-        catch (Win32Exception) { throw new GitMissingException(); }
+        catch (Win32Exception e) when (e.NativeErrorCode == 2) { throw new GitMissingException(); }
+        catch (Win32Exception e) { throw new ProcessStartException("git", e); }
         using var process = started ?? throw new GitMissingException();
         // A child that inherits the caller's standard input waits on it: inside a language server that
         // is the transport pipe, and git stalls until the client writes a byte.
