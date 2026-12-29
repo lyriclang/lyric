@@ -2205,11 +2205,78 @@ public sealed partial class CEmitter
     /// <summary>A parameter: a value, except the receiver of a struct method, which is the
     /// caller's place.</summary>
     private string Parameter(IrFunction function, IrLocal local) =>
-        function.ReceiverByRef && local.Id.Value == 0
+        IsCopiedParameter(function, local)
+            ? $"LYR_NODEBUG {Declare(local.Type, LocalName(function, local) + "_in")}"
+            : function.ReceiverByRef && local.Id.Value == 0
             ? $"{CType(local.Type)} *{LocalName(function, local)}"
             : TakesEnvironment(function) && local.Id.Value == 0
                 ? "void *lyr_env"
                 : Declare(local.Type, LocalName(function, local));
+
+    /// <summary>Whether a slice parameter is copied into a local at the function's start. Windows x64
+    /// passes a struct of 16 bytes as a pointer, which the C compiler takes for memory anyone may
+    /// write: a loop loaded the slice's pointer and length again at every pass. Not for a parameter
+    /// that is assigned or whose address is taken, and only where a loop reads it.</summary>
+    private bool IsCopiedParameter(IrFunction function, IrLocal local) =>
+        _optimized && local.Type is IrSliceType && CopiedParameters(function).Contains(local.Id.Value);
+
+    private readonly Dictionary<IrFunction, HashSet<int>> _copied = new(ReferenceEqualityComparer.Instance);
+
+    private HashSet<int> CopiedParameters(IrFunction function)
+    {
+        if (_copied.TryGetValue(function, out var found)) return found;
+        found = [];
+        _copied[function] = found;
+        if (Environment.GetEnvironmentVariable("LYR_NO_PARAM_COPY") is not null) return found;
+        var ops = function.Blocks.SelectMany(b => b.Insts).ToList();
+        // a receiver passed as the caller's place is a pointer already
+        var candidates = Enumerable.Range(function.ReceiverByRef ? 1 : 0, function.ParamCount - (function.ReceiverByRef ? 1 : 0))
+            .Where(i => function.Locals[i].Type is IrSliceType)
+            .Except(ops.OfType<StoreLocal>().Select(s => s.Local.Value))
+            .Except(ops.OfType<AddrLocal>().Select(a => a.Local.Value))
+            .ToHashSet();
+        if (candidates.Count == 0) return found;
+        foreach (var block in InLoops(function))
+            foreach (var load in function.Blocks[block].Insts.OfType<LoadLocal>())
+                if (candidates.Contains(load.Local.Value)) found.Add(load.Local.Value);
+        return found;
+    }
+
+    /// <summary>The blocks of the function's loops: for each closing edge its head and every block
+    /// that reaches the edge without passing the head.</summary>
+    private static HashSet<int> InLoops(IrFunction function)
+    {
+        var inside = new HashSet<int>();
+        var closing = LoopEdges.Of(function);
+        if (closing.Count == 0) return inside;
+        var before = new Dictionary<int, List<int>>();
+        foreach (var block in function.Blocks)
+        {
+            IEnumerable<BlockId> targets = block.Terminator switch
+            {
+                Branch b => [b.Target],
+                CondBranch c => [c.IfTrue, c.IfFalse],
+                Throw t => [t.Landing],
+                ErrorBranch x => [x.OnError, x.Continue],
+                _ => [],
+            };
+            foreach (var target in targets)
+            {
+                if (!before.TryGetValue(target.Value, out var list)) before[target.Value] = list = [];
+                list.Add(block.Id.Value);
+            }
+        }
+        foreach (var (from, head) in closing)
+        {
+            var body = new HashSet<int> { head };
+            var next = new Stack<int>([from]);
+            while (next.TryPop(out var at))
+                if (body.Add(at) && before.TryGetValue(at, out var list))
+                    foreach (var one in list) next.Push(one);
+            inside.UnionWith(body);
+        }
+        return inside;
+    }
 
     private bool IsReceiverPlace(LocalId local) => _function.ReceiverByRef && local.Value == 0;
 
@@ -2657,6 +2724,8 @@ public sealed partial class CEmitter
         // lowering made ('$match0'), the error in flight — is LYR_NODEBUG: a debugger hides it
         // anyway, and the debug-info passes spent most of an optimized large function's compile
         // time on where each of them lives.
+        foreach (var local in function.Locals.Take(function.ParamCount).Where(p => IsCopiedParameter(function, p)))
+            _fn.AppendLine($"    {Declare(local.Type, LocalName(function, local))} = {LocalName(function, local)}_in;");
         foreach (var local in function.Locals.Skip(function.ParamCount))
             _fn.AppendLine($"    {(IsSynthetic(local) ? "LYR_NODEBUG " : "")}{Declare(local.Type, LocalName(function, local))} = {Zero(local.Type)};");
         if (UsesErrors(function)) _fn.AppendLine("    LYR_NODEBUG LyrErr *lyr_e = NULL;");

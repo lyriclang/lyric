@@ -31,6 +31,50 @@ public class CEmitterTests
             .Select(u => u with { Text = u.Text.Replace("\r\n", "\n") }).ToList();
     }
 
+    /// <summary>Windows x64 passes a slice as a pointer, and the C compiler loads through it again at
+    /// every pass of a loop: an optimized function copies such a parameter into a local.</summary>
+    [Fact]
+    public void A_slice_parameter_a_loop_reads_is_copied_in_an_optimized_function()
+    {
+        const string source = """
+            fn sum(looped: Slice<int>, once: Slice<int>, assigned: Slice<int>): int {
+                var view = assigned;
+                var total = once.length();
+                var i = 0;
+                while (i < looped.length()) {
+                    total += looped[i] + view[0];
+                    i += 1;
+                }
+                return total;
+            }
+
+            fn rest(cut: Slice<int>): int {
+                var n = 0;
+                while (cut.length() > 0) {
+                    cut = cut[1..cut.length()];
+                    n += 1;
+                }
+                return n;
+            }
+
+            fn main(): int {
+                let xs = [1, 2, 3];
+                return sum(xs[..], xs[..], xs[..]) + rest(xs[..]);
+            }
+            """;
+        var result = TestCompiler.Lower("programs/copied.lyr", source);
+        Assert.True(result.Ok && result.Ir is not null);
+        string Text(bool optimized) => string.Concat(
+            CEmitter.Emit(result.Ir!, result.Sources, TestCompiler.Stdlib, optimized: optimized).Select(u => u.Text));
+
+        var optimized = Text(optimized: true);
+        Assert.Matches(@"looped = \w*looped_in;", optimized);
+        Assert.DoesNotContain("once_in", optimized);
+        Assert.DoesNotContain("assigned_in", optimized);
+        Assert.DoesNotContain("cut_in", optimized);
+        Assert.DoesNotContain("looped_in", Text(optimized: false));
+    }
+
     [Theory]
     [InlineData("fib")]
     [InlineData("count")]
