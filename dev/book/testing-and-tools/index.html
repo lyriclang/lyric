@@ -188,7 +188,10 @@ own task:</p>
 <span class="kw">lyric</span> test --json</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
 <ul>
 <li><code>-f &lt;text&gt;</code> / <code>--filter &lt;text&gt;</code> runs only tests whose full name contains <code>&lt;text&gt;</code>; given more
-than once, those that contain one of them. <code>lyric bench</code> takes it the same way.
+than once, those that contain one of them. <code>lyric bench</code> takes it the same way. A filter that no
+test's name contains is refused with exit code 2 (<code>LYR-CLI0003</code>), so a typo never gives a run that
+checked nothing and passed; of several filters, those that choose nothing are named in a warning
+and the run goes on with the tests the others choose.
 With <code>-f</code> only what the chosen tests reach is compiled: a module none of them imports is not
 checked, and the run says how many there are (<code>-v</code> names them, <code>--json</code> lists them in an
 <code>unchecked</code> event). Without <code>-f</code> every module of the package is checked.</li>
@@ -197,6 +200,9 @@ doc-test; <code>0</code> for no limit. A test past its limit fails and the other
 be stopped from outside, so the test program ends and starts again for the tests that are left:
 what a test left in the program's memory is gone then. A test program run by hand (<code>--no-run</code>)
 ends the run there instead.</li>
+<li>A test that ends the process itself, with <code>exit</code> or by a crash, fails too, with its exit code
+(<code>the process ended with exit code 0 during the test</code>), and the tests after it run. A test
+program that ends where no test is running, before its count, fails the run with exit code 1.</li>
 <li><code>--no-run</code> compiles the test binary and prints its path without executing it (useful under a
 debugger).</li>
 <li><code>--json</code> emits one JSON object per test (<code>{&quot;type&quot;:&quot;test&quot;,...}</code>) and a closing summary line.</li>

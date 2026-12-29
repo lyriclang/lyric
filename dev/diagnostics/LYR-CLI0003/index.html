@@ -55,6 +55,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>The command line is strict: what it does not know is refused rather than ignored, so a typo in an option never builds something other than what was asked for. The message names what was refused and, where the choice is closed, the values that exist.</p>
 <p><code>lyric help</code> lists the verbs and their options. A binary built with <code>--target</code> for another machine is built and kept; <code>run</code> refuses to start it and says where it is.</p>
+<p>A <code>lyric test --filter</code> that no test's name holds is refused too, with exit code 2, naming the filter: a typo never makes a run that checked nothing look like one that passed. Where several filters are given and only some choose a test, the others are named in a warning and the run goes on with the tests the rest choose.</p>
 <h2 id="example">Example</h2>
 <pre><code>$ lyric frobnicate
 error[LYR-CLI0003]: unknown verb 'frobnicate'

@@ -91,6 +91,7 @@
 <h2 id="explanation">Explanation</h2>
 <p>Where the grammar takes a value, a token that cannot begin an expression (a <code>;</code>, a <code>)</code>, a keyword such as <code>else</code>) leaves the place empty. The declaration that holds the gap reports this and nothing that would follow from it.</p>
 <p>Write the missing expression, or remove what expects one.</p>
+<p><code>::</code> names the interfaces a type carries; a member stands behind <code>.</code>, <code>C.R</code>, not <code>C::R</code>. Negation is <code>!x</code>, not <code>not x</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">fn</span> main(): <span class="ty">void</span> {
     <span class="kw">let</span> a = ;
