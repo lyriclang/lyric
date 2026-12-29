@@ -178,6 +178,8 @@ value is NaN, and order <code>-0.0</code> below <code>0.0</code>. Before, <code>
 <code>min(float.nan, 1.0)</code> was NaN. A NaN they give is <code>float.nan</code>, without the sign or payload of an
 argument. Other <code>Ordered</code> types compare as before. A build with <code>fastMath</code> does not promise the
 two rules.</li>
+<li><strong><code>foreign-conformance</code> (<code>LYR-SEM0211</code>) says nothing where a type of your own stands in the interface's argument:</strong>
+<code>extend float32 :: Mul&lt;Matrix&lt;float32&gt;&gt;</code> is a block no other package can write.</li>
 <li><code>gc = &quot;boehm&quot;</code> in a profile and <code>--gc boehm</code> are deprecated and warn (<code>LYR-PKG0013</code>): the next major
 version has the built-in collector alone.</li>
 <li><strong>macOS runs at night:</strong> the Mac is checked every night and for every release instead of in every run, and its archives follow those of Windows and Linux into the dev and the stable channel once that check is green. The index keeps the newest version that has an archive for each system, so a Mac always finds one; <code>tools/Package index --mode add</code> adds archives to a version.</li>
@@ -445,6 +447,19 @@ called in place of <code>std.core</code>'s: <code>a == a</code> of an <code>Iden
 rendered the module's text. A <code>let</code>, an import or a type of such a name, <code>Hasher</code> and <code>Debug</code> among them,
 took a type its <code>Debug</code> without a word or failed in synthesized code. These names mean <code>std.core</code>'s now.</p>
 </li>
+<li><p><strong>Operators of a generic type</strong> bind the block's type parameters: with <code>extend&lt;T&gt; W&lt;T&gt; :: Add&lt;T&gt;</code>, adding to a
+<code>W&lt;float32&gt;</code> gives a <code>W&lt;float32&gt;</code>, not a <code>W&lt;T&gt;</code>.</p>
+</li>
+<li><p><strong><code>Add&lt;W&lt;T&gt;&gt;</code> beside <code>Add&lt;T&gt;</code></strong> on one generic type are two conformances, no longer a duplicate (<code>LYR-SEM0133</code>):
+<code>T</code> can never be <code>W&lt;T&gt;</code>. Arguments that can become one type, <code>Add&lt;T&gt;</code> and <code>Add&lt;int&gt;</code>, are still refused.</p>
+</li>
+<li><p><strong>Two conformances of one operator in a struct's own list</strong> are chosen by the right operand; the first method was
+taken whatever the operand.</p>
+</li>
+<li><p><strong>Operators on a type parameter</strong> call the method of the bound's operand, also where a program adds an <code>add</code> of its
+own to a scalar (before: an internal compiler error), and <code>Add&lt;float, Out = V&gt;</code> as a bound no longer crashes the
+compiler.</p>
+</li>
 <li><p><strong>A missing member behind <code>?.</code> is said once:</strong> <code>seed?.debug()</code> on a type without <code>debug</code> also reported
 <code>'?&lt;error&gt;' is not callable</code> (<code>LYR-SEM0013</code>). Only the missing member (<code>LYR-SEM0012</code>) is reported now.</p>
 </li>
@@ -530,6 +545,13 @@ its qualified name, in a pattern. <code>const</code> stays usable as a name.</p>
 <li><p><strong><code>std.math.fma(a, b, c)</code></strong> gives <code>a * b + c</code> rounded once, for <code>float</code> and <code>float32</code>, with the
 same bits on every target. Where the processor has no fused multiply-add it is computed in
 software, which is many times slower than <code>a * b + c</code>.</p>
+</li>
+<li><p><strong>A scalar or a literal on the left of an operator</strong> asks the scalar's conformance: with
+<code>extend float32 :: Add&lt;W&gt;</code>, <code>s + w</code> is <code>s.add(w)</code>, and so is <code>2.0 + w</code> for the literal. A literal takes the one scalar
+that has a fitting conformance; where two have one, it needs a type (<code>LYR-SEM0083</code>).</p>
+</li>
+<li><p><strong>A block on a scalar may be generic in its operand alone:</strong> <code>extend&lt;T&gt; float32 :: Mul&lt;W&lt;T&gt;&gt;</code> answers <code>s * w</code> and
+<code>2.0 * w</code> for every <code>W&lt;T&gt;</code> the block's constraints admit; the operand binds <code>T</code>.</p>
 </li>
 <li><p><strong><code>lyric test --timeout &lt;seconds&gt;</code>:</strong> the limit of every test that names none of its own with
 <code>@Test { timeout = … }</code>, and of each doc-test; 60 as before where it is not given, 0 for none.</p>

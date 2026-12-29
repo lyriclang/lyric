@@ -169,7 +169,41 @@ shape of area 9.0, square of side 3.0</code></pre>
 <h3 id="coherence-and-orphan-rules">Coherence and orphan rules<a class="heading-anchor" href="#coherence-and-orphan-rules" aria-label="Link to this section">#</a></h3>
 <p>Many languages forbid implementing a foreign interface for a foreign type (an &quot;orphan rule&quot;) because separate crates could collide. Lyric takes a different approach: <strong>there is no orphan rule</strong>, so you <em>can</em> extend a standard-library or dependency type with a foreign interface in your own module.</p>
 <p>In exchange, Lyric enforces <strong>whole-program coherence</strong>: across the entire compiled program, there can be at most <strong>one</strong> conformance for any <code>(Type, Interface)</code> pair (and no overlapping generic/concrete specializations). If two <code>extend</code> blocks or a type's declaration and an <code>extend</code> block implement the same interface for overlapping types, the compiler rejects the build with <code>LYR-SEM0133</code>.</p>
+<p>A second package could write the same block for two foreign names, so the compiler warns about a conformance of another package's type to another package's interface (<code>foreign-conformance</code>). It stays quiet where a type of your own stands in the interface's argument, as in <code>extend float :: Mul&lt;Matrix&gt;</code>: nobody else can write that one.</p>
 <p>Conformance <code>extend</code> blocks also cannot carry <code>pub</code>, <code>internal</code>, or <code>private</code> visibility modifiers (<code>LYR-SEM0150</code>): a conformance is visible everywhere both the type and the interface are visible, ensuring <code>Set&lt;Foo&gt;</code> or <code>==</code> behaves identically throughout the entire program.</p>
+<h2 id="operators-on-your-own-types">Operators on your own types<a class="heading-anchor" href="#operators-on-your-own-types" aria-label="Link to this section">#</a></h2>
+<p><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code> and <code>%</code> on your own types are methods of the <code>std.core</code> interfaces <code>Add</code>, <code>Sub</code>, <code>Mul</code>, <code>Div</code> and <code>Rem</code>. The interface's argument is the type of the right operand, <code>type Out</code> the type of the result, and a type may conform once for every right operand it takes. A scalar may stand on the left: <code>2.0 * v</code> asks the scalar's conformance, so write that block too. A generic block works on both sides.</p>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
+<span class="kw">import</span> std.core { <span class="ty">Mul</span> };
+
+<span class="kw">struct</span> <span class="ty">Pair</span>&lt;<span class="ty">T</span>&gt; {
+    a: <span class="ty">T</span>,
+    b: <span class="ty">T</span>,
+}
+
+<span class="kw">extend</span>&lt;<span class="ty">T</span> :: [<span class="ty">Mul</span>&lt;<span class="ty">T</span>, <span class="ty">Out</span> = <span class="ty">T</span>&gt;]&gt; <span class="ty">Pair</span>&lt;<span class="ty">T</span>&gt; :: <span class="ty">Mul</span>&lt;<span class="ty">T</span>&gt; {
+    type <span class="ty">Out</span> = <span class="ty">Pair</span>&lt;<span class="ty">T</span>&gt;;
+
+    <span class="kw">fn</span> mul(rhs: <span class="ty">T</span>): <span class="ty">Pair</span>&lt;<span class="ty">T</span>&gt; {
+        <span class="kw">return</span> <span class="ty">Pair</span> { a = <span class="kw">this</span>.a.mul(rhs), b = <span class="kw">this</span>.b.mul(rhs) };
+    }
+}
+
+<span class="kw">extend</span> <span class="ty">float</span> :: <span class="ty">Mul</span>&lt;<span class="ty">Pair</span>&lt;<span class="ty">float</span>&gt;&gt; {
+    type <span class="ty">Out</span> = <span class="ty">Pair</span>&lt;<span class="ty">float</span>&gt;;
+
+    <span class="kw">fn</span> mul(rhs: <span class="ty">Pair</span>&lt;<span class="ty">float</span>&gt;): <span class="ty">Pair</span>&lt;<span class="ty">float</span>&gt; {
+        <span class="kw">return</span> rhs * <span class="kw">this</span>;
+    }
+}
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> p = <span class="ty">Pair</span> { a = <span class="num">1.5</span>, b = <span class="num">4.0</span> };
+    <span class="kw">let</span> q = <span class="num">2.0</span> * (p * <span class="num">2.0</span>);
+    println(<span class="str">f"</span>{q.a}<span class="str"> </span>{q.b}<span class="str">"</span>);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>6.0 16.0</code></pre>
+<p>The operands are never swapped: <code>s * v</code> does not ask <code>v</code>'s conformance. A literal on the left is the scalar of its own type where that one has a fitting block, else it adapts to the one scalar that has; where two have, give it a type (<code>LYR-SEM0083</code>). A block on a scalar may also be generic in the operand alone, <code>extend&lt;T&gt; float :: Mul&lt;Pair&lt;T&gt;&gt;</code>.</p>
 <h2 id="generic-functions-and-generic-types">Generic functions and generic types<a class="heading-anchor" href="#generic-functions-and-generic-types" aria-label="Link to this section">#</a></h2>
 <p>Functions, structs, classes, enums, and interfaces can take type parameters in <code>&lt;...&gt;</code>, bounded with <code>::</code> and <code>&amp;</code>. Only operations guaranteed by the bounds are allowed inside the generic body, and the compiler monomorphizes a specialized copy for each concrete type argument:</p>
 <div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.io { println };
@@ -328,6 +362,7 @@ total: 21.0</code></pre>
 <li class="level-2"><a href="#automatic-conformance-synthesis">Automatic conformance synthesis</a></li>
 <li class="level-2"><a href="#extending-types-with-extend">Extending types with extend</a></li>
 <li class="level-3"><a href="#coherence-and-orphan-rules">Coherence and orphan rules</a></li>
+<li class="level-2"><a href="#operators-on-your-own-types">Operators on your own types</a></li>
 <li class="level-2"><a href="#generic-functions-and-generic-types">Generic functions and generic types</a></li>
 <li class="level-2"><a href="#associated-types-and-type-aliases">Associated types and type aliases</a></li>
 <li class="level-2"><a href="#static-generic-bounds-vs.dynamic-interface-values">Static generic bounds vs. dynamic interface values</a></li>

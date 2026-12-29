@@ -259,6 +259,7 @@
 <h2 id="explanation">Explanation</h2>
 <p><code>a * b</code> calls the <code>mul</code> of the conformance whose argument is <code>b</code>'s type. An exact match wins; otherwise a literal adapts to every conformance it fits, and when it fits two that call different functions, nothing in the expression says which is meant. Declaration order is no rule to rely on.</p>
 <p>Give the operand the type of the conformance you mean (<code>3 as int32</code>).</p>
+<p>The same holds for a literal on the left, <code>2.0 * v</code>: it is the scalar of its own type where that one has a fitting conformance, else it adapts to the one scalar that has. Where two scalars have one, write the type: <code>(2.0 as float32) * v</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">import</span> std.core { <span class="ty">Mul</span> };
 

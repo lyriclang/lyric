@@ -390,7 +390,15 @@ way down is <code>is</code> (<a href="#9-any-type-tests-and-type-patterns">§9</
 <code>*</code> <code>Mul</code>, <code>/</code> <code>Div</code>, <code>%</code> <code>Rem</code>, <code>&amp;</code> <code>BitAnd</code>, <code>|</code> <code>BitOr</code>, <code>^</code> <code>BitXor</code>, <code>&lt;&lt;</code> <code>Shl&lt;Rhs = int&gt;</code>,
 <code>&gt;&gt;</code> <code>Shr&lt;Rhs = int&gt;</code>; the unary <code>-x</code> is <code>x.neg()</code> through <code>Neg</code>, <code>~x</code> is <code>x.bitNot()</code>
 through <code>BitNot</code>. <code>!x</code> is <code>bool</code> only. The scalars keep their own arithmetic and conform
-besides, so a constraint <code>T :: [Add]</code> takes them.</li>
+besides, so a constraint <code>T :: [Add]</code> takes them.
+With a <strong>scalar on the left</strong> of a struct, a class or an enum, <code>s + v</code> asks the scalar's
+conformance the same way, <code>extend float32 :: [Add&lt;V&gt;] { type Out = V; … }</code>, and is
+<code>s.add(v)</code>. A literal on the left is the scalar of its own type where that one has a fitting
+conformance, else it adapts to the one scalar that has; where two have, it is an ambiguity to
+annotate (<code>LYR-SEM0083</code>). The operands are not swapped: <code>s + v</code> never asks <code>v</code>'s conformance.
+A block parameter only the conformance names (<a href="#13-generic-extends">§13</a> rule 9) is bound by
+the right operand: <code>extend&lt;T&gt; float32 :: [Mul&lt;W&lt;T&gt;&gt;] { … }</code> answers <code>s * w</code> for a <code>W&lt;T&gt;</code> of
+every <code>T</code> the block's constraints admit.</li>
 <li><strong>One resolution.</strong> The conformance is chosen by the <strong>static type of the right operand</strong>:
 <code>v * 2</code> takes <code>Mul&lt;int&gt;</code>, <code>v * 2.5</code> takes <code>Mul&lt;float&gt;</code>; a literal adapts
 (<a href="../../spec/03-types/">03 §9.2</a>), and two conformances a literal fits are an ambiguity to annotate
