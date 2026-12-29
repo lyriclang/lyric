@@ -68,6 +68,7 @@ def main():
     # runner does; and what 'since:'/'until:' skip is printed before the pool starts.
     todo = []
     skipped = 0
+    gated = 0   # skipped by 'since:'/'until:' (not by --only): the rules no run of this version checks
     for case in cases:
         spec = runner.parse_header(runner.header_of(case))
         label = case.relative_to(cases_root).as_posix() + ("/" if case.is_dir() else "")
@@ -76,13 +77,19 @@ def main():
             continue
         if spec["since"] and version and spec["since"] > version:
             skipped += 1
+            gated += 1
             print(f"SKIP {label} (since {'.'.join(map(str, spec['since']))})")
             continue
         if spec["until"] and version and version >= spec["until"]:
             skipped += 1
+            gated += 1
             print(f"SKIP {label} (until {'.'.join(map(str, spec['until']))})")
             continue
         todo.append((case, spec, label))
+    if gated:
+        # an annotation on the run: a gate that quietly skips rules is a gate that has not checked them
+        print(f"::warning title=Conformance cases skipped::{gated} case(s) skipped by since:/until: at toolchain version "
+              f"{'.'.join(map(str, version))}", flush=True)
 
     failed = 0
     lock = threading.Lock()

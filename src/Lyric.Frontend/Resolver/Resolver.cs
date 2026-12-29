@@ -85,6 +85,7 @@ public sealed class Resolver
         _cancellation.ThrowIfCancellationRequested();
         // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
         _blockPhase = 1;
+        ConstantLengths.Fold(_comp, _de);
         if (only is null) SynthesizeInlineArrays();
         _blockPhase = 2;
         EachModule(ResolveImports, resolved);
@@ -250,7 +251,11 @@ public sealed class Resolver
             var before = declarations[k];
             declarations[k] = core ? Synthesize(module, before) : before;
             if (!ReferenceEquals(declarations[k], before))
-                _comp.ReplaceAst(module, _comp.AstOf(module) with { Declarations = declarations });
+            {
+                // the synthesis takes interfaces out of declarations: what the tree holds is what it held
+                var tree = _comp.AstOf(module);
+                _comp.ReplaceAst(module, tree with { Declarations = declarations, MayHoldConstants = tree.MayHoldConstants, MayNameLengths = tree.MayNameLengths });
+            }
             var decl = declarations[k];
             switch (decl)
             {
@@ -1467,6 +1472,7 @@ public sealed class Resolver
                 foreach (var a in n.TypeArguments) BindType(a, scope);
                 break;
             case NullableType nn: BindType(nn.Inner, scope); break;
+            case PointerType pointer: BindType(pointer.Inner, scope); break;
             case ThrowingType th:
                 BindType(th.Inner, scope);
                 foreach (var t in th.Thrown) BindType(t, scope);

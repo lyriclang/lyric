@@ -9,7 +9,7 @@ checker changed for this document; the class of each table is also in code
 
 - **`TypeChecker`**: every field that holds a collection (anything enumerable, an array, a
   `ConditionalWeakTable`), static ones included, found by reflection over the declared fields of the
-  15 files `TypeChecker.<Topic>.cs`: **54**. The brief's "about 74" counted something wider; the other
+  15 files `TypeChecker.<Topic>.cs`: **56**. The brief's "about 74" counted something wider; the other
   fields are the checker's single-value state (the core symbols it looks up once, `_currentModule`,
   `_currentReturn`, flags and counters). They are not tables and are not classified; see "Not
   classified" below.
@@ -35,12 +35,12 @@ checker changed for this document; the class of each table is also in code
 
 | | Module | Program | Cache | Constant | Total |
 |---|---:|---:|---:|---:|---:|
-| `TypeChecker` | 7 | 5 | 38 | 4 | 54 |
+| `TypeChecker` | 8 | 5 | 39 | 4 | 56 |
 | `TypeResult` | 65 | 10 | 1 | 1 | 77 |
 
 
 The shape of it: nearly all of `TypeResult` is module-owned (65 of 77), nearly all of `TypeChecker` is
-working state that a new checker run has anyway (38 of 54). What has to be taken apart is small: the
+working state that a new checker run has anyway (39 of 56). What has to be taken apart is small: the
 ten program tables of `TypeResult` (`ComptimeSites`, `Exports`, `CHeaderTypes`, `_assocAnswers`,
 `_blockAnswers`, `_conformanceImpls`, `_blockConformances`, `_witnessArguments`, `_expansions`
 and `ReparsedRoots`, which is mixed), the five program fields of `TypeChecker`, and the registries outside both
@@ -56,8 +56,11 @@ classes (below).
 | `_witnessWordsSaid` | Cache | yes | report-once dedup for a diagnostic |
 | `_globals` | Module |  | key symbol declared in the module being processed, written only in that module's ComputeGlobals. |
 | `_expanding` | Cache |  | recursion guard, empty between calls. |
+| `_constants` | Module | yes | written by CollectConstants for the modules this run checks, before any check; read on demand from any of them, which is why a constant needs no order. |
+| `_constStack` | Cache |  | the constants being checked, popped in finally, empty between calls. |
 | `_cyclic` | Cache | yes | report-once dedup |
 | `_reportedThrows` | Cache | yes | report-once dedup |
+| `_argumentMarks` | Cache |  | the address marks that are arguments of a call; filled when the call is met, read while its arguments are checked. |
 | `_operatorTarget` | Cache |  | hand-off from desugar to the immediately following CheckExpr(meant); keys are freshly created nodes (belong to |
 | `_typedReceiver` | Cache |  | same hand-off pattern as _operatorTarget; fresh nodes. |
 | `_calleePosition` | Cache |  | per-node mark set immediately before CheckExpr(callee) and consulted during that check |
@@ -259,9 +262,12 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `_native`, `_cached` | Module | | one flag per module |
 | `Compilation` | `_cachedInlineArrayLengths` | Program | | `AttachCached` once → `Resolver.cs:115` |
 | `Compilation` | `InlineArrayBlocks` | Program | **yes** | `Resolver.cs:212` (`SynthesizeInlineArrays`, scan `:107-119`) makes the `T[N]` blocks inside `std.core` for a `T[N]` written in any module → `Declarations.cs:443` (SEM0047), `PackageSeed`, `StdlibCache`; lowering does not read it |
+| `Compilation` | `KnownLengths` | Constant | | set at construction (`LengthRound`), read by `ConstantLengths` |
+| `Compilation` | `PendingLengths`, `ComputedConstants` | Program | | `ConstantLengths` → `LengthRound` and the check after the sites; a compilation with computed lengths takes no edit in place |
+| `Compilation` | `ReadConstants` | Program | | `ConstantLengths` → the check after the sites |
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
 | `Compilation` | `DependencyTable` | Cache | | the modules each module's check reads; kept by an edit taken in place and made again for the modules it checked and those whose list holds one of them (`IncrementalCheck`) |
-| `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome` | Constant | | |
+| `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome`, `PointerHome` | Constant | | |
 | `ExtensionRegistry` | `_blocks` | Program | **yes** | `Resolver.cs:459` per module, `:213` for core on behalf of another module, `Withdraw` (`Declarations.cs:382, 398`) program-wide → about 80 readers incl. lowering (`TypeTable`, `InstanceTable`, `ModuleLowerer`, `GlobalTable`, `FunctionLowerer`) |
 | `ExtensionRegistry` | `_withdrawn` | Program | | the implicit blocks a check took back; `Reinstate` puts those of the modules a check goes over back to be tried again, `RemoveFromExcept`/`RemoveFrom` drop a module's own when it is declared again |
 | `ExtensionRegistry` | `_byTarget`, `_blockOf` | Cache | | `BuildIndex` clears and refills them after every `Add`/`Withdraw` |
@@ -712,6 +718,13 @@ As produced by the readers of the code: where the table is declared, key and val
 - Readers: TR:199.
 - Class: c - report-once dedup. Entry persists, so a dropped-and-rechecked module would not re-emit the diagnostic unless the entry is dropped. Note the Add happens even when `_de` is muted (the report is then swallowed and later resolutions return Error silently).
 - Cross-module writes: CROSS-MODULE WRITE: TR:199 - `FnTypeOf(f)` (Expr:508, resolves the declaration's parameter/return type nodes against `_comp.Builtins`) is called at every call site, so a call in module A resolves the signature type nodes of a function declared in module B and writes B's TypeNode into the set.
+
+#### _argumentMarks
+
+- Class: c.
+- Writers: `CheckCall` adds every `&x` among a call's arguments.
+- Readers: `CheckUnary` and `CheckAddress`, while those arguments are checked, to tell an argument from an `&x` that stands elsewhere.
+- Cross-module writes: none; the nodes are those of the code being checked.
 
 #### _operatorTarget
 - Declared: cs:49, `Dictionary<MemberExpr, (LyrType Type, Symbol Symbol)>`

@@ -144,7 +144,51 @@ Many languages forbid implementing a foreign interface for a foreign type (an "o
 
 In exchange, Lyric enforces **whole-program coherence**: across the entire compiled program, there can be at most **one** conformance for any `(Type, Interface)` pair (and no overlapping generic/concrete specializations). If two `extend` blocks or a type's declaration and an `extend` block implement the same interface for overlapping types, the compiler rejects the build with `LYR-SEM0133`.
 
+A second package could write the same block for two foreign names, so the compiler warns about a conformance of another package's type to another package's interface (`foreign-conformance`). It stays quiet where a type of your own stands in the interface's argument, as in `extend float :: Mul<Matrix>`: nobody else can write that one.
+
 Conformance `extend` blocks also cannot carry `pub`, `internal`, or `private` visibility modifiers (`LYR-SEM0150`): a conformance is visible everywhere both the type and the interface are visible, ensuring `Set<Foo>` or `==` behaves identically throughout the entire program.
+
+## Operators on your own types
+
+`+`, `-`, `*`, `/` and `%` on your own types are methods of the `std.core` interfaces `Add`, `Sub`, `Mul`, `Div` and `Rem`. The interface's argument is the type of the right operand, `type Out` the type of the result, and a type may conform once for every right operand it takes. A scalar may stand on the left: `2.0 * v` asks the scalar's conformance, so write that block too. A generic block works on both sides.
+
+```lyric
+import std.io { println };
+import std.core { Mul };
+
+struct Pair<T> {
+    a: T,
+    b: T,
+}
+
+extend<T :: [Mul<T, Out = T>]> Pair<T> :: Mul<T> {
+    type Out = Pair<T>;
+
+    fn mul(rhs: T): Pair<T> {
+        return Pair { a = this.a.mul(rhs), b = this.b.mul(rhs) };
+    }
+}
+
+extend float :: Mul<Pair<float>> {
+    type Out = Pair<float>;
+
+    fn mul(rhs: Pair<float>): Pair<float> {
+        return rhs * this;
+    }
+}
+
+fn main(): void {
+    let p = Pair { a = 1.5, b = 4.0 };
+    let q = 2.0 * (p * 2.0);
+    println(f"{q.a} {q.b}");
+}
+```
+
+```output
+6.0 16.0
+```
+
+The operands are never swapped: `s * v` does not ask `v`'s conformance. A literal on the left is the scalar of its own type where that one has a fitting block, else it adapts to the one scalar that has; where two have, give it a type (`LYR-SEM0083`). A block on a scalar may also be generic in the operand alone, `extend<T> float :: Mul<Pair<T>>`.
 
 ## Generic functions and generic types
 

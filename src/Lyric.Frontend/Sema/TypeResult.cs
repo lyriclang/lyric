@@ -345,10 +345,29 @@ public sealed class TypeResult
     /// userdata — its first or its last —, or <c>null</c> for any other call.</summary>
     public int? CallbackUserdataOf(CallExpr call) =>
         _modules.Of(call).CallbackUserdata.TryGetValue(call, out var at) ? at : _parent?.CallbackUserdataOf(call);
+    /// <summary>For an array or a view a C function takes as a pointer to its first element:
+    /// whether that pointer writes; <c>null</c> for any other argument.</summary>
+    public bool? ViewArgumentOf(Expr argument) =>
+        _modules.Of(argument).ViewArguments.TryGetValue(argument, out var writes) ? writes : _parent?.ViewArgumentOf(argument);
+    internal void MarkViewArgument(Expr argument, bool writes) => _modules.Of(argument).ViewArguments[argument] = writes;
+
     internal void SetCallbackUserdata(CallExpr call, int at) => _modules.Of(call).CallbackUserdata[call] = at;
 
     public bool IsLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Contains(call) || (_parent?.IsLibrarySymbol(call) ?? false);
     internal void SetLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Add(call);
+
+    /// <summary>Whether <c>p.x</c> is the field <c>x</c> of what the pointer <c>p</c> points at.</summary>
+    public bool IsPointeeField(MemberExpr member) =>
+        _modules.Of(member).PointeeFields.Contains(member) || (_parent?.IsPointeeField(member) ?? false);
+    internal void MarkPointeeField(MemberExpr member) => _modules.Of(member).PointeeFields.Add(member);
+
+    /// <summary>Whether <c>&amp;x</c> is the address of <c>x</c> as a pointer.</summary>
+    public bool IsAddress(Expr mark) => _modules.Of(mark).Addresses.Contains(mark) || (_parent?.IsAddress(mark) ?? false);
+    internal void MarkAddress(Expr mark) => _modules.Of(mark).Addresses.Add(mark);
+
+    /// <summary>Every <c>&amp;x</c> of the program that is an address.</summary>
+    internal IEnumerable<Expr> AddressMarks =>
+        _modules.InOrder().SelectMany(t => t.Addresses).Concat(_parent?.AddressMarks ?? []);
 
     /// <summary>The parameter whose argument's text <paramref name="parameter"/> takes, or
     /// <c>null</c> where no <c>@callerExpr</c> sits on it.</summary>
@@ -650,6 +669,17 @@ public sealed class TypeResult
             foreach (var e in entries)
                 pool.Add((e.Instance, e.Self, null, e.Impl));
 
+        // std.core's lists name the interface bare, and the entry reads 'Add<Self>'.
+        bool Serves((LyrType Instance, LyrType? Self, Dictionary<GenericParamSymbol, LyrType>? SelfSubst, FunctionSymbol Impl) e) =>
+            e.SelfSubst is null && LyrType.Equal(AtSelf(iface, e.Instance, self), instance!);
+
+        // The one entry here may serve another instance than the one asked for: a scalar's own
+        // 'add' stands in the results under std.core's, the program's 'add' for another operand
+        // here. An entry of exactly the instance, wherever it is kept, is the answer.
+        if (instance is not null && !pool.Any(Serves)
+            && _parent?.ExactConformanceImpl(implementer, iface, member, instance, self) is { } exact)
+            return exact;
+
         if (pool.Count == 1 && (instance is null || self is null || pool[0].Self is null || pool[0].SelfSubst is not null || LyrType.Equal(pool[0].Self!, self)))
             return pool[0].Impl;
         if (instance is null)
@@ -658,10 +688,26 @@ public sealed class TypeResult
         foreach (var entry in pool)
         {
             var inst = entry.SelfSubst is not null ? TypeChecker.Substitute(entry.Instance, entry.SelfSubst, this) : entry.Instance;
-            if (LyrType.Equal(inst, instance))
+            if (LyrType.Equal(AtSelf(iface, inst, self), instance))
                 return entry.Impl;
         }
         return _parent?.ConformanceImpl(implementer, iface, member, instance, self);
+    }
+
+    private LyrType AtSelf(TypeSymbol iface, LyrType instance, LyrType? self) =>
+        self is not null && iface.SelfParam is { } parameter
+            ? TypeChecker.Substitute(instance,
+                new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance) { [parameter] = self }, this)
+            : instance;
+
+    private FunctionSymbol? ExactConformanceImpl(TypeSymbol implementer, TypeSymbol iface, string member,
+        LyrType instance, LyrType? self)
+    {
+        if (_conformanceImpls.TryGetValue((implementer, iface, member), out var entries))
+            foreach (var e in entries)
+                if (LyrType.Equal(AtSelf(iface, e.Instance, self), instance))
+                    return e.Impl;
+        return _parent?.ExactConformanceImpl(implementer, iface, member, instance, self);
     }
 
     public void MarkThrowingPull(Node pull, LyrType[] thrown) => _modules.Of(pull).ThrowingPulls[pull] = thrown;
@@ -1019,6 +1065,24 @@ public sealed class TypeResult
     public bool IsMetaSite(ComptimeExpr site) =>
         _modules.Of(site).MetaSites.Contains(site) || (_parent?.IsMetaSite(site) ?? false);
     internal void MarkMetaSite(ComptimeExpr site) => _modules.Of(site).MetaSites.Add(site);
+
+    /// <summary>The site of a block's constant whose value names a type parameter: evaluated once
+    /// for each instance of the function around it.</summary>
+    public bool IsPerInstanceSite(ComptimeExpr site) =>
+        _modules.Of(site).PerInstanceSites.Contains(site) || (_parent?.IsPerInstanceSite(site) ?? false);
+    internal void MarkPerInstanceSite(ComptimeExpr site) => _modules.Of(site).PerInstanceSites.Add(site);
+
+    /// <summary>Whether any site is one per instance: the evaluating lowering then needs the
+    /// program's own roots, which is where the instances come from.</summary>
+    public bool HasPerInstanceSites
+    {
+        get
+        {
+            foreach (var site in ComptimeSites)
+                if (IsPerInstanceSite(site)) return true;
+            return false;
+        }
+    }
 
     /// <summary>A <c>comptime for</c> over the fields of a known type, one body per field.</summary>
     public MetaRound[]? MetaRoundsOf(ForInStmt loop) =>

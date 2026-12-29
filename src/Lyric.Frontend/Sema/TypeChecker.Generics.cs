@@ -745,6 +745,12 @@ public sealed partial class TypeChecker
             case TupleOf pt when arg is TupleOf at && pt.Elements.Length == at.Elements.Length:
                 for (var i = 0; i < pt.Elements.Length; i++) UnifyInfer(pt.Elements[i], at.Elements[i], map, argSpan);
                 break;
+            // '*mut int' where '*T' is asked binds 'T' with 'int', as the coercion will read it.
+            // Where '*void' is asked nothing is left to bind.
+            case GenericInstance pp when PointerTypes.TryRead(pp, out var wantedPointee, out _)
+                && PointerTypes.TryRead(arg, out var givenPointee, out _):
+                UnifyInfer(wantedPointee, givenPointee, map, argSpan);
+                break;
             case GenericInstance pg when arg is GenericInstance ag
                 && ReferenceEquals(pg.Definition, ag.Definition) && pg.Arguments.Length == ag.Arguments.Length:
                 for (var i = 0; i < pg.Arguments.Length; i++) UnifyInfer(pg.Arguments[i], ag.Arguments[i], map, argSpan);
@@ -1216,7 +1222,7 @@ public sealed partial class TypeChecker
         {
             if (!ReferenceEquals(block.Target, ts)) continue;
             if (!Reaches(block)) continue;
-            if (block.Decl.Target is not NamedType { TypeArguments.Length: > 0 })
+            if (block.Decl.Target is not NamedType { TypeArguments.Length: > 0 } && OpenParametersOf(block).Length == 0)
             {
                 foreach (var node in block.Decl.Interfaces)
                     if (NodeReaches(node, DeclarationScope(ts), iface, wanted, ofInstance, self))
@@ -1505,7 +1511,9 @@ public sealed partial class TypeChecker
             {
                 var all = true;
                 foreach (var (member, fixedTo) in fixations)
-                    if (!LyrType.Equal(ResolveAssociated(self, member, Substitute(declared, selfMap)), Substitute(fixedTo, ofInstance))) { all = false; break; }
+                    // A generic block answers in its own parameters: 'type Out = W<T>'.
+                    if (!LyrType.Equal(Substitute(ResolveAssociated(self, member, Substitute(Substitute(declared, selfMap), ofInstance), _result), ofInstance),
+                            Substitute(fixedTo, ofInstance))) { all = false; break; }
                 if (!all) continue;
             }
             return true;

@@ -388,18 +388,23 @@ public static class ModuleLowerer
         var siteGlobal = new Dictionary<int, GlobalSymbol>();
         if (comptime is { Hoist: true })
         {
-            entry = null;
-            exportRoots.Clear();
+            // a site that is one per instance is found where the program makes the instance, so
+            // the program's own roots stay
+            if (comptime.Only is not null || !types.HasPerInstanceSites) exportRoots.Clear();
+            else if (entry is { } main) exportRoots.Add(main);
+            entry = null; // this pass is no program: nothing of a program's is pruned away
             exportRoots.AddRange(macroRoots);
+            // a constant's site is evaluated whether or not the program reads it
+            var bindings = BindingSpans.Of(globals.Pending.Where(e => !e.Binding.IsConst).Select(e => (e.Binding.Span, e.Symbol)));
             for (var i = 0; i < types.ComptimeSites.Count; i++)
             {
                 CompilerPosition.Check();
                 var site = types.ComptimeSites[i];
+                if (types.IsPerInstanceSite(site)) continue; // lowered by the instance that holds it
+                if (comptime.Only is { } only && !only.Contains(site)) continue;
                 var name = ComptimeTable.FunctionName(i);
                 siteFunction[i] = pending.Count;
-                foreach (var (symbol, bindingStmt, _) in globals.Pending)
-                    if (bindingStmt.Span.File == site.Span.File && bindingStmt.Span.Start <= site.Span.Start && site.Span.End <= bindingStmt.Span.End)
-                        siteGlobal[i] = symbol;
+                if (bindings.Holding(site.Span) is { } holder) siteGlobal[i] = holder;
                 var decl = new FunctionDecl(Visibility: VisibilityWord.Pub, IsMut: false, IsStatic: false, Name: name,
                     Generics: [], Parameters: [], ReturnType: null, Throws: null,
                     Body: new Block([new ReturnStmt(site.Inner, site.Span)], site.Span), Span: site.Span)
@@ -430,6 +435,7 @@ public static class ModuleLowerer
         // 'comptime' alone: what the sites reach is lowered and the rest holds its id (see
         // ComptimeTable.SitesOnly)
         var sitesOnly = comptime is { Hoist: true, SitesOnly: true, MacroRoots: null, Unexpanded: null }
+                        && (comptime.Only is not null || !types.HasPerInstanceSites)
                         && (!comptime.BuildFollows || (realEntry is not null && siteGlobal.Values.All(globals.IsEffectFree)));
 
         IrFunction? LowerPending(int index)
@@ -719,6 +725,7 @@ public static class ModuleLowerer
         // the table of another names stubs, and nothing dispatches through it.
         if (sitesOnly) impls = [.. impls.Where(row => row.Methods.All(method => !functions[method.Value].Elided))];
 
+        if (comptime is { Hoist: true }) exportRoots.AddRange(comptime.InstanceSites.Values);
         var result = new IrModule(functions)
         {
             EntryFunction = entry, Imports = imports.Used, Types = typeTable.Defs,
@@ -807,6 +814,7 @@ public static class ModuleLowerer
         {
             var roots = new List<FunctionId>(realRoots);
             roots.AddRange(macroRoots);
+            roots.AddRange(comptime.InstanceSites.Values);
             foreach (var (site, function) in siteFunction)
                 if (!siteGlobal.ContainsKey(site)) roots.Add(new FunctionId(function));
             // an initializer that does more than give its value runs whether or not its binding is
@@ -832,6 +840,7 @@ public static class ModuleLowerer
                 if (!touched.Contains(globals.IdOf(symbol).Value)) skipped.Add(site);
             comptime.Skipped = skipped;
             var kept = new List<FunctionId>(macroRoots);
+            kept.AddRange(comptime.InstanceSites.Values);
             foreach (var (site, function) in siteFunction)
                 if (!skipped.Contains(site)) kept.Add(new FunctionId(function));
             foreach (var (global, init) in initializerOf)
@@ -958,6 +967,9 @@ public static class ModuleLowerer
             case NullableType opt:
                 var inner = ResolveLocalAliases(opt.Inner, aliases, binding)!;
                 return ReferenceEquals(inner, opt.Inner) ? node : opt with { Inner = inner };
+            case PointerType pointer:
+                var pointee = ResolveLocalAliases(pointer.Inner, aliases, binding)!;
+                return ReferenceEquals(pointee, pointer.Inner) ? node : pointer with { Inner = pointee };
             case ArrayType arr:
                 var element = ResolveLocalAliases(arr.Element, aliases, binding)!;
                 return ReferenceEquals(element, arr.Element) ? node : arr with { Element = element };
@@ -980,11 +992,11 @@ public static class ModuleLowerer
         var ffi = compilation.FindModule(["std", "ffi"])?.Members;
         bool Is(IrType t, string name) => t is IrStructType s && ffi?.LookupLocal(name) is TypeSymbol wanted
                                           && ReferenceEquals(typeTable.SymbolOfId(s.Type), wanted);
-        if (Is(type, "Ptr")) return new IrCForm(IrCKind.Pointer);
+        if (Is(type, "Ptr") || Is(type, "ReadPtr")) return new IrCForm(IrCKind.Pointer);
         if (Is(type, "CStr")) return new IrCForm(IrCKind.CString);
         if (type is IrOptionalType { Inner: var inner })
         {
-            if (Is(inner, "Ptr")) return new IrCForm(IrCKind.OptionalPointer);
+            if (Is(inner, "Ptr") || Is(inner, "ReadPtr")) return new IrCForm(IrCKind.OptionalPointer);
             if (Is(inner, "CStr")) return new IrCForm(IrCKind.OptionalCString);
             // an address that may be absent: only a C function's pointer crosses so, the checker's
             // table refusing every other optional integer
@@ -1218,9 +1230,22 @@ public static class ModuleLowerer
                 if (sites.Count > 1)
                 {
                     var span = type.Declaration?.Span ?? default;
-                    var exact = sites
-                        .Where(site => typeTable.InterfaceOf(site.Node, span).Type == ifaceId)
-                        .ToList();
+                    // Of a generic type's instance, a list names the parameters of where it
+                    // stands, the declaration's or its block's: 'Add<W<T>>' is read at the instance.
+                    bool IsThisRow(ConformanceSite site)
+                    {
+                        if (ofInstance is null) return typeTable.InterfaceOf(site.Node, span).Type == ifaceId;
+                        var names = new Dictionary<string, LyrType>(StringComparer.Ordinal) { ["Self"] = ofInstance };
+                        if (site.Block is not { } block)
+                            for (var g = 0; g < Math.Min(type.Generics.Length, ofInstance.Arguments.Length); g++)
+                                names[type.Generics[g].Name] = ofInstance.Arguments[g];
+                        else if (types.BlockBinding?.Invoke(block, ofInstance, null) is { } bound)
+                            foreach (var (parameter, argument) in bound.Subst) names[parameter.Name] = argument;
+                        else if (block.Generics.Length > 0) return false; // no block of this instance
+                        using var scope = typeTable.PushSubstitution(names);
+                        return typeTable.InterfaceOf(site.Node, span).Type == ifaceId;
+                    }
+                    var exact = sites.Where(IsThisRow).ToList();
 
                     // Nothing matched exactly: the conformance is reached through a parent, where
                     // the instance stands on the child. Left to the chain, as before.

@@ -35,6 +35,9 @@ fn main(): void {
 49
 ```
 
+A value computed once and used by name is better written as a
+[`const`](values-and-types.md#const), which needs no `comptime`.
+
 For multi-step setup with temporary locals, use a block: `comptime { ... }`, whose trailing
 expression is the result:
 

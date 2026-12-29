@@ -50,13 +50,15 @@ public class OtherSpellingTests
         Assert.Contains("[EA, EB]", error.Message);
     }
 
+    /// <summary>A length may name a 'const'; a 'let' is none, and a computation in the brackets is
+    /// none.</summary>
     [Theory]
-    [InlineData("let size = 4; let b: int[size] = [0] * size;")]
-    [InlineData("let n = 2; let b: int[n * 2] = [0] * 4;")]
-    public void A_name_as_an_array_length_is_one_message(string statement)
+    [InlineData("let size = 4; let b: int[size] = [0] * size;", "LYR-SEM0244")]
+    [InlineData("let n = 2; let b: int[n * 2] = [0] * 4;", "LYR-PAR0043")]
+    public void A_length_that_is_none_is_one_message(string statement, string code)
     {
         var error = OnlyError("fn f() { " + statement + " }");
-        Assert.Equal("LYR-PAR0043", error.Code);
+        Assert.Equal(code, error.Code);
     }
 
     [Theory]

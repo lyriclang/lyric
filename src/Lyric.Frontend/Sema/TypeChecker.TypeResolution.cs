@@ -75,6 +75,37 @@ public sealed partial class TypeChecker
         finally { _depth--; }
     }
 
+    /// <summary>Whether the name of a length means, in this scope, the constant its value was
+    /// read from. The values are read before any scope exists; a nearer name of another kind — a
+    /// parameter, a pattern's binding, a type — must never be passed over for a number further
+    /// out.</summary>
+    private static bool MeansTheConstantRead(NamedLength length, SymbolTable scope)
+    {
+        static Symbol? Behind(Symbol? symbol)
+        {
+            while (symbol is ImportBindingSymbol import) symbol = import.Target;
+            return symbol;
+        }
+
+        var meant = Behind(scope.Lookup(length.Path[0]));
+        // a signature is read in a scope without the module's names
+        if (meant is null) return true;
+        for (var i = 1; i < length.Path.Length; i++)
+            meant = Behind(meant switch
+            {
+                ModuleSymbol module => module.Members.LookupLocal(length.Path[i]),
+                TypeSymbol type => type.Members.LookupLocal(length.Path[i]),
+                _ => null,
+            });
+        return meant switch
+        {
+            // by its place: a body parsed again has nodes of its own for the same declaration
+            LocalSymbol local => local.Declaration is BindingStmt declared && length.Constant is { } read && declared.Span == read.Span,
+            GlobalSymbol global => ReferenceEquals(global, length.Symbol),
+            _ => false,
+        };
+    }
+
     private LyrType ResolveTypeInner(TypeNode node, SymbolTable scope)
     {
         switch (node)
@@ -207,7 +238,32 @@ public sealed partial class TypeChecker
                 return co with { Throws = ResolveThrownSet(written, scope) };
             }
             case NullableType nn: return new Optional(ResolveType(nn.Inner, scope));
-            case ArrayType { Length: { } n } ia: return new InlineArrayOf(ResolveType(ia.Element, scope), n);
+            case PointerType pointer:
+            {
+                var pointee = ResolveType(pointer.Inner, scope);
+                return PointerTypes.Definition(_comp, pointer.Mutable) is { } definition
+                    ? new GenericInstance(definition, [pointee])
+                    : LyrType.Error; // without the library there is no pointer, which was reported
+            }
+            case ArrayType { Length: { } n } ia:
+                if (ia.LengthName is { } length && !MeansTheConstantRead(length, scope))
+                    return Report(length.Span, "LYR-SEM0244",
+                        $"'{string.Join('.', length.Path)}' is no 'const' here: a length means what the name means "
+                        + "in an expression at its place");
+                // the resolver folded the constant; here it is named, so that it is not unused
+                if (ia.LengthName is { } named && scope.Lookup(named.Path[0]) is { } head)
+                {
+                    _binding.MarkQualifier(named.Span.File, head);
+                    _result.BindRef(ia, named.Symbol as Symbol ?? head);
+                }
+                return new InlineArrayOf(ResolveType(ia.Element, scope), n);
+            // A length written by a name that has no value is never a 'T[]'. With lengths still to
+            // be computed this check is one of a first round, whose messages are taken back.
+            case ArrayType { LengthName: { } unread } when _comp.PendingLengths.Count == 0:
+                if (_de.ErrorCount == 0)
+                    _de.Report("LYR-SEM0244", Severity.Error, unread.Span,
+                        $"the length '{string.Join('.', unread.Path)}' has no value here");
+                return LyrType.Error;
             case ArrayType a: return new ArrayOf(ResolveType(a.Element, scope));
             case TupleType t: return new TupleOf(t.Elements.Select(e => ResolveType(e, scope)).ToArray()) { Labels = t.Labels };
             case FunctionType f:

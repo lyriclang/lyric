@@ -230,7 +230,7 @@ public static class IrPrinter
         CClosureCallback c => $"{c.Dest}: cfn = cclosurecallback {TypeStr(c.Closure)} userdata#{c.Userdata}",
         CallCPointer c => (c.Dest is { } d ? $"{d}: {TypeStr(c.ReturnType)} = " : "")
                           + $"callc {c.Callee}({string.Join(", ", c.Args)})",
-        DataAddress d => $"{d.Dest}: u64 = dataaddress {d.Value}",
+        DataAddress d => $"{d.Dest}: u64 = dataaddress {d.Value}{(d.NeverNull ? " nonnull" : "")}",
         _ => throw new InternalCompilationException($"ir-printer: unhandled op {op.GetType().Name}")
     };
 

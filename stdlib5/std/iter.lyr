@@ -26,7 +26,15 @@
 //! 10
 //! a-b-c
 //! ```
-import std.core { DoubleEnded, Join, StringBuilder };
+import std.core {
+    DoubleEnded,
+    Join,
+    StringBuilder,
+    floatMin,
+    floatMax,
+    hasConformance,
+    MachineFloat,
+};
 
 /// Yields the values of an iterator, each passed through `f`; made by `it.map(f)`.
 ///
@@ -1061,7 +1069,8 @@ extend<I :: [Iterator<Item = T>], T :: [Num]> I {
 extend<I :: [Iterator<Item = T>], T :: [Ordered]> I {
     /// Returns the least value, or `null` where there is none.
     ///
-    /// Of equal values, the first wins.
+    /// Of equal values, the first wins. Of `float` or `float32` values, NaN wins over every
+    /// other and `-0.0` is less than `0.0`, wherever each stands, as `std.math.min` has it.
     ///
     /// # Errors
     ///
@@ -1075,8 +1084,12 @@ extend<I :: [Iterator<Item = T>], T :: [Ordered]> I {
         var least = first;
         var x = try it.next();
         while (x != null) {
-            if (x < least) {
-                least = x;
+            comptime if (hasConformance<T, MachineFloat>()) {
+                least = floatMin(least, x);
+            } else {
+                if (x < least) {
+                    least = x;
+                }
             }
             x = try it.next();
         }
@@ -1085,7 +1098,8 @@ extend<I :: [Iterator<Item = T>], T :: [Ordered]> I {
 
     /// Returns the greatest value, or `null` where there is none.
     ///
-    /// Of equal values, the first wins.
+    /// Of equal values, the first wins. Of `float` or `float32` values, NaN wins over every
+    /// other and `0.0` is greater than `-0.0`, wherever each stands, as `std.math.max` has it.
     ///
     /// # Errors
     ///
@@ -1099,8 +1113,12 @@ extend<I :: [Iterator<Item = T>], T :: [Ordered]> I {
         var most = first;
         var x = try it.next();
         while (x != null) {
-            if (x > most) {
-                most = x;
+            comptime if (hasConformance<T, MachineFloat>()) {
+                most = floatMax(most, x);
+            } else {
+                if (x > most) {
+                    most = x;
+                }
             }
             x = try it.next();
         }

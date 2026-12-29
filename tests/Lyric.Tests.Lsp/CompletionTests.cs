@@ -40,6 +40,14 @@ public sealed class CompletionTests
 
     // ------------------------------------------------------------------ the four sources
 
+    [Theory]
+    [InlineData("const limit = 1;\nfn main(): int { return lim$; }\n")]
+    [InlineData("struct S { const limit = 1; }\nfn main(): int { return S.$; }\n")]
+    public void A_constant_is_offered(string program)
+    {
+        Assert.Contains("limit", Labels(program));
+    }
+
     [Fact]
     public void A_field_is_offered_on_an_instance()
     {
@@ -49,6 +57,21 @@ public sealed class CompletionTests
 
         Assert.Contains("x", labels);
         Assert.Contains("y", labels);
+    }
+
+    [Fact]
+    public void A_pointer_offers_its_own_members_and_the_fields_it_points_at()
+    {
+        var labels = Labels(
+            "@Layout(C)\nstruct Point { x: int, y: int }\n"
+            + "extern \"C\" fn origin(): *Point;\n"
+            + "fn main(): int {\n    let p = origin();\n    return p.$;\n}\n");
+
+        Assert.Contains("x", labels);
+        Assert.Contains("y", labels);
+        Assert.Contains("offset", labels);
+        Assert.DoesNotContain("write", labels);
+        Assert.DoesNotContain("raw", labels);
     }
 
     [Fact]

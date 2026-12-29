@@ -68,6 +68,7 @@ internal static class InlineVariable
         if (variable.Declaration is not BindingStmt declaration)
             return Refuse($"'{variable.Name}' is bound by a pattern, a loop or a catch, not by a plain 'let' with a value to put in its place");
         if (declaration.Span.File != f.File) return Refuse("its declaration is in another file");
+        if (declaration.IsConst) return Refuse($"'{variable.Name}' is a 'const': it is evaluated while translating, and can be a length or a pattern");
         if (declaration.IsMutable) return Refuse($"'{variable.Name}' is a 'var': it may have another value at a use than it had when it was declared");
         if (declaration.LocalFunction) return Refuse($"'{variable.Name}' is a local function");
         if (declaration.Initializer is not { } initializer) return Refuse($"'{variable.Name}' has no initializer");

@@ -243,10 +243,14 @@ public sealed partial class TypeChecker
     private void CheckUnsafeCall(CallExpr call, FnType fn, FunctionDecl? decl)
     {
         if (decl is null || _comp.FindModule(["std", "ffi"])?.Members is not { } ffi) return;
-        var ptr = ffi.LookupLocal("Ptr") as TypeSymbol;
         string? operation = null;
-        foreach (var name in (string[])["read", "write", "offset", "cast", "fromAddress", "of"])
-            if (ReferenceEquals(ptr?.Members.LookupLocal(name)?.Declaration, decl)) operation = $"Ptr.{name}";
+        foreach (var writes in (bool[])[true, false])
+        {
+            var pointer = PointerTypes.Definition(_comp, writes);
+            foreach (var name in (string[])["read", "write", "offset", "cast", "fromAddress", "of"])
+                if (pointer?.Members.LookupLocal(name)?.Declaration is { } member && ReferenceEquals(member, decl))
+                    operation = writes ? $"Ptr.{name}" : $"*T.{name}";
+        }
         foreach (var name in (string[])["alloc", "free", "copyBytes"])
             if (ReferenceEquals(ffi.LookupLocal(name)?.Declaration, decl)) operation = name;
         var handle = ffi.LookupLocal("GcHandle") as TypeSymbol;
@@ -265,7 +269,7 @@ public sealed partial class TypeChecker
                 + "call it in an 'unsafe { … }' block");
         var moved = operation switch
         {
-            "Ptr.read" => fn.Return,
+            "Ptr.read" or "*T.read" => fn.Return,
             "Ptr.write" => fn.Parameters.Length > 0 ? fn.Parameters[0] : null,
             "Ptr.of" => fn.Parameters.Length > 0 ? fn.Parameters[0] : null,
             "alloc" => fn.Return is GenericInstance { Arguments: [var element] } ? element : null,
@@ -451,6 +455,13 @@ public sealed partial class TypeChecker
             CheckAssignable(bnd.Initializer, CheckExpr(bnd.Initializer, scope, fnType), fnType, bnd.Span);
             return;
         }
+        // a local constant: a value of the translation, bound like a 'let'
+        if (bnd.IsConst)
+        {
+            DeclareLocal(new LocalSymbol(bnd.Name, CheckConstantBinding(bnd, scope, ofBlock: true), false, bnd), bnd, scope);
+            return;
+        }
+
         var declared = bnd.Type is not null ? ValueTypeAt(ResolveType(bnd.Type, scope), bnd.Type.Span) : null;
         var quiet = _de.ErrorCount;
         var initT = bnd.Initializer is not null ? CheckExpr(bnd.Initializer, scope, declared) : null;

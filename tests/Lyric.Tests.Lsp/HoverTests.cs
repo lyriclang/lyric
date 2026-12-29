@@ -43,6 +43,18 @@ public sealed class HoverTests
         return found.Markdown;
     }
 
+    /// <summary>A raw pointer reads as it is written — <c>Ptr&lt;T&gt;</c> too —, and a field
+    /// reached through one has its own type.</summary>
+    [Theory]
+    [InlineData("fn f(p$: *int32): void {}", "*int32")]
+    [InlineData("fn f(p$: ?*mut uint8): void {}", "?*mut uint8")]
+    [InlineData("import std.ffi { Ptr };\nfn f(p$: Ptr<int32>): void {}", "*mut int32")]
+    [InlineData("struct S { var n: int32 }\nfn f(p: *mut S): void { unsafe { p.n$ = 1i32; } }", "int32")]
+    public void A_raw_pointer_and_what_it_reaches_show_their_types(string program, string type)
+    {
+        Assert.Contains(type, Text(program + "\n"));
+    }
+
     [Fact]
     public void A_local_shows_its_binding_form_and_type()
     {
@@ -63,6 +75,15 @@ public sealed class HoverTests
         // The name in 'let count = 1' is no node of its own, so this only works because the search
         // walks outwards until something knows an answer.
         Assert.Contains("let count: int", Text("fn main(): int {\n    let c$ount = 1;\n    return count;\n}\n"));
+    }
+
+    [Theory]
+    [InlineData("fn main(): int {\n    const count = 1;\n    return c$ount;\n}\n")]
+    [InlineData("const count = 1;\nfn main(): int {\n    return c$ount;\n}\n")]
+    [InlineData("struct S { const count = 1; }\nfn main(): int {\n    return S.c$ount;\n}\n")]
+    public void A_constant_shows_const(string program)
+    {
+        Assert.Contains("const count: int", Text(program));
     }
 
     [Fact]
