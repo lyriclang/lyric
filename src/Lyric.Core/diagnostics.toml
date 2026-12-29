@@ -8953,7 +8953,7 @@ level = "warn"
 area = "06-errors"
 summary = "A value of a 'Closeable' type is made and dropped by an expression statement, or bound with a plain 'let', used, and neither closed nor handed on."
 explanation = '''
-A `Closeable` holds a resource — a file, a socket, a buffered writer's unwritten bytes — that is released by `close()`. One that nothing closes leaks it, and a buffered writer loses what is still in its buffer. The warning fires when a binding is used through its methods but never closed and never passed, returned or stored elsewhere.
+A `Closeable` holds a resource — a file, a socket, a buffered writer's unwritten bytes — that is released by `close()`. One that nothing closes leaks it, and a buffered writer loses what is still in its buffer. The warning fires when a binding is used through its methods but never closed and never passed, returned or stored elsewhere. A second name for a variable that is itself closed (`using let b = …; let l = b;`) does not warn.
 
 Bind it with `using let`, which closes it when the scope is left, or call `close()` on every path.
 '''
