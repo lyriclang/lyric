@@ -156,6 +156,25 @@ public sealed class RenameTests : IDisposable
     }
 
     [Fact]
+    public void A_constant_rename_reaches_the_conditions_of_comptime_asserts()
+    {
+        var sizesText = "pub const side = 2;\n";
+        var appText = "import app.sizes { side };\n\ncomptime assert(side > 0, \"at module level\");\n\n"
+            + "struct Box {\n    x: int,\n    comptime assert(side > 0, \"in a type\");\n}\n\n"
+            + "fn main(): int {\n    comptime assert(side > 0, \"in a body\");\n    return Box { x = 0 }.x;\n}\n";
+        var sizes = Write("sizes.lyr", sizesText);
+        var app = Write("app.lyr", appText);
+
+        var result = Check(app, sizes);
+        var (edits, refusal) = RenameAt(result, sizes, sizesText.IndexOf("side", StringComparison.Ordinal) + 1, "edge");
+
+        Assert.Null(refusal);
+        // the declaration, the name in the import and the three conditions
+        Assert.Equal(5, edits!.Count);
+        AssertStillCompiles(Applied(result, edits, "edge"), app, sizes);
+    }
+
+    [Fact]
     public void A_struct_rename_covers_annotation_initializer_and_import()
     {
         var shapesText = "pub struct Point { x: int, }\n";

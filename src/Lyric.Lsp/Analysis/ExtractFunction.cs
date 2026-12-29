@@ -134,7 +134,7 @@ internal static class ExtractFunction
         if (fnIndex < 0) return Outcome.Refused("it is not inside a function: a default value, a global or a field has nothing to call from");
         var function = (FunctionDecl)path[fnIndex];
         if (function.Body is null) return Outcome.Refused("the function has no body");
-        if (path.Skip(fnIndex + 1).SkipLast(1).Any(n => n is LambdaExpr or DeferStmt or ComptimeExpr or ComptimeIfExpr or QuoteExpr
+        if (path.Skip(fnIndex + 1).SkipLast(1).Any(n => n is LambdaExpr or DeferStmt or ComptimeExpr or ComptimeAssertStmt or ComptimeIfExpr or QuoteExpr
                 or MacroCallExpr or SpliceExpr or StructInitRound || n is BindingStmt { LocalFunction: true }))
             return Outcome.Refused("it stands inside a function value, a deferred call or code the compiler runs while compiling");
         if (path.Skip(fnIndex + 1).SkipLast(1).Any(n => n is Block { Unsafe: not null }))
@@ -422,7 +422,7 @@ internal static class ExtractFunction
             case BindingStmt { LocalFunction: true }:
                 result.Refusal = "it declares a local function";
                 return;
-            case ImportStmt or ErrorStmt or ErrorExpr or QuoteExpr or MacroCallExpr or SpliceExpr or ComptimeExpr or ComptimeIfExpr or AtIdentifierExpr:
+            case ImportStmt or ErrorStmt or ErrorExpr or QuoteExpr or MacroCallExpr or SpliceExpr or ComptimeExpr or ComptimeAssertStmt or ComptimeIfExpr or AtIdentifierExpr:
                 result.Refusal = "it holds code the compiler reads while compiling, or code that does not read";
                 return;
             case ThisExpr:
