@@ -18,11 +18,13 @@ public class BuildCacheEqualityTests
         import app.util { twice };
         import app.shapes { Item };
         import app.gen { pick };
+        import app.calc { scale };
 
         fn main(): void {
             let n = args().length();
             let it = Item { n = n + 1 };
-            println(f"{twice(n)} {it.double()} {pick(n, n + 5)}");
+            let c = comptime scale(3);
+            println(f"{twice(n)} {it.double()} {pick(n, n + 5)} {c}");
         }
         """;
 
@@ -33,27 +35,48 @@ public class BuildCacheEqualityTests
         ["src/util.lyr"] = "pub fn twice(n: int): int {\n    return n * 2;\n}\n",
         ["src/shapes.lyr"] = "pub struct Item { n: int }\n\nextend Item {\n    pub fn double(): int {\n        return this.n * 2;\n    }\n}\n",
         ["src/gen.lyr"] = "pub fn pick<T>(a: T, b: T): T {\n    return a;\n}\n",
+        ["src/calc.lyr"] = "pub fn scale(n: int): int {\n    return n * 11;\n}\n",
     };
 
-    /// <summary>One change to the package and the arguments the build after it takes.</summary>
-    private sealed record Step(string What, Action<Dictionary<string, string>> Edit, params string[] Args);
+    /// <summary>One change to the package, the arguments the build after it takes, and whether that build is to fail.</summary>
+    private sealed record Step(string What, Action<Dictionary<string, string>> Edit, string[]? Args = null, bool Fails = false);
 
-    private static readonly Step[] Steps =
+    private static readonly Step Nothing = new("nothing changes", _ => { });
+    private static readonly Step Body = new("a body changes", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("n * 2", "n * 3"));
+    private static readonly Step Signature = new("a signature changes with its caller", f =>
+    {
+        f["src/util.lyr"] = "pub fn twice(n: int, k: int): int {\n    return n * 3 + k;\n}\n";
+        f["src/main.lyr"] = f["src/main.lyr"].Replace("twice(n)", "twice(n, 10)");
+    });
+
+    private static readonly Step[] Functions =
     [
-        new("nothing changes", _ => { }),
-        new("a body changes", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("n * 2", "n * 3")),
-        new("a signature changes with its caller", f =>
-        {
-            f["src/util.lyr"] = "pub fn twice(n: int, k: int): int {\n    return n * 3 + k;\n}\n";
-            f["src/main.lyr"] = f["src/main.lyr"].Replace("twice(n)", "twice(n, 10)");
-        }),
+        Nothing, Body, Signature,
+    ];
+
+    private static readonly Step[] Generics =
+    [
         new("the body of a generic function changes", f => f["src/gen.lyr"] = f["src/gen.lyr"].Replace("return a;", "return b;")),
+        new("the function a comptime value is computed by changes in another module", f => f["src/calc.lyr"] = f["src/calc.lyr"].Replace("n * 11", "n * 12")),
+    ];
+
+    private static readonly Step[] Types =
+    [
         new("the body of a method in an extend block changes", f => f["src/shapes.lyr"] = f["src/shapes.lyr"].Replace("this.n * 2", "this.n * 5")),
         new("an extend block gains a method", f =>
         {
             f["src/shapes.lyr"] = f["src/shapes.lyr"].Replace("    pub fn double", "    pub fn triple(): int {\n        return this.n * 3;\n    }\n\n    pub fn double");
             f["src/main.lyr"] = f["src/main.lyr"].Replace("{it.double()}", "{it.double()} {it.triple()}");
         }),
+        new("a struct another module builds gains a field", f =>
+        {
+            f["src/shapes.lyr"] = f["src/shapes.lyr"].Replace("pub struct Item { n: int }", "pub struct Item { n: int, k: int }").Replace("this.n * 2", "this.n * 2 + this.k");
+            f["src/main.lyr"] = f["src/main.lyr"].Replace("Item { n = n + 1 }", "Item { n = n + 1, k = 4 }");
+        }),
+    ];
+
+    private static readonly Step[] Modules =
+    [
         new("a module is added and imported", f =>
         {
             f["src/extra.lyr"] = "pub fn plus(a: int, b: int): int {\n    return a + b;\n}\n";
@@ -66,8 +89,14 @@ public class BuildCacheEqualityTests
             f["src/main.lyr"] = f["src/main.lyr"].Replace("\nimport app.extra { plus };", "").Replace(" {plus(n, 7)}", "");
         }),
         new("a binding the program never reads", f => f["src/main.lyr"] = f["src/main.lyr"].Replace("let n = args().length();", "let n = args().length();\n    let unused = n + 1;")),
-        new("the same sources, built for release", _ => { }, "--release"),
-        new("a body changes, built for release", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("n * 3 + k", "n * 4 + k"), "--release"),
+        new("a module breaks", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("return n * 2;", "return n * missing;"), Fails: true),
+        new("and is repaired", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("return n * missing;", "return n * 2;")),
+    ];
+
+    private static readonly Step[] Release =
+    [
+        new("built for release", _ => { }, ["--release"]),
+        new("a body changes, built for release", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("n * 2", "n * 4"), ["--release"]),
         new("and back to debug", _ => { }),
     ];
 
@@ -106,23 +135,32 @@ public class BuildCacheEqualityTests
         return (exit, error, list?.Name ?? "", units, printed);
     }
 
-    [Fact]
-    public void A_build_that_reuses_its_cache_gives_what_a_build_from_nothing_gives_after_every_change()
+    [Fact] public void After_a_change_to_a_function() => Replay(Functions);
+    [Fact] public void After_a_change_to_a_generic_function_and_to_what_a_comptime_value_is_computed_by() => Replay(Generics);
+    [Fact] public void After_a_change_to_a_type() => Replay(Types);
+    [Fact] public void After_a_change_to_the_modules_and_the_findings() => Replay(Modules);
+    [Fact] public void After_a_change_built_for_release() => Replay(Release);
+
+    private static void Replay(Step[] steps)
     {
         var files = Start();
         var kept = Package(files.Select(f => (f.Key, f.Value)).ToArray());
-        foreach (var step in Steps)
+        // the first build of the directory that is kept: the later ones reuse what it left
+        Assert.Equal(0, Built(kept, [], null).Exit);
+        foreach (var step in steps)
         {
             step.Edit(files);
             Write(kept, files);
             var fresh = Package(files.Select(f => (f.Key, f.Value)).ToArray());
-            var scratch = Built(fresh, step.Args, null);
-            var reused = Built(kept, step.Args, scratch.Key);
+            var args = step.Args ?? [];
+            var scratch = Built(fresh, args, null);
+            var reused = Built(kept, args, scratch.Key);
 
-            Assert.True(scratch.Exit == 0, $"{step.What}: the build from nothing failed:\n{scratch.Findings}");
+            Assert.True(step.Fails ? scratch.Exit != 0 : scratch.Exit == 0, $"{step.What}: the build from nothing {(step.Fails ? "was to fail" : "failed")}:\n{scratch.Findings}");
             Assert.Equal(scratch.Exit, reused.Exit);
-            Assert.True(reused.Key == scratch.Key, $"{step.What}: the cache has no list of units under the key {scratch.Key}");
             Assert.True(scratch.Findings == reused.Findings, $"{step.What}: the findings differ\n--- from nothing\n{scratch.Findings}\n--- reusing the cache\n{reused.Findings}");
+            if (step.Fails) continue;
+            Assert.True(reused.Key == scratch.Key, $"{step.What}: the cache has no list of units under the key {scratch.Key}");
             Assert.True(scratch.Units == reused.Units, $"{step.What}: the units of C differ\n--- from nothing\n{scratch.Units}\n--- reusing the cache\n{reused.Units}");
             Assert.True(scratch.Printed == reused.Printed, $"{step.What}: the program prints otherwise\n--- from nothing\n{scratch.Printed}\n--- reusing the cache\n{reused.Printed}");
             Assert.NotEmpty(scratch.Units);
