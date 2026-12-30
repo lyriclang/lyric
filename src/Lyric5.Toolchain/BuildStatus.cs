@@ -31,6 +31,7 @@ public static class BuildStatus
         internal int Emitted;
         internal readonly List<string> NewUnits = [];
         internal long Clock = Stopwatch.GetTimestamp();
+        internal TimeSpan Cpu = Environment.CpuUsage.TotalTime;
         internal readonly List<(string Phase, TimeSpan Time)> ProfilePhases = [];
         internal readonly Dictionary<string, (TimeSpan Parse, TimeSpan Check)> ProfileModules = new(StringComparer.Ordinal);
         internal int ModulesChecked;
@@ -89,6 +90,7 @@ public static class BuildStatus
         {
             Own.Timings = value;
             Own.Clock = Stopwatch.GetTimestamp();
+            Own.Cpu = Environment.CpuUsage.TotalTime;
         }
     }
 
@@ -288,7 +290,8 @@ public static class BuildStatus
     /// <c>read</c>, <c>parse</c>, <c>load</c>, <c>resolve</c>, <c>macros</c>, <c>check</c>,
     /// <c>comptime</c>, <c>lower</c>, <c>verify</c>, then the C steps <c>emit</c>, <c>cc</c>,
     /// <c>link</c> — with its time, the number of modules checked, and the slowest modules with their
-    /// parse and check times. A phase that did not run is not listed.</summary>
+    /// parse and check times. A phase that did not run is not listed. The times are the clock's; <c>cpu</c>
+    /// after the <c>total</c> is the processor time of the process.</summary>
     public static void WriteTimings(TextWriter writer)
     {
         if (!Timings) return;
@@ -302,6 +305,9 @@ public static class BuildStatus
         var named = report.Phases.Aggregate(TimeSpan.Zero, (sum, p) => sum + p.Time);
         writer.WriteLine($"  {"other",-10} {Seconds(total > named ? total - named : TimeSpan.Zero)}");
         writer.WriteLine($"  {"total",-10} {Seconds(total)}");
+        // the times above are the clock's, which a busy machine stretches; this one is the work of this process on all its
+        // threads, without the C compiler's and a script's, which are processes of their own
+        writer.WriteLine($"  {"cpu",-10} {Seconds(Environment.CpuUsage.TotalTime - Current.Cpu)}");
         writer.WriteLine($"  modules checked: {report.ModulesChecked}");
         int emitted, madeNew, units, cached;
         List<string> fresh;
