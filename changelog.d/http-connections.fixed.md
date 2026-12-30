@@ -1,0 +1,1 @@
+- `std.http` no longer leaves connections open: `http.get` does not keep a connection nothing could use again, and a request that is cancelled, or fails while it is written, closes its connection.

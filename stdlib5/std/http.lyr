@@ -1000,7 +1000,12 @@ pub class Client {
                 throw HttpError { kind = .Protocol, detail = e.message() };
             }
         }
-        return try this.sendFollowing(request);
+        try {
+            return try this.sendFollowing(request);
+        } catch (e: Cancelled) {
+            this.dropInFlight();
+            throw e;
+        }
     }
 
     mut fn sendFollowing(request: Request): Response throws [HttpError, IoError, Cancelled] {
@@ -1172,10 +1177,11 @@ pub class Client {
             // the next request for ever
             throw e;
         } catch (e: HttpError) {
-            this.inFlight = null;
+            this.dropInFlight();
             throw e;
         } catch (e: IoError) {
-            this.inFlight = null;
+            // the request's own writing can fail with the connection still whole
+            this.dropInFlight();
             throw e;
         }
     }
@@ -1501,13 +1507,14 @@ fn lengthOf(value: string): ?int {
     return n;
 }
 
-/// Sends a GET of the URI's text with a client of the default options, redirects followed.
+/// Sends a GET of the URI's text with a client of the default options, redirects followed. The
+/// connection is not kept: nothing could use it again, the client being this call's own.
 ///
 /// # Errors
 ///
 /// Throws `ParseError` for a text that is no URI, and otherwise as `Client.send` does.
 pub fn get(uri: string): Response throws [HttpError, IoError, TimedOut, Cancelled, ParseError] {
-    var client = Client.new(ClientOptions { followRedirects = true });
+    var client = Client.new(ClientOptions { followRedirects = true, keepAlive = false });
     return try client.get(Uri.parse(uri));
 }
 

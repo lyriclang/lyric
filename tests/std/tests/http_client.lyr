@@ -16,6 +16,7 @@ import std.http {
     Status,
     HttpError,
     HttpErrorKind,
+    get,
 };
 import std.uri { Uri };
 import std.codec { Codable };
@@ -63,7 +64,9 @@ fn readRequest(conn: TcpStream): ?(string, string) throws Error {
             try buf.write(piece[0..n]);
             all = buf.toArray();
         }
-        body = string.fromUtf8Lossy(all[headEnd..headEnd + want]);
+        // a client that gives the request up sends less than it said
+        let end = if (headEnd + want < all.length()) headEnd + want else all.length();
+        body = string.fromUtf8Lossy(all[headEnd..end]);
     } else if (lower.contains("transfer-encoding: chunked")) {
         while (!string.fromUtf8Lossy(all[headEnd..all.length()]).contains("0\r\n\r\n")) {
             let n = try conn.read(piece[..]);
@@ -387,6 +390,65 @@ fn whatIsNotHttpIsRefused(): void throws Error {
     // the client goes on after each
     assertEq(try (client.get(uri(base, "/hello"))).text(), "hello, world");
     client.close();
+    try stop(listener);
+}
+
+/// Waits until `count` connection tasks of the server have ended since `before`, two seconds at
+/// most; returns how many have.
+fn endedSince(before: int, count: int): int throws Error {
+    for (_ in 0..200) {
+        if (ended.n - before >= count) {
+            break;
+        }
+        try sleep(Duration.ofMillis(10));
+    }
+    return ended.n - before;
+}
+
+@Test
+fn getLeavesNoConnectionOpen(): void throws Error {
+    let (listener, base) = try start();
+    try sleep(Duration.ofMillis(200));
+    let before = ended.n;
+    for (_ in 0..20) {
+        assertEq(try (try get(base + "/hello")).text(), "hello, world");
+    }
+    assertEq(try endedSince(before, 20), 20);
+    try stop(listener);
+}
+
+@Test
+fn aCancelledRequestClosesItsConnection(): void throws Error {
+    let (listener, base) = try start();
+    var client = Client.new();
+    try sleep(Duration.ofMillis(900));
+    let before = ended.n;
+    let request = spawn(() => {
+        let _ = try client.get(uri(base, "/slow"));
+    });
+    try sleep(Duration.ofMillis(100));
+    request.cancel();
+    assertEq(try endedSince(before, 1), 1);
+    try stop(listener);
+}
+
+@Test
+fn aRequestThatCannotBeWrittenClosesItsConnection(): void throws Error {
+    let (listener, base) = try start();
+    var client = Client.new();
+    try sleep(Duration.ofMillis(200));
+    let before = ended.n;
+    var short = Request { method = Method.Put, uri = uri(base, "/echo"), contentLength = 9 };
+    let body = ByteBuffer.new();
+    try body.write("four".bytes()[..]);
+    short.body = body;
+    try {
+        let _ = client.send(short);
+        fail("sent less than it said");
+    } catch (e: IoError) {
+        assertTrue(e.kind == IoErrorKind.InvalidInput);
+    }
+    assertEq(try endedSince(before, 1), 1);
     try stop(listener);
 }
 
