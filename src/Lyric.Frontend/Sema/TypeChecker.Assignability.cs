@@ -370,6 +370,9 @@ public sealed partial class TypeChecker
                 SayItInTheFunctionType(from, to)));
             return true;
         }
+        if (_comp.FollowKeeps && !_probing && from is SliceOf { ReadOnly: true, Written: not null } passed
+            && to is SliceOf { ReadOnly: true, Written: not null } into && _comp.HoldsBorrowsIn(expr.Span.File))
+            _handedOn.Add((passed, into, expr.Span));
         if (Clash(from, to) is { } readOnly && _comp.HoldsBorrowsIn(expr.Span.File))
         {
             // an arm unification asks both ways and takes the one that holds: no error of its own

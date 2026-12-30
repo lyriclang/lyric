@@ -1,0 +1,3 @@
+- `lyric fix` reads a package with tests, and `fix --edition` every package, as one compilation of `src/` and `tests/`: the tests move to the edition with it, the manifest changes only when they are clean too, and each pass is one reading.
+- A migration says each pass and how much it changed, and ends where changes would undo each other.
+- A migration follows `mut` along the views handed on in one pass, as it does `keep`.

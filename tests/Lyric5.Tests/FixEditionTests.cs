@@ -149,6 +149,74 @@ public class FixEditionTests
         Assert.Contains("keep a copy", error);
     }
 
+    // the tests move with the package: a helper there hands a view to a 'keep' parameter
+    [Fact]
+    public void The_tests_are_migrated_with_the_package()
+    {
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/main.lyr", "pub class Store { pub var held: Slice<int>, }\npub fn put(s: Store, xs: Slice<int>): void { s.held = xs; }\nfn main(): void { }\n"),
+            ("tests/store.lyr", "import app.main { Store, put };\n\nfn hand(s: Store, xs: Slice<int>): void { put(s, xs); }\n\n"
+                + "@Test\nfn holds(): void {\n    let a = [1];\n    hand(Store { held = a[0..1] }, a[0..1]);\n}\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("Pass 1: ", error);
+        Assert.Contains("keep xs: Slice<int>", Text(dir, "tests/store.lyr"));
+        Assert.Equal(0, RunRaw("test", "-C", dir, "--color", "never").Exit);
+    }
+
+    // a chain of calls is one pass, however long, and so is the whole package one reading
+    [Fact]
+    public void A_long_chain_of_keep_takes_one_pass_that_changes()
+    {
+        const int depth = 30;
+        var steps = string.Concat(Enumerable.Range(0, depth).Select(i =>
+            $"pub fn step{i}(s: Store, xs: Slice<int>): void {{ {(i == depth - 1 ? "s.held = xs;" : $"step{i + 1}(s, xs);")} }}\n"));
+        var dir = Package(("lyric.toml", AppManifest),
+            ("src/main.lyr", "pub class Store { pub var held: Slice<int>, }\n" + steps + "fn main(): void { }\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains($"Pass 1: {depth} changes", error);
+        Assert.DoesNotContain("Pass 2", error);
+    }
+
+    // a keep the implementation will say is the interface's too, and its callers', in the same pass
+    [Fact]
+    public void Keep_reaches_an_interfaces_callers_in_the_pass_that_finds_it()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr",
+            "pub class Store { pub var held: Slice<int>, }\npub interface Sink { fn put(s: Store, xs: Slice<int>): void; }\n"
+            + "pub class Last :: Sink { pub fn put(s: Store, xs: Slice<int>): void { s.held = xs; } }\n"
+            + "pub fn through(k: Sink, s: Store, xs: Slice<int>): void { k.put(s, xs); }\n"
+            + "pub fn outer(k: Sink, s: Store, xs: Slice<int>): void { through(k, s, xs); }\nfn main(): void { }\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        // the class, 'through' and 'outer' at once; the interface's own word one pass later
+        Assert.Contains("Pass 1: 3 changes", error);
+        Assert.Contains("Pass 2: 1 change in", error);
+        Assert.DoesNotContain("Pass 3", error);
+    }
+
+    [Fact]
+    public void A_long_chain_of_mut_takes_one_pass_that_changes()
+    {
+        const int depth = 30;
+        var steps = string.Concat(Enumerable.Range(0, depth).Select(i =>
+            $"pub fn step{i}(xs: Slice<int>): void {{ {(i == depth - 1 ? "xs[0] = 1;" : $"step{i + 1}(xs);")} }}\n"));
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", steps + "fn main(): void { }\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains($"Pass 1: {depth} changes", error);
+        Assert.DoesNotContain("Pass 2", error);
+    }
+
     [Fact]
     public void Plain_fix_writes_no_keep()
     {

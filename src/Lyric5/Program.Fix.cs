@@ -33,14 +33,15 @@ public static partial class Program
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         static bool Under(string dir, string path, StringComparison comparison) =>
             path.StartsWith(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison);
-        List<Func<Lyric.Compiler.CompileResult>> checks;
-        // the package as it stands, for '--edition' from the first edition: what already fails
-        // there is not to be migrated
-        List<Func<Lyric.Compiler.CompileResult>> asWritten = [];
-        Func<Lyric.Compiler.CompileResult?>? writtenTogether = null;
+        List<Func<Lyric.Compiler.CompileResult>> checks = [];
         Func<Lyric.Compiler.CompileResult?>? together = null;
+        // the package's modules under src/ and tests/ as one compilation: what a package with tests
+        // is fixed by, so that they are not left behind, and what '--edition' migrates by, which
+        // wants every module and each of them once
+        Project? whole = null;
         Func<string, bool> ours;
         string root;
+        string[] sourceRoots = [];
         try
         {
             if (file is not null)
@@ -64,17 +65,17 @@ public static partial class Program
                     Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric fix <file.lyr> fixes one file alone");
                     return 2;
                 }
-                var programs = package.Select(p => p with { LintArgs = lints, AsEdition = nextEdition }).ToList();
-                checks = [.. Pipeline.ChecksOf(programs)];
-                together = () => Pipeline.ReadTogether(programs);
-                if (nextEdition is not null && programs[0].Manifest!.Edition == Lyric.Resolver.Editions.Five)
-                    {
-                    List<Project> written = [.. programs.Select(p => p with { AsEdition = null })];
-                    asWritten = [.. Pipeline.ChecksOf(written)];
-                    writtenTogether = () => Pipeline.ReadTogether(written);
-                }
+                var programs = package.Select(p => p with { LintArgs = lints }).ToList();
                 var manifest = programs[0].Manifest!;
-                ours = path => Under(manifest.SourceRoot, path, comparison);
+                if (nextEdition is not null || HasTests(manifest.Root))
+                    whole = Project.TestsOf(baseDirectory, offline)! with { LintArgs = lints, AsEdition = nextEdition };
+                else
+                {
+                    checks = [.. Pipeline.ChecksOf(programs)];
+                    together = () => Pipeline.ReadTogether(programs);
+                }
+                sourceRoots = [manifest.SourceRoot, Path.Combine(manifest.Root, "tests")];
+                ours = path => Under(manifest.SourceRoot, path, comparison) || Under(Path.Combine(manifest.Root, "tests"), path, comparison);
                 root = manifest.Root;
             }
         }
@@ -85,31 +86,46 @@ public static partial class Program
         }
         catch (LibraryException library)
         {
-            checks = [() => Pipeline.Check(library, lints, nextEdition)];
-            if (nextEdition is not null && library.Manifest.Edition == Lyric.Resolver.Editions.Five)
-                asWritten = [() => Pipeline.Check(library, lints)];
-            ours = path => Under(library.Manifest.SourceRoot, path, comparison);
-            root = library.Manifest.Root;
+            var manifest = library.Manifest;
+            if (nextEdition is not null || HasTests(manifest.Root))
+                whole = Project.TestsOf(baseDirectory, offline)! with { LintArgs = lints, AsEdition = nextEdition };
+            else checks = [() => Pipeline.Check(library, lints)];
+            sourceRoots = [manifest.SourceRoot, Path.Combine(manifest.Root, "tests")];
+            ours = path => Under(manifest.SourceRoot, path, comparison) || Under(Path.Combine(manifest.Root, "tests"), path, comparison);
+            root = manifest.Root;
         }
+        if (whole is not null) checks = [() => TestRun.Check(whole)];
         if (nextEdition is null) return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error, together);
 
-        var joint = writtenTogether?.Invoke();
-        foreach (var result in joint is null ? asWritten.Select(check => check()) : [joint])
+        // the package in the new edition first; only where that finds what the edition's own rules
+        // do not say is it read as it stands too — what already fails there is not to be migrated
+        Lyric.Compiler.CompileResult? first = TestRun.Check(whole!);
+        if (whole!.Manifest!.Edition == Lyric.Resolver.Editions.Five
+            && first.Diagnostics.Diagnostics.Any(d => d.Severity == Lyric.Core.Severity.Error
+                                                      && d.Code is not ("LYR-SEM0246" or "LYR-SEM0247" or "LYR-SEM0019" or "LYR-SEM0156")))
         {
-            if (!result.Diagnostics.Diagnostics.Any(d => d.Severity == Lyric.Core.Severity.Error)) continue;
-            result.Render(Console.Error);
-            Console.Error.WriteLine("       Nothing changed: the package does not build in its own edition; fix that first");
-            return 1;
+            var written = TestRun.Check(whole with { AsEdition = null });
+            if (written.Diagnostics.Diagnostics.Any(d => d.Severity == Lyric.Core.Severity.Error))
+            {
+                written.Render(Console.Error);
+                Console.Error.WriteLine("       Nothing changed: the package does not build in its own edition; fix that first");
+                return 1;
+            }
         }
+        checks = [() =>
+        {
+            var result = first ?? TestRun.Check(whole);
+            first = null;
+            return result;
+        }];
 
         // moving to the next edition takes the changes it asks for, which in any other run are
         // the reader's to decide
-        var source = Path.Combine(root, "src");
-        var before = KeepsWritten(source);
+        var before = KeepsWritten(sourceRoots);
         var exit = FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error, together,
             (code, change) => change.Text == "mut " && code is "LYR-SEM0019" or "LYR-SEM0247" or "LYR-SEM0156"
                               || change.Text is "keep " or " keep this" or "keep this " && code is "LYR-SEM0246");
-        var after = KeepsWritten(source);
+        var after = KeepsWritten(sourceRoots);
         if (after.All > before.All)
             Console.Error.WriteLine($"       Added {after.All - before.All} 'keep', {after.Public - before.Public} of them in 'pub' signatures: "
                 + "those are a promise to callers outside, worth reading");
@@ -124,14 +140,20 @@ public static partial class Program
         return exit;
     }
 
-    /// <summary>How many <c>keep</c> the sources under <paramref name="directory"/> say, and how
+    private static bool HasTests(string root)
+    {
+        var tests = Path.Combine(root, "tests");
+        return Directory.Exists(tests) && Directory.EnumerateFiles(tests, "*.lyr", SearchOption.AllDirectories).Any();
+    }
+
+    /// <summary>How many <c>keep</c> the sources under <paramref name="directories"/> say, and how
     /// many of them in a <c>pub</c> declaration.</summary>
-    private static (int All, int Public) KeepsWritten(string directory)
+    private static (int All, int Public) KeepsWritten(string[] directories)
     {
         var all = 0;
         var exported = 0;
-        if (!Directory.Exists(directory)) return (all, exported);
-        foreach (var path in Directory.EnumerateFiles(directory, "*.lyr", SearchOption.AllDirectories))
+        foreach (var path in directories.Where(Directory.Exists)
+                     .SelectMany(directory => Directory.EnumerateFiles(directory, "*.lyr", SearchOption.AllDirectories)))
         {
             var sources = new Lyric.Core.SourceManager();
             var module = Lyric.Parsing.ParsedModule.Parse(sources, sources.AddVirtual(path, File.ReadAllText(path)),

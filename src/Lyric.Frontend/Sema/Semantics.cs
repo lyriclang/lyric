@@ -48,6 +48,7 @@ public static class Semantics
             // the checker's conformance question, asked where the site stands.
             Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
             Layered(de, BorrowLayer, () => new BorrowAnalyzer(compilation, binding, types, de, checker.MayHoldView).Run());
+            if (compilation.FollowKeeps) Layered(de, BorrowLayer, checker.FollowWrites);
             cancellation.ThrowIfCancellationRequested();
             Warnings(compilation, binding, de, types);
         }
@@ -121,6 +122,7 @@ public static class Semantics
             finally { de.OnlyHomes = null; }
             Layered(de, ExceptionLayer, () => new ExceptionAnalyzer(compilation, types, de, checker.ThrownCoveredBy, checker.ErrorRoot, checker.CancelledType).Run());
             Layered(de, BorrowLayer, () => new BorrowAnalyzer(compilation, binding, types, de, checker.MayHoldView).Run());
+            if (compilation.FollowKeeps) Layered(de, BorrowLayer, checker.FollowWrites);
             if (warnings) Warnings(compilation, binding, de, types);
         }
         finally { de.HomeFor = previousFor; }

@@ -41,6 +41,7 @@ public static class CheckerTables
     [
         new("TypeChecker", "_noLength", TableClass.Cache, false, "values that are no length, filled by the check and read at its end; a checker checks once."),
         new("TypeChecker", "_forwardedValues", TableClass.Cache, false, "values handed on between parameters, filled by the check and read at its end; a checker checks once."),
+        new("TypeChecker", "_handedOn", TableClass.Cache, false, "views handed on between annotations, filled by the check of a migration and read at its end; a checker checks once."),
         new("TypeChecker", "_askedForValue", TableClass.Cache, false, "recursion guard, always removed in finally, empty between calls."),
         new("TypeChecker", "_callees", TableClass.Module, false, "key is a node of the code being checked and only written while checking it; consumer is a global post pass …"),
         new("TypeChecker", "_witnessWordsSaid", TableClass.Cache, true, "report-once dedup for a diagnostic"),

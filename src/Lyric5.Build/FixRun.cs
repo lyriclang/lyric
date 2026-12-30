@@ -32,22 +32,36 @@ public static class FixRun
         var events = Lyric.Core.Rendering.RenderStyle.Current.Events;
         var changed = new Dictionary<string, int>(StringComparer.Ordinal);
         var refused = false;
-        List<CompileResult> results;
+        List<CompileResult> results = [];
+        // the sources as each pass left them: one met again, and the changes go back and forth
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var current = new SortedDictionary<string, string>(StringComparer.Ordinal);
         for (var pass = 0; ; pass++)
         {
-            var joint = together?.Invoke();
-            results = joint is null ? [.. checks.Select(check => check())] : [joint];
+            // the last pass's compilations go before the next is built
+            results = [];
+            var joint = together?.Invoke() is { } whole ? Slim(whole) : null;
+            results = joint is null ? [.. checks.Select(check => Slim(check()))] : [joint];
             var fixes = SafeFixes(results, ours, alsoTake);
             // where errors stand in one compilation, no program in it was linted: before the run
             // ends on them, and before a dry run shows its one pass, each is asked by itself
             if (joint is { Diagnostics.HasErrors: true } && (fixes.Count == 0 || dryRun))
             {
-                results = [.. checks.Select(check => check())];
+                results = [];
+                joint = null;
+                results = [.. checks.Select(check => Slim(check()))];
                 fixes = SafeFixes(results, ours, alsoTake);
             }
             if (alsoTake is not null && fixes.Count > 0 && pass == MigrationPasses)
                 error.WriteLine($"lyric fix: stopped after {MigrationPasses} passes with changes still to make; run it again");
             if (fixes.Count == 0 || pass == (alsoTake is null ? Passes : MigrationPasses) || refused) break;
+            // a long run says where it stands
+            if (alsoTake is not null && !dryRun && events is null)
+            {
+                var changes = fixes.Sum(f => f.Value.Count);
+                error.WriteLine($"       Pass {pass + 1}: {changes} {(changes == 1 ? "change" : "changes")} in {fixes.Count} {(fixes.Count == 1 ? "file" : "files")}");
+            }
+            var wrote = false;
             foreach (var (path, list) in fixes.OrderBy(f => f.Key, StringComparer.Ordinal))
             {
                 var before = File.ReadAllText(path);
@@ -66,11 +80,17 @@ public static class FixRun
                     continue;
                 }
                 File.WriteAllText(path, after);
+                wrote |= after != before;
+                current[path] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(after)));
                 changed[shown] = changed.GetValueOrDefault(shown) + list.Count;
                 foreach (var (fix, code, line, column) in list)
                     events?.Fixed(shown, line, column, code, fix.Text);
             }
             if (dryRun) break;
+            if (wrote && seen.Add(string.Join('\n', current.Select(file => file.Key + " " + file.Value)))) continue;
+            // nothing new: saying it and ending is all that is left, after reading what stands
+            error.WriteLine($"lyric fix: pass {pass + 1} leaves the sources as an earlier one did, its changes undo each other; no further pass runs");
+            refused = true;
         }
         if (events is null)
             foreach (var (shown, count) in changed.OrderBy(c => c.Key, StringComparer.Ordinal))
@@ -92,6 +112,11 @@ public static class FixRun
         });
         return clean && !refused ? 0 : 1;
     }
+
+    /// <summary>What a run holds of a compilation: its findings and the sources they are in,
+    /// nothing of the program. A package's programs, each with its own, are held at once.</summary>
+    private static CompileResult Slim(CompileResult result) =>
+        result with { Model = null, Expanded = null, ComptimeValues = null, Inactive = null };
 
     /// <summary>A code the parser reports more often for <paramref name="after"/> than for
     /// <paramref name="before"/>, or null.</summary>

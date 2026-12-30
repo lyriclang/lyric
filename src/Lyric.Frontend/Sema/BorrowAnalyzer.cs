@@ -33,7 +33,13 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     /// <c>keep</c> is about to be written on, which their callers are told of at once.</summary>
     private readonly HashSet<Node> _assumed = new(ReferenceEqualityComparer.Instance);
     private bool _assuming;
-    private bool _assumedMore;
+    /// <summary>Who calls a function, as the first walk of them all saw it: whom an assumed
+    /// <c>keep</c> has walked again, and no one else.</summary>
+    private readonly Dictionary<FunctionDecl, HashSet<FunctionDecl>> _callers = new(ReferenceEqualityComparer.Instance);
+    private readonly Queue<FunctionDecl> _again = new();
+    /// <summary>The methods of the package's own interfaces a method answers: what it keeps, they
+    /// will say, and so will their callers.</summary>
+    private readonly Dictionary<FunctionDecl, List<FunctionDecl>> _answers = new(ReferenceEqualityComparer.Instance);
     /// <summary>The methods that answer an interface of another package: their signature is that
     /// interface's, and no <c>keep</c> is offered in it.</summary>
     private readonly HashSet<FunctionDecl> _foreignBound = new(ReferenceEqualityComparer.Instance);
@@ -45,16 +51,13 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
 
     public void Run()
     {
-        FindForeignBound();
+        FindBindings();
         // what a caller has to keep follows from what its callee will: found first, then said
         if (compilation.FollowKeeps)
         {
             _assuming = true;
-            do
-            {
-                _assumedMore = false;
-                Modules();
-            } while (_assumedMore);
+            Modules();
+            while (_again.TryDequeue(out var caller)) Function(caller);
             _assuming = false;
         }
         Modules();
@@ -77,7 +80,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         && compilation.Modules.Any(module => Compilation.PackageOf(module) == package
                                              && compilation.AstOf(module).Span.File == written.Span.File);
 
-    private void FindForeignBound()
+    private void FindBindings()
     {
         foreach (var module in compilation.Modules)
         {
@@ -97,10 +100,12 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
                 };
                 foreach (var face in faces)
                     if ((binding.Resolve(face) is ImportBindingSymbol import ? import.Target : binding.Resolve(face))
-                        is TypeSymbol { Declaration: InterfaceDecl asked } && !own.Contains(asked))
+                        is TypeSymbol { Declaration: InterfaceDecl asked })
                         foreach (var method in methods)
-                            if (asked.Members.Any(m => m.Name == method.Name))
-                                _foreignBound.Add(method);
+                            foreach (var promised in asked.Members.OfType<FunctionDecl>().Where(m => m.Name == method.Name))
+                                if (!own.Contains(asked)) _foreignBound.Add(method);
+                                else if (_answers.TryGetValue(method, out var all)) all.Add(promised);
+                                else _answers[method] = [promised];
             }
         }
     }
@@ -263,6 +268,11 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
             return;
         }
         KeptTypes(call, callee);
+        if (_assuming && _function is { } from)
+        {
+            if (!_callers.TryGetValue(callee, out var callers)) _callers[callee] = callers = new(ReferenceEqualityComparer.Instance);
+            callers.Add(from);
+        }
         if ((callee.Keeps is { This: true } || _assumed.Contains(callee)) && call.Callee is MemberExpr receiver
             && OriginOf(receiver.Target) is { } held)
             Kept(receiver.Target, held, $"'{callee.Name}', which keeps its receiver");
@@ -355,12 +365,25 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     private void Assume(string origin)
     {
         if (_function is not { } function || _foreignBound.Contains(function)) return;
+        var asked = _answers.GetValueOrDefault(function) ?? [];
         if (origin == "this")
         {
-            if (KeepThis(function) is not null) _assumedMore |= _assumed.Add(function);
+            if (KeepThis(function) is null) return;
+            Assumed(function, function);
+            foreach (var promised in asked) Assumed(promised, promised);
+            return;
         }
-        else if (_borrowable.OfType<Param>().FirstOrDefault(p => p.Name == origin) is { IsPlace: false } parameter)
-            _assumedMore |= _assumed.Add(parameter);
+        var at = Array.FindIndex(function.Parameters, p => p.Name == origin && !p.IsPlace && _borrowable.Contains(p));
+        if (at < 0) return;
+        Assumed(function.Parameters[at], function);
+        foreach (var promised in asked)
+            if (at < promised.Parameters.Length) Assumed(promised.Parameters[at], promised);
+    }
+
+    private void Assumed(Node kept, FunctionDecl of)
+    {
+        if (!_assumed.Add(kept) || !_callers.TryGetValue(of, out var callers)) return;
+        foreach (var caller in callers) _again.Enqueue(caller);
     }
 
     /// <summary>What to do about it, each as a change: say 'keep' where the parameter is declared,

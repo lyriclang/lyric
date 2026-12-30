@@ -129,6 +129,33 @@ public sealed partial class TypeChecker
         _ => false,
     };
 
+    /// <summary>With <see cref="Compilation.FollowKeeps"/>: every view that only reads and was
+    /// handed to an annotation that says the same — whoever makes that one write makes this one
+    /// write too.</summary>
+    private readonly List<(SliceOf From, SliceOf Into, Span At)> _handedOn = [];
+
+    /// <summary>A <c>mut</c> a finding asks for, followed back along what was handed to it, all in
+    /// one run: without this each level of calls takes a run of <c>lyric fix --edition</c> of its
+    /// own.</summary>
+    internal void FollowWrites()
+    {
+        static (int, int) At(Span span) => (span.File.Value, span.Start);
+        var wanted = _de.Diagnostics.SelectMany(d => d.Notes ?? [])
+            .Where(note => note.Fix is { Text: "mut " } fix && fix.Span.File.IsValid)
+            .Select(note => At(note.Fix!.Value.Span)).ToHashSet();
+        var into = _handedOn.ToLookup(edge => At(edge.Into.Written!.TypeArguments[0].Span));
+        var next = new Queue<(int, int)>(wanted);
+        while (next.TryDequeue(out var written))
+            foreach (var (from, _, at) in into[written])
+            {
+                if (from.WriteNote() is not { } note || note.Fix is not { } fix || !wanted.Add(At(fix.Span))) continue;
+                _de.Report(new Diagnostic("LYR-SEM0247", Severity.Error, at,
+                    "this view is only read, and it is handed on to one that is written through: that takes "
+                    + "a 'Slice<mut T>', or a copy of the elements", [note]));
+                next.Enqueue(At(fix.Span));
+            }
+    }
+
     internal bool MayHoldView(LyrType type) => MayHoldView(type, []);
 
     private bool MayHoldView(LyrType type, HashSet<TypeSymbol> seen) => type switch

@@ -452,6 +452,16 @@ public static partial class TestRun
         return (files, options);
     }
 
+    /// <summary>The front end on <see cref="PackageUnit"/>, nothing rendered: what <c>lyric fix</c>
+    /// reads where the package has tests, or moves to an edition. Every module under <c>src/</c>
+    /// and <c>tests/</c>, read once.</summary>
+    public static CompileResult Check(Project project)
+    {
+        var (files, options) = PackageUnit(project);
+        return SourceCompiler.CheckProject(files.Select(f => ScriptSource.FromDisk(f.File, f.Module)).ToList(),
+            options with { Lower = false, FollowKeeps = project.AsEdition is not null });
+    }
+
     /// <summary>The module path of a file under a package's <c>tests/</c>: <c>app.tests.x</c>.</summary>
     public static string TestModuleOf(Manifest manifest, string testRoot, string file) =>
         $"{manifest.Name}.tests.{ScriptSource.ModuleNameUnder(testRoot, file)}";
