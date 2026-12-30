@@ -275,9 +275,9 @@ public sealed partial class TypeChecker
             "alloc" => fn.Return is GenericInstance { Arguments: [var element] } ? element : null,
             _ => null,
         };
-        if (moved is { IsError: false } && !MentionsTypeParam(moved) && CFault(moved, CSite.Field) is { } fault)
+        if (moved is not null && RawFault(moved) is { } fault)
             _de.Report("LYR-SEM0099", Severity.Error, call.Span,
-                $"'{operation}' moves a '{TypeFacts.Display(moved)}', which C does not hold — {fault}");
+                $"'{operation}' moves a '{TypeFacts.Display(moved)}', which raw memory does not hold — {fault}");
     }
 
     /// <summary>The iterator bindings a loop walked, one frame per block being checked (07 §2
