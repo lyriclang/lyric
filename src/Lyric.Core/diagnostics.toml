@@ -12470,7 +12470,7 @@ fn main(): void {
 }
 '''
 
-[LYR-SEM0246]
+[LYR-SEM0249]
 title = "'typeIdOf' of a value that may be none"
 severity = "error"
 area = "11-metaprogramming"
