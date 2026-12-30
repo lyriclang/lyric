@@ -39,14 +39,14 @@ public class BuildCacheEqualityTests
     };
 
     /// <summary>One change to the package, the arguments the build after it takes, and whether that build is to fail.</summary>
-    private sealed record Step(string What, Action<Dictionary<string, string>> Edit, string[]? Args = null, bool Fails = false);
+    private sealed record Step(string What, Action<Dictionary<string, string>> Edit, string[]? Args = null, bool Fails = false, bool Same = false);
 
-    private static readonly Step Nothing = new("nothing changes", _ => { });
-    private static readonly Step Body = new("a body changes", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("n * 2", "n * 3"));
+    private static readonly Step Nothing = new("nothing changes", _ => { }, Same: true);
+    private static readonly Step Body = new("a body changes", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("n * 2", "n * 3"));
     private static readonly Step Signature = new("a signature changes with its caller", f =>
     {
         f["src/util.lyr"] = "pub fn twice(n: int, k: int): int {\n    return n * 3 + k;\n}\n";
-        f["src/main.lyr"] = f["src/main.lyr"].Replace("twice(n)", "twice(n, 10)");
+        f["src/main.lyr"] = f["src/main.lyr"].Swap("twice(n)", "twice(n, 10)");
     });
 
     private static readonly Step[] Functions =
@@ -56,22 +56,22 @@ public class BuildCacheEqualityTests
 
     private static readonly Step[] Generics =
     [
-        new("the body of a generic function changes", f => f["src/gen.lyr"] = f["src/gen.lyr"].Replace("return a;", "return b;")),
-        new("the function a comptime value is computed by changes in another module", f => f["src/calc.lyr"] = f["src/calc.lyr"].Replace("n * 11", "n * 12")),
+        new("the body of a generic function changes", f => f["src/gen.lyr"] = f["src/gen.lyr"].Swap("return a;", "return b;")),
+        new("the function a comptime value is computed by changes in another module", f => f["src/calc.lyr"] = f["src/calc.lyr"].Swap("n * 11", "n * 12")),
     ];
 
     private static readonly Step[] Types =
     [
-        new("the body of a method in an extend block changes", f => f["src/shapes.lyr"] = f["src/shapes.lyr"].Replace("this.n * 2", "this.n * 5")),
+        new("the body of a method in an extend block changes", f => f["src/shapes.lyr"] = f["src/shapes.lyr"].Swap("this.n * 2", "this.n * 5")),
         new("an extend block gains a method", f =>
         {
-            f["src/shapes.lyr"] = f["src/shapes.lyr"].Replace("    pub fn double", "    pub fn triple(): int {\n        return this.n * 3;\n    }\n\n    pub fn double");
-            f["src/main.lyr"] = f["src/main.lyr"].Replace("{it.double()}", "{it.double()} {it.triple()}");
+            f["src/shapes.lyr"] = f["src/shapes.lyr"].Swap("    pub fn double", "    pub fn triple(): int {\n        return this.n * 3;\n    }\n\n    pub fn double");
+            f["src/main.lyr"] = f["src/main.lyr"].Swap("{it.double()}", "{it.double()} {it.triple()}");
         }),
         new("a struct another module builds gains a field", f =>
         {
-            f["src/shapes.lyr"] = f["src/shapes.lyr"].Replace("pub struct Item { n: int }", "pub struct Item { n: int, k: int }").Replace("this.n * 2", "this.n * 2 + this.k");
-            f["src/main.lyr"] = f["src/main.lyr"].Replace("Item { n = n + 1 }", "Item { n = n + 1, k = 4 }");
+            f["src/shapes.lyr"] = f["src/shapes.lyr"].Swap("pub struct Item { n: int }", "pub struct Item { n: int, k: int }").Swap("this.n * 5", "this.n * 5 + this.k");
+            f["src/main.lyr"] = f["src/main.lyr"].Swap("Item { n = n + 1 }", "Item { n = n + 1, k = 4 }");
         }),
     ];
 
@@ -80,24 +80,24 @@ public class BuildCacheEqualityTests
         new("a module is added and imported", f =>
         {
             f["src/extra.lyr"] = "pub fn plus(a: int, b: int): int {\n    return a + b;\n}\n";
-            f["src/main.lyr"] = f["src/main.lyr"].Replace("import app.gen { pick };", "import app.gen { pick };\nimport app.extra { plus };")
-                .Replace("{pick(n, n + 5)}", "{pick(n, n + 5)} {plus(n, 7)}");
+            f["src/main.lyr"] = f["src/main.lyr"].Swap("import app.gen { pick };", "import app.gen { pick };\nimport app.extra { plus };")
+                .Swap("{pick(n, n + 5)}", "{pick(n, n + 5)} {plus(n, 7)}");
         }),
         new("a module is taken away", f =>
         {
             f.Remove("src/extra.lyr");
-            f["src/main.lyr"] = f["src/main.lyr"].Replace("\nimport app.extra { plus };", "").Replace(" {plus(n, 7)}", "");
+            f["src/main.lyr"] = f["src/main.lyr"].Swap("\nimport app.extra { plus };", "").Swap(" {plus(n, 7)}", "");
         }),
-        new("a binding the program never reads", f => f["src/main.lyr"] = f["src/main.lyr"].Replace("let n = args().length();", "let n = args().length();\n    let unused = n + 1;")),
-        new("a module breaks", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("return n * 2;", "return n * missing;"), Fails: true),
-        new("and is repaired", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("return n * missing;", "return n * 2;")),
+        new("a binding the program never reads", f => f["src/main.lyr"] = f["src/main.lyr"].Swap("let n = args().length();", "let n = args().length();\n    let unused = n + 1;")),
+        new("a module breaks", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("return n * 2;", "return n * missing;"), Fails: true),
+        new("and is repaired", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("return n * missing;", "return n * 2;")),
     ];
 
     private static readonly Step[] Release =
     [
-        new("built for release", _ => { }, ["--release"]),
-        new("a body changes, built for release", f => f["src/util.lyr"] = f["src/util.lyr"].Replace("n * 2", "n * 4"), ["--release"]),
-        new("and back to debug", _ => { }),
+        new("built for release", _ => { }, ["--release"], Same: true),
+        new("a body changes, built for release", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("n * 2", "n * 4"), ["--release"]),
+        new("and back to debug", _ => { }, Same: true),
     ];
 
     private static void Write(string dir, Dictionary<string, string> files)
@@ -149,7 +149,10 @@ public class BuildCacheEqualityTests
         Assert.Equal(0, Built(kept, [], null).Exit);
         foreach (var step in steps)
         {
+            var before = new Dictionary<string, string>(files);
             step.Edit(files);
+            var unchanged = before.Count == files.Count && before.All(f => files.TryGetValue(f.Key, out var now) && now == f.Value);
+            Assert.True(unchanged == step.Same, $"{step.What}: the edit {(step.Same ? "was to change nothing and changed something" : "changed nothing")}");
             Write(kept, files);
             var fresh = Package(files.Select(f => (f.Key, f.Value)).ToArray());
             var args = step.Args ?? [];
@@ -166,5 +169,15 @@ public class BuildCacheEqualityTests
             Assert.NotEmpty(scratch.Units);
             Assert.StartsWith("0: ", scratch.Printed);
         }
+    }
+}
+
+internal static class TextEdits
+{
+    /// <summary>A replacement that must find what it replaces: an edit that changes nothing would pass for one that does.</summary>
+    public static string Swap(this string text, string from, string to)
+    {
+        Assert.True(text.Contains(from, StringComparison.Ordinal), $"the text has no '{from}' to replace");
+        return text.Replace(from, to);
     }
 }
