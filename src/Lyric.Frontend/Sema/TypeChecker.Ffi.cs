@@ -217,9 +217,11 @@ public sealed partial class TypeChecker
     /// it manages; the compiler's own layout is otherwise as good as C's, and only Lyric reads it.
     /// What C reads is asked separately (<see cref="CFault(LyrType, CSite, bool)"/>).
     /// </summary>
-    private string? RawFault(LyrType type, string path = "", HashSet<TypeSymbol>? within = null)
+    private string? RawFault(LyrType type, string path = "", HashSet<TypeSymbol>? within = null, bool declared = false)
     {
-        if (type.IsError || MentionsTypeParam(type) || IsFfiPointer(type)) return null;
+        // Asked for 'Plain', a type parameter answers by its bound and a struct or an enum by what
+        // it declares; raw memory asks neither, and checks a generic body's types where they are known.
+        if (type.IsError || (!declared && MentionsTypeParam(type)) || IsFfiPointer(type)) return null;
         var at = path.Length == 0 ? "it" : $"its '{path}'";
         string Managed() => $"{at} is a '{TypeFacts.Display(type)}', which the collector manages";
         string Under(string part) => path.Length == 0 ? part : $"{path}.{part}";
@@ -234,23 +236,38 @@ public sealed partial class TypeChecker
             case NamedRef r when IsOpaque(r):
                 return $"'{r.Symbol.Name}' is a C type without content: nothing holds a value of it, "
                        + "it has no size and no fields";
+            case NeverType when declared:
+                return null;
+            case TypeParamType or AssocOf when declared:
+                return SatisfiesOnce(type, _plain!, new NamedRef(_plain!))
+                    ? null
+                    : $"{at} is a '{TypeFacts.Display(type)}', which no bound holds to 'Plain' — write '{TypeFacts.Display(type)} :: [Plain]'";
             case Optional { Inner: var held }:
-                return RawFault(held, path, within);
+                return RawFault(held, path, within, declared);
             case InlineArrayOf ia:
-                return RawFault(ia.Element, path, within);
+                return RawFault(ia.Element, path, within, declared);
             case TupleOf tuple:
                 for (var i = 0; i < tuple.Elements.Length; i++)
-                    if (RawFault(tuple.Elements[i], Under($"{i}"), within) is { } fault) return fault;
+                    if (RawFault(tuple.Elements[i], Under($"{i}"), within, declared) is { } fault) return fault;
                 return null;
         }
 
         if (TypeFacts.SymbolOf(type) is not { Kind: TypeSymbolKind.Struct or TypeSymbolKind.Enum } symbol)
-            return Managed();
+            return declared && TypeFacts.SymbolOf(type) is { Name: "GcHandle" } handle && IsFfiType(_comp, handle, "GcHandle")
+                ? $"{Managed()}: keep its 'asPtr()' instead, and make the handle again with 'GcHandle.from'"
+                : Managed();
+        if (declared && !IsPlainByItself(symbol))
+        {
+            if (SatisfiesOnce(type, _plain!, new NamedRef(_plain!))) return null;
+            // what it holds says more than that it does not declare the trait
+            return RawFault(type, path, within)
+                   ?? $"{at} is a '{TypeFacts.Display(type)}', which does not declare ':: [Plain]'";
+        }
         within ??= new HashSet<TypeSymbol>(ReferenceEqualityComparer.Instance);
         // a type that holds itself by value is refused where it is declared
         if (!within.Add(symbol)) return null;
         foreach (var (part, held) in NamedParts(symbol, type))
-            if (RawFault(held, Under(part), within) is { } fault) return fault;
+            if (RawFault(held, Under(part), within, declared) is { } fault) return fault;
         within.Remove(symbol);
         return null;
     }

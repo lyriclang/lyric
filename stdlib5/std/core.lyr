@@ -79,6 +79,15 @@ pub fn embed(path: string): uint8[];
 /// pattern takes it out again. `Any[]` is the heterogeneous array.
 pub interface Any { }
 
+/// A type whose values refer to nothing the collector manages: what memory the collector does not
+/// look into may hold. It has no members. A struct or an enum declares it, `struct P :: [Plain]`,
+/// and its fields are checked where it is declared, or a program gives it to a type of another
+/// package by `extend Other :: [Plain] { }`. Integers, floats, `bool`, `char`, raw pointers,
+/// pointers to C functions, unions, `bits` types, and tuples, optionals and inline arrays of
+/// `Plain` types have it without saying so. A `string`, an array, a slice, a class, a closure, a
+/// coroutine and a value of an interface never have it.
+pub interface Plain { }
+
 /// Holds a value behind a reference.
 ///
 /// It is the indirection a value type needs to hold itself: `enum Expr { Num(int),
