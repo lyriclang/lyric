@@ -3028,6 +3028,12 @@ public sealed partial class CEmitter
             + $"LYR_POLL_BLOCK(lyr_poll, (uint64_t){Temp(s.End)} - (uint64_t){Temp(s.Cursor)});",
         BlackBox b => Assign(b.Dest, Value(b.Value))
             + $" __asm__ volatile(\"\" : : \"r\"(&{(IsAggregate(TypeOf(b.Dest)) ? Storage(b.Dest) : Temp(b.Dest))}) : \"memory\");",
+        // std.ffi's keepAlive: an empty asm that is handed the value's address and may read any
+        // memory, as blackBox's. The value then has to stand there up to here, on the stack,
+        // where the collector looks. A value that refers to nothing holds nothing.
+        KeepAlive k when !_module.HoldsReferences(k.Type) => "",
+        KeepAlive k =>
+            $"__asm__ volatile(\"\" : : \"r\"(&{(IsAggregate(TypeOf(k.Value)) ? Storage(k.Value) : Temp(k.Value))}) : \"memory\");",
         // std.ffi's memory: a place at an address C gave, the size C gives a type, where an
         // array's or a slice's elements begin
         PlaceAt p => $"{Temp(p.Dest)} = ({CType(p.Type)} *)(uintptr_t){Temp(p.Address)};",

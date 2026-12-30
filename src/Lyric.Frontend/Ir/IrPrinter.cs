@@ -218,6 +218,7 @@ public static class IrPrinter
         SuppressedErrors s => $"{s.Dest}: {TypeStr(s.Type)} = suppressed s{s.Stash}",
         ErrorTrace t => $"{t.Dest}: {TypeStr(t.Type)} = errtrace s{t.Stash}",
         BlackBox b => $"{b.Dest}: {TypeStr(b.Type)} = blackbox {b.Value}",
+        KeepAlive k => $"keepalive {k.Value}",
         CountedLoopHead h => $"countedhead{(h.Mined ? ".mined" : "")} {h.Cursor}, {h.Last}",
         StripBlock s => $"{s.End}: i64 = stripblock {s.Cursor}, {s.Last}",
         PlaceAt p => $"{p.Dest}: {TypeStr(new IrPlaceType(p.Type))} = placeat {p.Address}",
