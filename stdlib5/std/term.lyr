@@ -38,7 +38,7 @@ extern "C" fn termPollResize(): int = "lyr_term_poll_resize";
 extern "C" fn monotonicNanos(): int = "lyr_clock_monotonic_ns";
 
 /// One of the three standard streams of the process.
-pub enum StdStream :: Equatable & Debug {
+pub enum StdStream :: Equatable & Debug & Plain {
     Stdin,
     Stdout,
     Stderr,
@@ -97,7 +97,7 @@ pub fn colorsEnabled(): bool {
 /// A terminal color: one of the 16 of ECMA-48 and aixterm, one of the 256, or RGB.
 ///
 /// Out-of-range components of [Color.Index] and [Color.Rgb] are clamped to 0..255.
-pub enum Color :: Equatable & Debug {
+pub enum Color :: Equatable & Debug & Plain {
     Black,
     Red,
     Green,
@@ -159,7 +159,7 @@ pub fn reset(): string {
 }
 
 /// A set of attributes to put on a text: colors and SGR flags, all off by default.
-pub struct Style :: Equatable & Debug {
+pub struct Style :: Equatable & Debug & Plain {
     pub fg: ?Color = null,
     pub bg: ?Color = null,
     pub bold: bool = false,
@@ -329,7 +329,7 @@ pub fn eraseToEndOfLine(): string {
 // ---------------------------------------------------------------------------------------------
 
 /// A keyboard key decoded from terminal input.
-pub enum KeyCode :: Equatable & Debug {
+pub enum KeyCode :: Equatable & Debug & Plain {
     Char(char),
     Enter,
     Tab,
@@ -350,7 +350,7 @@ pub enum KeyCode :: Equatable & Debug {
 }
 
 /// Modifier keys active alongside a key or mouse event.
-pub struct KeyMods :: Equatable & Debug {
+pub struct KeyMods :: Equatable & Debug & Plain {
     pub shift: bool = false,
     pub alt: bool = false,
     pub ctrl: bool = false,
@@ -358,13 +358,13 @@ pub struct KeyMods :: Equatable & Debug {
 }
 
 /// A keyboard press event.
-pub struct KeyEvent :: Equatable & Debug {
+pub struct KeyEvent :: Equatable & Debug & Plain {
     pub code: KeyCode,
     pub mods: KeyMods = KeyMods { },
 }
 
 /// The kind of a terminal mouse event.
-pub enum MouseKind :: Equatable & Debug {
+pub enum MouseKind :: Equatable & Debug & Plain {
     Down(int),
     Up(int),
     Drag(int),
@@ -374,7 +374,7 @@ pub enum MouseKind :: Equatable & Debug {
 }
 
 /// A terminal mouse event at 1-based column (`col`) and row (`row`) coordinates.
-pub struct MouseEvent :: Equatable & Debug {
+pub struct MouseEvent :: Equatable & Debug & Plain {
     pub kind: MouseKind,
     pub col: int,
     pub row: int,

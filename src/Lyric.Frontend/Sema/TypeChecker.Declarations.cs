@@ -818,6 +818,13 @@ public sealed partial class TypeChecker
                     $"only an interface can stand in the conformance list of the block on '{name}'");
                 continue;
             }
+            if (GivesPlain(node))
+            {
+                _de.Report("LYR-SEM0248", Severity.Error, NodeSpan(node),
+                    $"no block gives 'Plain' to '{name}': an array, an optional, a tuple or every type has it by what it holds");
+                continue;
+            }
+
             foreach (var (iface, instance) in InterfaceClosure(direct, ResolveType(node, block.MethodScope)))
             {
                 if (seen.Any(t => LyrType.Equal(t, instance))) continue;

@@ -372,7 +372,7 @@ fn uncancelled<T>(call: fn() -> T throws [IoError, Cancelled]): T throws IoError
 /// memory's alike. `@NonExhaustive`: a `match` over it outside `std` writes a `_`, which a
 /// later kind needs.
 @NonExhaustive
-pub enum IoErrorKind :: [Equatable] {
+pub enum IoErrorKind :: Equatable & Plain {
     NotFound,
     PermissionDenied,
     AlreadyExists,
@@ -473,7 +473,7 @@ pub interface Writer {
 }
 
 /// Selects where a position moves to: from the start, from the end, from where it stands.
-pub enum SeekFrom :: [Equatable] {
+pub enum SeekFrom :: Equatable & Plain {
     Start(int),
     End(int),
     Current(int),

@@ -313,6 +313,7 @@ public sealed partial class TypeChecker
         if (interfaces.Length == 0) return;
         RequireSealedInModule(interfaces, module, name);
         interfaces = RequireIdentityOfAnObject(implementer, interfaces, name);
+        interfaces = RequirePlain(implementer, interfaces, name, self);
         var candidates = CandidateMethods(implementer, module);
         // A string reaches the members written once on its view — at a call, and as the
         // witness of a conformance alike: 'extend string :: [Contains<char>] { }' is

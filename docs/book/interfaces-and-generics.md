@@ -224,6 +224,47 @@ fn main(): void {
 
 The operands are never swapped: `s * v` does not ask `v`'s conformance. A literal on the left is the scalar of its own type where that one has a fitting block, else it adapts to the one scalar that has; where two have, give it a type (`LYR-SEM0083`). A block on a scalar may also be generic in the operand alone, `extend<T> float :: Mul<Pair<T>>`.
 
+## `Plain`: types that hold no references
+
+`Plain` is a trait without members. A value of a `Plain` type refers to nothing the collector manages, so
+memory the collector does not look into may hold it. A struct or an enum says so, and its fields are checked
+where it is declared:
+
+```lyric
+struct Particle :: [Plain] { var x: float, var y: float, kind: uint8 }
+
+enum Message :: [Plain] { Stop, Move(int, int), Resize { width: uint16, height: uint16 } }
+```
+
+Integers, floats, `bool`, `char`, raw pointers, unions, `bits` types, and tuples, optionals and inline arrays of
+`Plain` types have it without saying so. A `string`, an array, a slice, a class, a closure, a coroutine and a value
+of an interface never have it. A field added later that is one of those is reported at the declaration:
+
+```text
+error[LYR-SEM0248]: 'Particle' is not 'Plain': its 'name' is a 'string'
+```
+
+A type of another package is given the trait by a block, and a generic type under a bound:
+
+```lyric
+struct Vendor { id: int }      // a type of another package
+extend Vendor :: [Plain] { }
+
+struct Pair<T> { first: T, second: T }
+extend<T :: [Plain]> Pair<T> :: [Plain] { }
+```
+
+`T :: [Plain]` is a bound like any other. In a generic function under it, raw memory holds `T`:
+
+```lyric
+fn copyOne<T :: [Plain]>(to: *mut T, from: *T): void {
+    unsafe { to[0] = from[0]; }
+}
+```
+
+A `GcHandle` is an object, so it is not `Plain`: keep its `asPtr()` in such a struct and make the handle again
+with `GcHandle.from`.
+
 ## Generic functions and generic types
 
 Functions, structs, classes, enums, and interfaces can take type parameters in `<...>`, bounded with `::` and `&`. Only operations guaranteed by the bounds are allowed inside the generic body, and the compiler monomorphizes a specialized copy for each concrete type argument:
