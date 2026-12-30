@@ -32,8 +32,9 @@
 <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="../../std/">std</a> <span class="sep" aria-hidden="true">/</span> <span aria-current="page">std.simd</span></nav>
 <h1>std.simd</h1>
 <p>Provides vectors of a fixed length, computed with the processor's vector instructions.</p>
-<p>A <a href="../../std/simd/Vec/">Vec</a> has the size and alignment of the array <code>T[N]</code>; <code>N</code> is a power of two from 1 to 64,
-written in the type. A function may take it as a parameter <code>const N: int</code> and read it from its
+<p>A <a href="../../std/simd/Vec/">Vec</a> has the size and alignment of the array <code>T[N]</code>; <code>N</code> is a power of two from 1 to 64
+(another count is refused, <a href="../../diagnostics/LYR-CT0008/"><code>LYR-CT0008</code></a>), written in the type. A function may take it as a
+parameter <code>const N: int</code> and read it from its
 arguments. <code>T</code> is an integer type, <code>float32</code> or <code>float</code>. Arithmetic works element
 by element, a value of the element type beside a vector stands for a vector of that value, and
 a comparison gives a <a href="../../std/simd/Mask/">Mask</a>. Integer elements also have <code>&amp; | ^ ~</code> and <code>&lt;&lt; &gt;&gt;</code>.</p>

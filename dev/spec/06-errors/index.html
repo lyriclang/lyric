@@ -198,7 +198,9 @@ trace form (01 E8); the release profile keeps no trace of an error.</li>
 <li>A <code>defer</code> body runs <strong>where its <code>defer</code> was registered</strong>: under the <code>try</code>s around that scope,
 not those inside it. A <code>defer</code> registered outside a <code>try</code> and run by a <code>return</code> inside it is
 not that <code>try</code>'s to catch; one registered in a <code>try</code>'s body is. What the body throws is a site
-of that scope (<a href="#3-the-try-mark-and-coverage">§3</a>).</li>
+of that scope (<a href="#3-the-try-mark-and-coverage">§3</a>). It sees the bindings and the
+<code>this</code> of the function that registered it, also where an <code>inline</code> function's body is set in
+place at its call (<a href="../../spec/03-types/#85-inline-functions">03 §8.5</a>).</li>
 <li>A <code>defer</code> that <strong>throws on a normal exit</strong> — the end of its scope, a <code>return</code>, a <code>break</code>, a
 <code>continue</code> — ends that exit: the error leaves like any other, and the <code>defer</code>s registered
 before it run all the same. One that <strong>throws while an error is in flight</strong> does not replace

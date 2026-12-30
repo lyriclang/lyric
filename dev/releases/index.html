@@ -444,6 +444,9 @@ initializer that does more than give its value — <code>let read = announced(an
 <li><p><strong>A module with many conformance blocks on a scalar no longer slows every check of a program that imports it:</strong> a
 question whether a type conforms to an interface looks only into the blocks that can give it.</p>
 </li>
+<li><p><strong>A coroutine is a value of the interfaces its blocks give:</strong> with <code>extend&lt;Y, R&gt; Coroutine&lt;Y, R&gt; :: I</code>, <code>c.member()</code>
+worked, and <code>let n: I = c;</code> or passing <code>c</code> to a parameter of type <code>I</code> was refused with <code>LYR-SEM0001</code>.</p>
+</li>
 <li><p><strong>Development builds are numbered 5.2.0-dev.<date>+<sha>:</strong> they were stamped 5.0.0-dev, which sorts below 5.1.1, so a package with <code>toolchain = &quot;5.1.1&quot;</code> took a dev build for too old. The number is <code>DevVersion</code> in <code>Directory.Build.props</code>, read by the Dev build and the release dry run, and a test keeps it larger than the release version. Old pins by day (<code>5.0.0-dev.20261119</code>) take the new builds, and <code>toolchain update</code> moves from the old numbers to the new.</p>
 </li>
 <li><p><code>lyric fmt</code> put a blank line between a doc comment and an <code>@[ … ]</code> group on its second run, so
@@ -546,6 +549,10 @@ taken whatever the operand.</p>
 own to a scalar (before: an internal compiler error), and <code>Add&lt;float, Out = V&gt;</code> as a bound no longer crashes the
 compiler.</p>
 </li>
+<li><p>A C compiler or other tool that cannot be started — no memory, no permission, no such file — is reported with its
+name and the system's reason (<code>LYR-BLD0001</code>, exit 2), no longer as an internal compiler error (<code>LYR-ICE0001</code>).
+A compiler that could not be asked for its version once is asked again, not remembered as missing.</p>
+</li>
 <li><p><strong>A missing member behind <code>?.</code> is said once:</strong> <code>seed?.debug()</code> on a type without <code>debug</code> also reported
 <code>'?&lt;error&gt;' is not callable</code> (<code>LYR-SEM0013</code>). Only the missing member (<code>LYR-SEM0012</code>) is reported now.</p>
 </li>
@@ -566,6 +573,10 @@ as <code>P { x 1 }</code> is, no <code>;</code> is offered as a safe change, so 
 </li>
 <li><p><strong>No <code>LYR-SEM0144</code> for a second name of a closed value:</strong> <code>using let b = …; let l = b; l.push(1);</code> warned that <code>l</code> is never closed. A call's result or a literal bound with a plain <code>let</code> warns as before, and so does a second name for a value nothing closes.</p>
 </li>
+<li><p><strong>A <code>Slice&lt;T&gt;</code> as a value of an interface compiles:</strong> <code>let d: Debug = s;</code>, a slice passed to an interface parameter,
+and a user's <code>extend&lt;T&gt; Slice&lt;T&gt; :: I</code> were accepted and then failed, with a C compiler error about a missing table
+(<code>LYR-BLD0001</code>).</p>
+</li>
 <li><p>A spelling of another language, or a near miss of Lyric's own, is one message that names the right
 form, where it was a row of errors that followed from each other: <code>throws A | B</code>, <code>int[size]</code>,
 <code>[uint8; 47]</code>, <code>x as float &lt; y</code>, <code>try! { … }</code>, <code>E.M { … }</code> in a block's last place, <code>extern fn</code>
@@ -585,6 +596,8 @@ the child then waited in its write until the time limit ended it.</p>
 <li><p><strong>A program killed for running too long is described:</strong> the message names its age and CPU time,
 each thread's state, how many bytes had been read, and the thread pool of the process that
 waited.</p>
+</li>
+<li><p>A value parameter that is the length of an inline array, <code>int[M]</code>, is no longer warned as never used.</p>
 </li>
 </ul>
 <h3 id="added">Added<a class="heading-anchor" href="#added" aria-label="Link to this section">#</a></h3>
@@ -710,7 +723,7 @@ that has a fitting conformance; where two have one, it needs a type (<code>LYR-S
 </li>
 <li><p><strong><code>std.simd</code>:</strong> <code>Vec&lt;T, N&gt;</code> is a vector of <code>N</code> numbers of one integer or floating-point type with <code>+ - * /</code> on each of its
 numbers, <code>-</code> on a vector of signed numbers, a number on either side of an operator, <code>min</code>, <code>max</code>, <code>abs</code>, <code>sqrt</code>, <code>fma</code>, <code>sum</code>, <code>product</code>, <code>smallest</code>,
-<code>largest</code>, and <code>load</code> and <code>store</code> at an index of a slice. <code>N</code> is written in the type, as in <code>Vec&lt;float32, 8&gt;</code>.
+<code>largest</code>, and <code>load</code> and <code>store</code> at an index of a slice. <code>N</code> is written in the type, as in <code>Vec&lt;float32, 8&gt;</code>, and is a power of two from 1 to 64; another count is refused.
 A comparison (<code>eq ne lt le gt ge</code>) gives a <code>Mask</code>, which chooses with <code>select</code>, answers <code>any</code>, <code>all</code>, <code>none</code>,
 <code>count</code> and <code>first</code>, and combines with <code>&amp; | ^ ~</code>. <code>loadPartial</code> and <code>storePartial</code> take the rest of a slice that is
 shorter than the vector.

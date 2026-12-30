@@ -266,6 +266,51 @@ comes back as it is. A <code>char</code>'s code point is <code>c as uint32</code
 said the same is gone), and <code>char.fromUint32(n): ?char</code> is
 <code>null</code> for a surrogate or beyond <code>0x10FFFF</code> (Z8), where <code>n as char</code> panics
 (<a href="../../spec/03-types/">03 §1.4</a>).</p>
+<h2 id="vectors">Vectors<a class="heading-anchor" href="#vectors" aria-label="Link to this section">#</a></h2>
+<p><strong><code>std.simd</code></strong> (since 5.3.0; design 10 SM1–SM19) has <code>Vec&lt;T, N&gt;</code>, <code>N</code> values of the number type
+<code>T</code> one beside the other, and <code>Mask&lt;T, N&gt;</code>, one truth value per element. <code>N</code> is a power of two
+from 1 to 64, and a program that asks for another count is refused (<code>LYR-CT0008</code>); a <code>Vec</code> has the size and alignment of <code>T[N]</code>. <code>T</code> conforms to <code>Lane</code>: the eight
+integer types, <code>float32</code> and <code>float</code>. <code>Lane</code> and its parts are sealed
+(<a href="../../spec/05-interfaces/">05 §10</a>), so a program adds none (<code>LYR-SEM0132</code>).</p>
+<ol>
+<li><strong>Construction and memory.</strong> <code>Vec.from(a)</code> takes a <code>T[N]</code> and <code>v.toArray()</code> gives it back;
+<code>Vec.splat(x)</code> has <code>x</code> in every element. <code>Vec.load(xs, at: i)</code> reads the <code>N</code> elements of a
+<code>Slice&lt;T&gt;</code> from <code>i</code> on and <code>v.store(xs, at: i)</code> writes them, at any alignment; where they do
+not fit, the two panic (<code>LYR-RT0003</code>). <code>Vec.loadPartial(xs, at: i)</code> reads as many elements
+as there are up to <code>N</code>, gives the others zero, and answers the vector with the mask of those
+read; <code>v.storePartial(xs, at: i, taken: m)</code> writes the elements <code>m</code> has set to their places
+and no others, and panics before anything is written where one has no place. Both take <code>i</code>
+from <code>0</code> to the slice's length.</li>
+<li><strong>Operators work element by element</strong>: <code>+ - * / %</code> between two vectors of one type, and
+between a vector and a value of <code>T</code> on either side, which stands for a vector of that value.
+A vector of integers has <code>&amp; | ^ ~</code> and <code>&lt;&lt; &gt;&gt;</code> besides, the shift count one <code>int</code> for every
+element or a vector of counts. <code>-v</code> negates a vector of signed integers or floats.</li>
+<li><strong>Integer elements follow the scalar's rules</strong> (<a href="../../spec/03-types/">03</a>): an element that does not
+fit <code>T</code> panics (<code>LYR-RT0002</code>) where the profile checks overflow and wraps where it does not;
+a zero divisor panics (<code>LYR-RT0001</code>); the smallest value divided by <code>-1</code>, by <code>/</code> or <code>%</code>,
+panics (<code>LYR-RT0002</code>), and so does a shift count that is negative or not less than the width
+of <code>T</code>.</li>
+<li><strong>Floating-point elements</strong> are computed as the scalar operators compute them, <code>%</code> as
+<code>fmod</code>. <code>abs()</code> takes an element's sign away — a NaN stays as it is —, <code>sqrt()</code> is its square root, and
+<code>a.fma(b, c)</code> is <code>a * b + c</code> rounded once in every element.</li>
+<li><strong><code>a.min(b)</code> and <code>a.max(b)</code></strong> give the lesser and the greater element of each pair. For
+floats they are <code>std.math</code>'s <code>min</code> and <code>max</code>: the quiet NaN with its sign clear where either
+element is NaN, and <code>-0.0</code> below <code>0.0</code>.</li>
+<li><strong>Comparisons</strong> — <code>eq ne lt le gt ge</code> — give a <code>Mask</code>, a float's as its scalar comparison
+answers. A mask combines with <code>&amp; | ^ ~</code>; <code>m.select(a, b)</code> takes the elements of <code>a</code> where
+<code>m</code> is set and those of <code>b</code> elsewhere; <code>any()</code>, <code>all()</code>, <code>none()</code>, <code>count()</code> and
+<code>first(): ?int</code>, the index of the first set element, ask it.</li>
+<li><strong>Reductions</strong> give one <code>T</code>: <code>sum()</code>, <code>product()</code>, <code>smallest()</code>, <code>largest()</code>, and for
+integers <code>and()</code>, <code>or()</code>, <code>xor()</code>. <code>sum</code>, <code>product</code>, <code>smallest</code> and <code>largest</code> combine
+neighbours level by level — element 0 with 1, 2 with 3, then the results in the same way —,
+so a sum of floats has the same bits on every target. A float reduction whose result is NaN
+gives the quiet NaN with its sign clear; <code>smallest</code> and <code>largest</code> order <code>-0.0</code> below <code>0.0</code>.
+The <code>sum</code> of integers is the exact sum, checked once against <code>T</code>: an intermediate value
+beyond the type is no overflow. The <code>product</code> of integers is checked at every step of its
+order.</li>
+</ol>
+<p>A build with <code>fastMath</code> (<a href="../../spec/15-project/">15</a>) promises neither the order of rule 7 for floats
+nor the NaN and zero rules.</p>
 <h2 id="iteration">Iteration<a class="heading-anchor" href="#iteration" aria-label="Link to this section">#</a></h2>
 <p>The protocol <code>for</code> walks (design 10 B6) is <code>std.core</code>'s; the prelude passes <code>Iterator</code>,
 <code>Iterable</code> and <code>FromIterator</code> on.</p>
@@ -1749,6 +1794,7 @@ run inside <code>comptime</code> only; a call the program would make at run time
 <li class="level-2"><a href="#2-the-format-language">2. The format language</a></li>
 <li class="level-2"><a href="#numbers">Numbers</a></li>
 <li class="level-3"><a href="#stdmath-clamp-a-chars-code-point">std.math, clamp, a char's code point</a></li>
+<li class="level-2"><a href="#vectors">Vectors</a></li>
 <li class="level-2"><a href="#iteration">Iteration</a></li>
 <li class="level-3"><a href="#parsing">Parsing</a></li>
 <li class="level-2"><a href="#answer-forms-and-the-panic-rule">Answer forms and the panic rule</a></li>
