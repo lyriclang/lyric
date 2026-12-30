@@ -247,6 +247,7 @@ error[LYR-SEM0248]: 'Particle' is not 'Plain': its 'name' is a 'string'
 A type of another package is given the trait by a block, and a generic type under a bound:
 
 ```lyric
+struct Vendor { id: int }      // a type of another package
 extend Vendor :: [Plain] { }
 
 struct Pair<T> { first: T, second: T }

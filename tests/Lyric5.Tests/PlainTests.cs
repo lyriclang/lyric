@@ -209,7 +209,7 @@ public class PlainTests
     /// builds as before.</summary>
     [Theory]
     [InlineData("struct Plain { x: int }\nfn f(p: Plain): int { return p.x; }")]
-    [InlineData("interface Plain { fn name(): string; }\nstruct S :: [Plain] { s: string\n    fn name(): string { return this.s; } }")]
+    [InlineData("interface Plain { fn name(): string; }\nstruct S :: [Plain] { s: string,\n    fn name(): string { return this.s; } }")]
     public void An_own_type_of_the_name_comes_first(string declarations)
     {
         var (exit, error) = Build(declarations);
