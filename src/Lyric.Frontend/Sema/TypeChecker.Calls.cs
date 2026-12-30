@@ -509,6 +509,25 @@ public sealed partial class TypeChecker
             { NameSpan = call.Callee is MemberExpr m ? m.MemberSpan : call.Callee.Span };
     }
 
+    /// <summary><c>f(a &lt; b, c &gt; (d))</c> is a call of <c>a</c> with type arguments (02 §7 rule 1):
+    /// the message says how it was read, and where it is two comparisons — more than one type
+    /// argument — offers the parentheses that make the first one a comparison again.</summary>
+    private LyrType ReportReadAsTypeArguments(CallExpr call, LyrType calleeType, TypeNode[] read)
+    {
+        // the comparison begins where the call does and ends with the first type argument; behind an
+        // operator the parentheses would take too little, '(x + a < b)' being meant
+        var note = read is [NamedType { TypeArguments.Length: 0 } or ArrayType, _, ..]
+            && _comp.TextOf(new Span(call.Span.File, 0, call.Span.Start)).TrimEnd() is [.., '(' or ',' or '[' or '{' or '=']
+            && new Span(call.Span.File, call.Span.Start, read[0].Span.End) is var comparison
+                ? DiagnosticNote.Suggest("to compare, put the comparison in parentheses",
+                    new Replacement(comparison, $"({_comp.TextOf(comparison)})", Applicability.NeedsReview))
+                : DiagnosticNote.Help("where '<' compares, put the comparison in parentheses");
+        _de.Report("LYR-SEM0013", Severity.Error, call.Span,
+            $"'{TypeFacts.Display(calleeType)}' is not callable — '<' … '>' before '(' is read as the type arguments of a call",
+            note);
+        return LyrType.Error;
+    }
+
     /// <summary>The names of a callee written as a path, <c>geo.Shape.Rect</c>; <c>null</c> for anything else.</summary>
     private static string[]? NamePath(Expr callee) => callee switch
     {
@@ -880,7 +899,9 @@ public sealed partial class TypeChecker
                     CheckExpr(a, scope, new FnType([.. lambda.Parameters.Select(_ => LyrType.Error)], LyrType.Error));
                 else CheckOrphanArgument(a, scope);
             if (calleeType.IsError) return LyrType.Error;
-            return Report(call.Span, "LYR-SEM0013", $"'{TypeFacts.Display(calleeType)}' is not callable");
+            if (call.TypeArguments is not { Length: > 0 } read)
+                return Report(call.Span, "LYR-SEM0013", $"'{TypeFacts.Display(calleeType)}' is not callable");
+            return ReportReadAsTypeArguments(call, calleeType, read);
         }
 
         var fsym = TargetSymbol(call.Callee) as FunctionSymbol;
@@ -985,6 +1006,8 @@ public sealed partial class TypeChecker
         if (inferable.Length > 0)
         {
             map ??= new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+            if (fsym is { Generics: [var first, ..] } && _givenTypeArgument.TryGetValue(call, out var fixedArgument))
+                map[first] = fixedArgument;
 
             // Explicitly written type arguments ('f<int>()') bind FIRST. The inference then runs
             // unchanged and only fills what is still open: 'UnifyInfer' uses 'TryAdd' and therefore
