@@ -212,6 +212,10 @@ public sealed record FnType(LyrType[] Parameters, LyrType Return) : LyrType
     /// larger one, never the reverse.</summary>
     public LyrType[] Throws { get; init; } = [];
 
+    /// <summary>The annotation the type was written as, for a change offered there. No part of
+    /// the type.</summary>
+    public FunctionType? Written { get; init; }
+
     /// <summary>Which parameters take a place, by position; empty when
     /// none does. Part of the type's identity: <c>fn(&amp;int) -&gt; void</c> is not
     /// <c>fn(int) -&gt; void</c>.</summary>

@@ -364,9 +364,10 @@ public sealed partial class TypeChecker
         if (KeepsMore(from, to) && _comp.HoldsBorrowsIn(expr.Span.File))
         {
             if (_probing) return false;
-            _de.Report("LYR-SEM0246", Severity.Error, expr.Span,
+            _de.Report(new Diagnostic("LYR-SEM0246", Severity.Error, expr.Span,
                 "this function may keep a view it is handed, and a function of this type promises not to: "
-                + "write 'keep' before that parameter in the function type, or keep a copy inside");
+                + "write 'keep' before that parameter in the function type, or keep a copy inside",
+                SayItInTheFunctionType(from, to)));
             return true;
         }
         if (Clash(from, to) is { } readOnly && _comp.HoldsBorrowsIn(expr.Span.File))

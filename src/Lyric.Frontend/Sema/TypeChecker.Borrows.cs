@@ -55,8 +55,25 @@ public sealed partial class TypeChecker
             });
     }
 
+    /// <summary>'keep' before each parameter of the function type a value is handed to, where
+    /// the value may keep what it is handed there.</summary>
+    private DiagnosticNote[]? SayItInTheFunctionType(LyrType from, LyrType to)
+    {
+        while (to is Optional optional) to = optional.Inner;
+        while (from is Optional held) from = held.Inner;
+        if (from is not FnType given || to is not FnType { Written: { } written }) return null;
+        var notes = written.Parameters
+            .Where((type, i) => i < given.Kept.Length && given.Kept[i] && !(i < written.Kept.Length && written.Kept[i])
+                                && !(i < written.Places.Length && written.Places[i]) && type.Span.File.IsValid)
+            .Where(type => _comp.HoldsBorrowsIn(type.Span.File))
+            .Select(type => DiagnosticNote.Suggest("say 'keep' in the function type",
+                new Replacement(new Span(type.Span.File, type.Span.Start, type.Span.Start), "keep ", Applicability.NeedsReview)))
+            .ToArray();
+        return notes.Length > 0 ? notes : null;
+    }
+
     /// <summary>The change that makes the interface promise what the implementation does: 'keep'
-    /// before the parameter in its signature.</summary>
+    /// before the parameter in its signature, or 'keep this'.</summary>
     private DiagnosticNote[]? SayItInTheInterface(FunctionDecl promised, FunctionDecl found)
     {
         var notes = promised.Parameters.Zip(found.Parameters)
@@ -65,8 +82,11 @@ public sealed partial class TypeChecker
             .Select(pair => DiagnosticNote.Suggest($"say 'keep {pair.First.Name}' in the interface's signature",
                 new Replacement(new Span(pair.First.NameSpan.File, pair.First.NameSpan.Start, pair.First.NameSpan.Start),
                     "keep ", Applicability.NeedsReview)))
-            .ToArray();
-        return notes.Length > 0 ? notes : null;
+            .ToList();
+        if (found.Keeps is { This: true } && promised.Keeps is not { This: true } && promised.NameSpan.File.IsValid
+            && _comp.HoldsBorrowsIn(promised.NameSpan.File) && BorrowAnalyzer.KeepThis(promised) is { } receiver)
+            notes.Add(receiver);
+        return notes.Count > 0 ? notes.ToArray() : null;
     }
 
     /// <summary>An implementation writes through no view its interface only hands it to read, and
@@ -113,6 +133,8 @@ public sealed partial class TypeChecker
 
     private bool MayHoldView(LyrType type, HashSet<TypeSymbol> seen) => type switch
     {
+        // a C function pointer is an address: it captures nothing
+        FnType { IsC: true } => false,
         SliceOf or FnType or TypeParamType or AssocOf => true,
         Optional optional => MayHoldView(optional.Inner, seen),
         TupleOf tuple => tuple.Elements.Any(e => MayHoldView(e, seen)),

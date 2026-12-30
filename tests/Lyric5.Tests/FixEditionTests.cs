@@ -46,16 +46,100 @@ public class FixEditionTests
         Assert.DoesNotContain("edition", Text(dir, "lyric.toml"));
     }
 
+    private const string Keeping = "pub class Store { var held: ?Slice<int> = null,\n"
+        + "    fn put(xs: Slice<int>): void { this.held = xs; }\n}\n"
+        + "fn middle(s: Store, xs: Slice<int>): void { s.put(xs); }\n"
+        + "pub fn outer(s: Store, xs: Slice<int>): void { middle(s, xs); }\n"
+        + "interface Sink { fn take(xs: Slice<int>): void; }\n"
+        + "class Kept :: [Sink] { var held: ?Slice<int> = null,\n"
+        + "    fn take(xs: Slice<int>): void { xs[0] = 1; this.held = xs; }\n}\n"
+        + "class Cell { var shown: Slice<int>,\n"
+        + "    fn keepIn(c: Holder): void { c.cell = this; }\n}\n"
+        + "class Holder { var cell: ?Cell = null, }\n"
+        + "fn run(f: fn(Slice<int>) -> void, xs: Slice<int>): void { }\n"
+        + "fn wire(s: Store): void { let f: fn(Slice<int>) -> void = (xs: Slice<int>) => s.put(xs); }\n"
+        + "fn main(): void { }\n";
+
     [Fact]
-    public void With_an_error_left_the_changes_stay_and_the_edition_does_not_move()
+    public void Keep_is_written_along_the_calls_into_interfaces_and_function_types()
     {
-        const string source = Source + "class Store { var held: Slice<int>, }\nfn hold(s: Store, xs: Slice<int>): void { s.held = xs; }\n";
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", Keeping));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        var written = Text(dir, "src/main.lyr");
+        Assert.Contains("fn put(keep xs: Slice<int>)", written);
+        Assert.Contains("fn middle(s: Store, keep xs: Slice<int>)", written);
+        Assert.Contains("pub fn outer(s: Store, keep xs: Slice<int>)", written);
+        Assert.Contains("fn take(keep xs: Slice<mut int>): void; }", written);
+        Assert.Contains("fn take(keep xs: Slice<mut int>): void { xs[0] = 1;", written);
+        Assert.Contains("fn(keep Slice<int>) -> void = (keep xs: Slice<int>) =>", written);
+        Assert.Contains("1 of them in 'pub' signatures", error);
+
+        var again = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+        Assert.True(again.Exit == 0, again.Out + again.Err);
+        Assert.Equal(written, Text(dir, "src/main.lyr"));
+    }
+
+    // the interface is std's: its signature stays, and no 'keep' is written under it
+    [Fact]
+    public void Another_packages_interface_keeps_its_message()
+    {
+        const string source = "import std.io { Writer, IoError };\nimport std.task { Cancelled };\n\n"
+            + "class Held :: [Writer] { var last: ?Slice<uint8> = null,\n"
+            + "    mut fn write(from: Slice<uint8>): int throws [IoError, Cancelled] { this.last = from; return from.length(); }\n}\n"
+            + "fn main(): void { }\n";
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", source));
 
         var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
 
         Assert.True(exit == 1, output + error);
         Assert.Contains("LYR-SEM0246", error);
+        Assert.DoesNotContain("keep from", Text(dir, "src/main.lyr"));
+    }
+
+    [Fact]
+    public void A_c_function_pointer_is_never_borrowed_and_a_function_value_is()
+    {
+        const string source = "type Hook = extern \"C\" fn(int) -> void;\n"
+            + "struct Pair { var hook: Hook, }\n"
+            + "class Store { var c: ?Hook = null, var pair: ?Pair = null, var run: ?fn(int) -> void = null, }\n"
+            + "fn c(s: Store, hook: Hook, more: ?Hook, pair: Pair): void { s.c = hook; s.c = more; s.pair = pair; }\n"
+            + "fn lyr(s: Store, run: fn(int) -> void): void { s.run = run; }\n"
+            + "fn main(): void { }\n";
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", source));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        var written = Text(dir, "src/main.lyr");
+        Assert.Contains("fn c(s: Store, hook: Hook, more: ?Hook, pair: Pair)", written);
+        Assert.Contains("fn lyr(s: Store, keep run: fn(int) -> void)", written);
+    }
+
+    [Fact]
+    public void Plain_fix_writes_no_keep()
+    {
+        var dir = Package(("lyric.toml", AppManifest + "edition = \"5.4\"\n"), ("src/main.lyr", Keeping));
+
+        var (exit, output, error) = RunRaw("fix", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 1, output + error);
+        Assert.Equal(Keeping, Text(dir, "src/main.lyr").ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void With_an_error_left_the_changes_stay_and_the_edition_does_not_move()
+    {
+        const string source = Source + "class Reader { var bytes: Slice<int>, fn take(): Slice<int> { return this.bytes[0..1]; } }\n"
+            + "fn again(r: Reader): void { let a = [1, 2]; var head = a[0..2]; head[0] = 5; head = r.take(); }\n";
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", source));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("LYR-SEM0247", error);
         Assert.Contains("write 'edition = \"5.4\"' under [package] yourself", error);
         Assert.Contains("fn zero(xs: Slice<mut int>)", Text(dir, "src/main.lyr"));
         Assert.DoesNotContain("edition", Text(dir, "lyric.toml"));

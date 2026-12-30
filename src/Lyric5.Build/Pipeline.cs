@@ -124,7 +124,7 @@ public static class Pipeline
             StdlibRoot = StdlibRoot, PackageRoots = project.PackageRoots,
             EmbedMissing = EmbedMissing(project.Graph),
             PackageDependencies = project.DeclaredDependencies,
-            PackageEditions = project.PackageEditions,
+            PackageEditions = project.PackageEditions, FollowKeeps = project.AsEdition is not null,
             PackageTestRoots = project.TestRoot is { } tests ? new Dictionary<string, string> { [project.Name] = tests } : null,
             PackageGenRoots = GenRoots(project),
             PackageBindingRoots = Bindings.Roots(project, target),
@@ -1063,6 +1063,7 @@ public static class Pipeline
             options = options with
             {
                 PackageEditions = new Dictionary<string, string>(options.PackageEditions!, StringComparer.Ordinal) { [package.Name] = asEdition },
+                FollowKeeps = true,
             };
         return SourceCompiler.CheckProject(SourcesOf(package.Manifest!), options);
     }

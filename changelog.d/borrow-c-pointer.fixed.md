@@ -1,0 +1,1 @@
+- A parameter of an `extern "C" fn` type is not borrowed: a C function pointer captures nothing.

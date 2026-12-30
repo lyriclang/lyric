@@ -25,16 +25,70 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     /// the lambdas in it.</summary>
     private HashSet<Node> _borrowable = new(ReferenceEqualityComparer.Instance);
     private bool _thisBorrowed;
+    private FunctionDecl? _function;
     private Dictionary<FunctionDecl, ExtendDecl>? _blocks;
     private bool _reporting;
     private bool _changed;
+    /// <summary>With <see cref="Compilation.FollowKeeps"/>: the parameters and receivers a
+    /// <c>keep</c> is about to be written on, which their callers are told of at once.</summary>
+    private readonly HashSet<Node> _assumed = new(ReferenceEqualityComparer.Instance);
+    private bool _assuming;
+    private bool _assumedMore;
+    /// <summary>The methods that answer an interface of another package: their signature is that
+    /// interface's, and no <c>keep</c> is offered in it.</summary>
+    private readonly HashSet<FunctionDecl> _foreignBound = new(ReferenceEqualityComparer.Instance);
 
     public void Run()
+    {
+        FindForeignBound();
+        // what a caller has to keep follows from what its callee will: found first, then said
+        if (compilation.FollowKeeps)
+        {
+            _assuming = true;
+            do
+            {
+                _assumedMore = false;
+                Modules();
+            } while (_assumedMore);
+            _assuming = false;
+        }
+        Modules();
+    }
+
+    private void Modules()
     {
         foreach (var module in compilation.Modules)
         {
             if (compilation.IsCached(module) || compilation.EditionOf(module) == Editions.Five) continue;
             foreach (var declaration in compilation.AstOf(module).Declarations) Declaration(declaration);
+        }
+    }
+
+    private void FindForeignBound()
+    {
+        foreach (var module in compilation.Modules)
+        {
+            if (compilation.EditionOf(module) == Editions.Five) continue;
+            var package = Compilation.PackageOf(module);
+            var own = new HashSet<Node>(compilation.Modules.Where(m => Compilation.PackageOf(m) == package)
+                .SelectMany(m => compilation.AstOf(m).Declarations), ReferenceEqualityComparer.Instance);
+            foreach (var declaration in compilation.AstOf(module).Declarations)
+            {
+                var (faces, methods) = declaration switch
+                {
+                    ClassDecl c => (c.Interfaces, c.Members.OfType<FunctionDecl>()),
+                    StructDecl s => (s.Interfaces, s.Members.OfType<FunctionDecl>()),
+                    EnumDecl e => (e.Interfaces, e.Methods),
+                    ExtendDecl x => (x.Interfaces, x.Methods),
+                    _ => ([], Enumerable.Empty<FunctionDecl>()),
+                };
+                foreach (var face in faces)
+                    if ((binding.Resolve(face) is ImportBindingSymbol import ? import.Target : binding.Resolve(face))
+                        is TypeSymbol { Declaration: InterfaceDecl asked } && !own.Contains(asked))
+                        foreach (var method in methods)
+                            if (asked.Members.Any(m => m.Name == method.Name))
+                                _foreignBound.Add(method);
+            }
         }
     }
 
@@ -49,6 +103,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     private void Function(FunctionDecl function)
     {
         if (function.Body is not { } body) return;
+        _function = function;
         _locals.Clear();
         _borrowable = new HashSet<Node>(function.Parameters.Where(p => !p.IsKept), ReferenceEqualityComparer.Instance);
 
@@ -63,6 +118,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         } while (_changed);
         _reporting = true;
         Walk(body);
+        _reporting = false;
     }
 
     private void Walk(Node node)
@@ -192,7 +248,8 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
             return;
         }
         KeptTypes(call, callee);
-        if (callee.Keeps is { This: true } && call.Callee is MemberExpr receiver && OriginOf(receiver.Target) is { } held)
+        if ((callee.Keeps is { This: true } || _assumed.Contains(callee)) && call.Callee is MemberExpr receiver
+            && OriginOf(receiver.Target) is { } held)
             Kept(receiver.Target, held, $"'{callee.Name}', which keeps its receiver");
         for (var i = 0; i < call.Arguments.Length; i++)
         {
@@ -200,7 +257,7 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
             var parameter = written is null
                 ? callee.Parameters.ElementAtOrDefault(i) ?? callee.Parameters.LastOrDefault(p => p.IsEllipsis)
                 : callee.Parameters.FirstOrDefault(p => p.Name == written);
-            if (parameter is { IsKept: true } && OriginOf(call.Arguments[i]) is { } origin)
+            if (parameter is not null && (parameter.IsKept || _assumed.Contains(parameter)) && OriginOf(call.Arguments[i]) is { } origin)
                 Kept(call.Arguments[i], origin, $"the parameter 'keep {parameter.Name}' of '{callee.Name}'");
             // an interface value is a heap value nothing follows: who holds it holds the view
             else if (parameter is not null && IsInterfaceType(parameter.Type) && OriginOf(call.Arguments[i]) is { } boxed)
@@ -269,9 +326,26 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     private void Kept(Expr value, string origin, string where)
     {
         if (!_reporting) return;
+        if (_assuming)
+        {
+            Assume(origin);
+            return;
+        }
         var from = origin == "this" ? "the receiver" : $"the parameter '{origin}'";
         de.Report(new Diagnostic("LYR-SEM0246", Severity.Error, value.Span,
             $"this view is borrowed from {from} — it cannot be kept in {where}", WaysOut(value, origin)));
+    }
+
+    /// <summary>The <c>keep</c> the run would offer for a view of <paramref name="origin"/>.</summary>
+    private void Assume(string origin)
+    {
+        if (_function is not { } function || _foreignBound.Contains(function)) return;
+        if (origin == "this")
+        {
+            if (KeepThis(function) is not null) _assumedMore |= _assumed.Add(function);
+        }
+        else if (_borrowable.OfType<Param>().FirstOrDefault(p => p.Name == origin) is { IsPlace: false } parameter)
+            _assumedMore |= _assumed.Add(parameter);
     }
 
     /// <summary>What to do about it, each as a change: say 'keep' where the parameter is declared,
@@ -279,11 +353,20 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     private DiagnosticNote[] WaysOut(Expr value, string origin)
     {
         var notes = new List<DiagnosticNote>();
-        if (_borrowable.OfType<Param>().FirstOrDefault(p => p.Name == origin) is { IsPlace: false, NameSpan.File.IsValid: true } parameter)
+        if (_function is { } bound && _foreignBound.Contains(bound))
+        {
+            // the signature is another package's: only a copy is a way out
+        }
+        else if (_borrowable.OfType<Param>().FirstOrDefault(p => p.Name == origin) is { IsPlace: false, NameSpan.File.IsValid: true } parameter)
             notes.Add(DiagnosticNote.Suggest(
                 $"say 'keep {origin}' in the signature: the caller then hands a view that may be kept",
                 new Replacement(new Span(parameter.NameSpan.File, parameter.NameSpan.Start, parameter.NameSpan.Start),
                     "keep ", Applicability.NeedsReview)));
+        else if (_borrowable.OfType<LambdaParam>().FirstOrDefault(p => p.Name == origin) is { IsPlace: false, Implicit: false, NameSpan.File.IsValid: true } own)
+            notes.Add(DiagnosticNote.Suggest($"say 'keep {origin}' at the lambda's parameter",
+                new Replacement(new Span(own.NameSpan.File, own.NameSpan.Start, own.NameSpan.Start), "keep ", Applicability.NeedsReview)));
+        if (origin == "this" && _function is { } method && KeepThis(method) is { } receiver)
+            notes.Add(receiver);
         if (value is IdentifierExpr or MemberExpr or IndexExpr && value.Span.File.IsValid
             && types.TypeOf(value) is SliceOf view && !mayHoldView(view.Element))
             notes.Add(DiagnosticNote.Suggest("or keep a copy: '.iter().toArray()'",
@@ -294,6 +377,21 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
                 ? "say 'keep this' after the return type, or keep a copy of what it shows"
                 : "keep a copy of what the view shows instead"));
         return [.. notes];
+    }
+
+    /// <summary>'keep this' in a signature: after the return type, or before the body where none
+    /// is written. Null where a <c>keep</c> clause is there already, or there is no place.</summary>
+    internal static DiagnosticNote? KeepThis(FunctionDecl method)
+    {
+        if (method.Keeps is not null) return null;
+        var (span, text) = method.ReturnType is { Span.File.IsValid: true } returned
+            ? (new Span(returned.Span.File, returned.Span.End, returned.Span.End), " keep this")
+            : method is { Throws: null, Body.Span.File.IsValid: true }
+                ? (new Span(method.Body.Span.File, method.Body.Span.Start, method.Body.Span.Start), "keep this ")
+                : (default, "");
+        return text.Length == 0 ? null
+            : DiagnosticNote.Suggest("say 'keep this' in the signature: the caller then hands a receiver that may be kept",
+                new Replacement(span, text, Applicability.NeedsReview));
     }
 
     private void Note(Node local, string origin)

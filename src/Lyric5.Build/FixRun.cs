@@ -35,6 +35,8 @@ public static class FixRun
         {
             results = [.. checks.Select(check => check())];
             var fixes = SafeFixes(results, ours, alsoTake);
+            if (alsoTake is not null && fixes.Count > 0 && pass == MigrationPasses)
+                error.WriteLine($"lyric fix: stopped after {MigrationPasses} passes with changes still to make; run it again");
             if (fixes.Count == 0 || pass == (alsoTake is null ? Passes : MigrationPasses) || refused) break;
             foreach (var (path, list) in fixes.OrderBy(f => f.Key, StringComparer.Ordinal))
             {

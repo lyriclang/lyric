@@ -97,8 +97,15 @@ public static partial class Program
 
         // moving to the next edition takes the changes it asks for, which in any other run are
         // the reader's to decide
+        var source = Path.Combine(root, "src");
+        var before = KeepsWritten(source);
         var exit = FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error,
-            (code, change) => change.Text == "mut " && code is "LYR-SEM0019" or "LYR-SEM0247" or "LYR-SEM0156");
+            (code, change) => change.Text == "mut " && code is "LYR-SEM0019" or "LYR-SEM0247" or "LYR-SEM0156"
+                              || change.Text is "keep " or " keep this" or "keep this " && code is "LYR-SEM0246");
+        var after = KeepsWritten(source);
+        if (after.All > before.All)
+            Console.Error.WriteLine($"       Added {after.All - before.All} 'keep', {after.Public - before.Public} of them in 'pub' signatures: "
+                + "those are a promise to callers outside, worth reading");
         // the manifest last: with errors left the package stays in the edition it builds in
         if (dryRun)
             Console.Error.WriteLine($"       The edition is set to {nextEdition} once no error is left");
@@ -108,6 +115,39 @@ public static partial class Program
             Console.Error.WriteLine($"       The edition stays as it was while errors are left; "
                 + $"write 'edition = \"{nextEdition}\"' under [package] yourself to see them in the editor");
         return exit;
+    }
+
+    /// <summary>How many <c>keep</c> the sources under <paramref name="directory"/> say, and how
+    /// many of them in a <c>pub</c> declaration.</summary>
+    private static (int All, int Public) KeepsWritten(string directory)
+    {
+        var all = 0;
+        var exported = 0;
+        if (!Directory.Exists(directory)) return (all, exported);
+        foreach (var path in Directory.EnumerateFiles(directory, "*.lyr", SearchOption.AllDirectories))
+        {
+            var sources = new Lyric.Core.SourceManager();
+            var module = Lyric.Parsing.ParsedModule.Parse(sources, sources.AddVirtual(path, File.ReadAllText(path)),
+                new Lyric.Core.DiagnosticEngine(sources));
+            Count(module.Ast, false);
+        }
+        return (all, exported);
+
+        void Count(Lyric.AST.Node node, bool isPublic)
+        {
+            isPublic |= node is Lyric.AST.FunctionDecl { Visibility: Lyric.AST.VisibilityWord.Pub }
+                or Lyric.AST.InterfaceDecl { Visibility: Lyric.AST.VisibilityWord.Pub };
+            var here = node switch
+            {
+                Lyric.AST.Param { IsKept: true } or Lyric.AST.LambdaParam { IsKept: true } => 1,
+                Lyric.AST.FunctionDecl { Keeps.This: true } => 1,
+                Lyric.AST.FunctionType type => type.Kept.Count(kept => kept),
+                _ => 0,
+            };
+            all += here;
+            if (isPublic) exported += here;
+            foreach (var child in Lyric.AST.AstChildren.Of(node)) Count(child, isPublic);
+        }
     }
 
     /// <summary>Writes the edition into <c>[package]</c>.</summary>

@@ -152,6 +152,10 @@ public sealed class Compilation
     /// package map was provided.</summary>
     public IReadOnlyDictionary<string, string>? PackageEditions { get; init; }
 
+    /// <summary>Whether the borrow rules take a parameter they would have 'keep' for one that has
+    /// it, and say what follows for its callers in the same run: <c>lyric fix --edition</c>.</summary>
+    public bool FollowKeeps { get; init; }
+
     /// <summary>The edition <paramref name="module"/> is read in: its package's, the toolchain's
     /// for <c>std</c>, <see cref="Editions.Default"/> for a file outside every package.</summary>
     /// <summary>Whether what this file writes is held to the signatures the borrow rules read —

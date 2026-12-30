@@ -145,7 +145,7 @@ public static class SourceCompiler
                 Library = options.Library,
                 WarnNative = options.WarnDeps,
                 PackageDependencies = options.PackageDependencies,
-                PackageEditions = options.PackageEditions,
+                PackageEditions = options.PackageEditions, FollowKeeps = options.FollowKeeps,
                 KnownPackages = options.PackageRoots?.Keys.ToHashSet(StringComparer.Ordinal),
                 KnownLengths = options.KnownLengths,
                 SkipCachedImports = packageSeed is not null,
@@ -804,7 +804,7 @@ public static class SourceCompiler
                 },
                 WarnNative = options.WarnDeps,
                 PackageDependencies = options.PackageDependencies,
-                PackageEditions = options.PackageEditions,
+                PackageEditions = options.PackageEditions, FollowKeeps = options.FollowKeeps,
                 KnownPackages = options.PackageRoots?.Keys.ToHashSet(StringComparer.Ordinal),
                 KnownLengths = options.KnownLengths,
                 ModuleOnDisk = ModuleProbe(options),
@@ -1182,6 +1182,9 @@ public sealed record CompilerOptions
 
     /// <summary>The edition of each package, by its name (<see cref="Compilation.EditionOf"/>).</summary>
     public IReadOnlyDictionary<string, string>? PackageEditions { get; init; }
+
+    /// <summary><see cref="Lyric.Resolver.Compilation.FollowKeeps"/>.</summary>
+    public bool FollowKeeps { get; init; }
 
     /// <summary>The name the binary writes for each directory its sources lie in, as
     /// the build hands the C compiler its <c>-ffile-prefix-map</c>: what <c>@callerFile</c> gives
