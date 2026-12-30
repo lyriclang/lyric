@@ -35,7 +35,7 @@ checker changed for this document; the class of each table is also in code
 
 | | Module | Program | Cache | Constant | Total |
 |---|---:|---:|---:|---:|---:|
-| `TypeChecker` | 8 | 5 | 41 | 4 | 58 |
+| `TypeChecker` | 8 | 5 | 42 | 4 | 59 |
 | `TypeResult` | 65 | 11 | 1 | 1 | 78 |
 
 
@@ -66,6 +66,7 @@ classes (below).
 | `_argumentMarks` | Cache |  | the address marks that are arguments of a call; filled when the call is met, read while its arguments are checked. |
 | `_operatorTarget` | Cache |  | hand-off from desugar to the immediately following CheckExpr(meant); keys are freshly created nodes (belong to |
 | `_typedReceiver` | Cache |  | same hand-off pattern as _operatorTarget; fresh nodes. |
+| `_givenTypeArgument` | Cache |  | hand-off from a desugar to the CheckExpr of the call it wrote; fresh nodes. |
 | `_calleePosition` | Cache |  | per-node mark set immediately before CheckExpr(callee) and consulted during that check |
 | `_callOfCallee` | Cache |  | lookup context for the current call; read only while the callee is being checked |
 | `_askable` | Cache |  | lexically scoped stack-like state. |
@@ -752,6 +753,14 @@ Written by `CheckAssign` for a plain `=` — the target and every member and ele
 - Writers: Calls:524 (`Type(...)` factory), Calls:729, Operators:279 and :466, Stmt:706 (for-in iterator member), Stmt:741.
 - Readers: Members:19.
 - Class: c - same hand-off pattern as `_operatorTarget`; fresh nodes.
+- Cross-module writes: none.
+
+#### _givenTypeArgument
+- Declared: Operators, beside `DesugarToFreeCall`, `Dictionary<CallExpr, LyrType>`
+- Key/Value: a call the compiler wrote -> the type argument it is given instead of inferring it.
+- Writers: `DesugarToFreeCall`, right before `CheckExpr(call)`.
+- Readers: the inference of that call's type arguments (Calls).
+- Class: c - hand-off from a desugar to the check of the node it made; the key is a fresh node, never read after that call is checked.
 - Cross-module writes: none.
 
 #### _calleePosition

@@ -429,6 +429,10 @@ lifetimes:
   allocation (`calloc`), deallocation (`free`), and overlap-safe byte copying (`memmove`).
 - **Safe array/slice pointers**: `xs.asPtr()` and `slice.asPtr()` obtain a `Ptr<T>` without `unsafe`
   (the array must stay alive as long as C uses the pointer; Lyric's collector is non-moving).
+- **`keepAlive(x)`**: holds what `x` holds up to this call, with no work at run time and without `unsafe`. A pointer
+  in a field or in raw memory (`alloc`) holds nothing, since the collector does not follow it, and an array whose last
+  use stands before C's last use of its pointer may be collected in between. Take the pointer, use it, then say
+  `keepAlive(xs)`. It takes any value that refers to something: a view, a `string`, an object, a closure, a struct.
 - **Equality & hashing**: `Ptr<T>` conforms to `Equatable & Hashable`, so pointers can be compared
   with `==` and used as keys in `Map` or `Set`.
 

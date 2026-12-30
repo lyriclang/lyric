@@ -5406,6 +5406,8 @@ summary = "A call `f(…)` whose callee is not a function value: a number, a fie
 explanation = '''
 Only functions, methods and function values are called. `T(…)` on a type is short for `T.new(…)` and needs that factory; a struct or class is otherwise built with its initializer `T { … }`.
 
+`<` and `>` before a `(` are read as the type arguments of a call where only what a type holds stands between them: `f(a < b, c > (d))` calls `a`. Where two comparisons are meant, put the first in parentheses, `f((a < b), c > (d))`.
+
 Call a function, build the value with `T { … }`, or declare `static fn new`.
 '''
 wrong = '''

@@ -175,13 +175,15 @@ public static partial class Program
             if (whole && Pipeline.CheckTogether(programs, profile, target, DisplayVersion(), Console.Error) is { } together)
                 exit = together;
             else
-            {
-                // every program said, the first that fails deciding the exit
-                foreach (var program in programs)
-                    exit = Math.Max(exit, Pipeline.CheckProgram(program, profile, target, DisplayVersion(), Console.Error));
-                // the whole package: its library too
-                if (whole) exit = Math.Max(exit, Pipeline.CheckLibraryBeside(programs[0], profile, target, Console.Error));
-            }
+                // one command, one count of what is over the limit
+                Lyric.Core.DiagnosticEngine.WithOneCount(Console.Error, () =>
+                {
+                    // every program said, the first that fails deciding the exit
+                    foreach (var program in programs)
+                        exit = Math.Max(exit, Pipeline.CheckProgram(program, profile, target, DisplayVersion(), Console.Error));
+                    // the whole package: its library too
+                    if (whole) exit = Math.Max(exit, Pipeline.CheckLibraryBeside(programs[0], profile, target, Console.Error));
+                });
             if (exit == 0) Finished(profile, clock, []);
             return exit;
         }

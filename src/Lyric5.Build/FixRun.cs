@@ -20,8 +20,10 @@ public static class FixRun
     /// <param name="checks">The front end on each program of the package, or on the library.</param>
     /// <param name="ours">Whether a file is the package's own: a dependency's and std's are not changed.</param>
     /// <param name="root">What the paths said are relative to.</param>
+    /// <param name="together">The front end on all of them at once, or null where that would not say
+    /// what they say (<see cref="Pipeline.ReadTogether"/>).</param>
     public static int Run(IReadOnlyList<Func<CompileResult>> checks, Func<string, bool> ours, string root, bool dryRun,
-        TextWriter output, TextWriter error)
+        TextWriter output, TextWriter error, Func<CompileResult?>? together = null)
     {
         var events = Lyric.Core.Rendering.RenderStyle.Current.Events;
         var changed = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -29,8 +31,16 @@ public static class FixRun
         List<CompileResult> results;
         for (var pass = 0; ; pass++)
         {
-            results = [.. checks.Select(check => check())];
+            var joint = together?.Invoke();
+            results = joint is null ? [.. checks.Select(check => check())] : [joint];
             var fixes = SafeFixes(results, ours);
+            // where errors stand in one compilation, no program in it was linted: before the run
+            // ends on them, and before a dry run shows its one pass, each is asked by itself
+            if (joint is { Diagnostics.HasErrors: true } && (fixes.Count == 0 || dryRun))
+            {
+                results = [.. checks.Select(check => check())];
+                fixes = SafeFixes(results, ours);
+            }
             if (fixes.Count == 0 || pass == Passes || refused) break;
             foreach (var (path, list) in fixes.OrderBy(f => f.Key, StringComparer.Ordinal))
             {
@@ -70,7 +80,10 @@ public static class FixRun
             clean &= result.Ok;
         }
         // one command, one count of what is over the limit
-        DiagnosticEngine.RenderTogether(results.Select(r => r.Diagnostics), error);
+        DiagnosticEngine.WithOneCount(error, () =>
+        {
+            foreach (var result in results) result.Render(error);
+        });
         return clean && !refused ? 0 : 1;
     }
 
