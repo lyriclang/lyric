@@ -517,23 +517,30 @@ public sealed class DiagnosticEngine(SourceManager sourceManager)
     {
         ArgumentNullException.ThrowIfNull(output);
         var (errors, others) = Draw(output, style);
-        SayHidden(output, errors, others);
+        if (style.Said?.Keep(errors, others) != true) SayHidden(output, errors, others);
     }
 
-    /// <summary>The findings of several compilations of one command, one after the other in
-    /// <see cref="RenderStyle.Current"/>: the limit is the command's, and so is the count of what
-    /// is over it, said once at the end.</summary>
-    public static void RenderTogether(IEnumerable<DiagnosticEngine> engines, TextWriter output)
+    /// <summary>Runs <paramref name="renders"/>, which may render the findings of several
+    /// compilations of one command: the limit is the command's, and so is the count of what is over
+    /// it, said once after them.</summary>
+    public static void WithOneCount(TextWriter output, Action renders)
     {
         ArgumentNullException.ThrowIfNull(output);
-        int errors = 0, others = 0;
-        foreach (var engine in engines)
+        ArgumentNullException.ThrowIfNull(renders);
+        var said = RenderStyle.Current.Said;
+        said?.Hold();
+        try
         {
-            var hidden = engine.Draw(output, RenderStyle.Current);
-            errors += hidden.Errors;
-            others += hidden.Others;
+            renders();
         }
-        SayHidden(output, errors, others);
+        finally
+        {
+            if (said is not null)
+            {
+                var (errors, others) = said.Release();
+                SayHidden(output, errors, others);
+            }
+        }
     }
 
     private static void SayHidden(TextWriter output, int errors, int others)
