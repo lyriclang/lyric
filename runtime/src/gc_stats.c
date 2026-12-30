@@ -95,6 +95,19 @@ void lyr_gc_stats(LyrGcStats *out) {
     out->live_bytes = lyr_gc_live_bytes();
 }
 
+/* The numbers std.gc's stats() gives: the counts and the pauses are read in one go, under the
+ * guard a pause is recorded with. Collects nothing and allocates nothing. */
+LYR_RT_API LyrGcNumbers lyr_gc_numbers(void) {
+    LyrGcStats stats;
+    lyr_gc_stats(&stats);
+    return (LyrGcNumbers){
+        (int64_t)stats.collections, (int64_t)stats.young, (int64_t)stats.full,
+        (int64_t)stats.pause_total_ns, (int64_t)stats.pause_max_ns,
+        (int64_t)stats.pause_p50_ns, (int64_t)stats.pause_p99_ns,
+        (int64_t)stats.heap_bytes, (int64_t)stats.live_bytes,
+    };
+}
+
 int64_t lyr_gc_stat(int64_t which) {
     if (which == LYR_GC_STAT_RESET) {
         take_guard();

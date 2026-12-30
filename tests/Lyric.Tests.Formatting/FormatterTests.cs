@@ -173,6 +173,21 @@ public class FormatterTests
     }
 
     [Fact]
+    public void An_element_of_an_optional_tuple_is_written_as_it_was()
+    {
+        // '?.0' reads an element (spec 03 §3.3), and '.0.1' behind it arrives from the lexer as a
+        // number that is two members again.
+        Assert.Equal("""
+            fn f(t: ?((int, int), int)): void {
+                let a = t?.0?.1;
+                let b = t?.0.1;
+                let c = t?.1;
+            }
+
+            """, Format("fn f(t:?((int,int),int)):void{let a=t?.0?.1;let b=t?.0.1;let c=t?.1;}"));
+    }
+
+    [Fact]
     public void A_nested_optional_type_is_written_without_a_gap()
     {
         // '??T' is a type (design/v5/spec/03 T4 O1). The lexer hands '??' over as one token, the

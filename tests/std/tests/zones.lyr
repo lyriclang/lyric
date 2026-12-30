@@ -110,7 +110,7 @@ fn aTzifFileIsAZone(): void throws Error {
     // two zones are equal by name and kind
     assertTrue(zone == try Zone.fromTzif("Europe/Berlin", bytes[..]));
     assertTrue(zone != try cet());
-    assertTrue(Zone.utc == try Zone.fixed(Duration.ofSecs(0)));
+    assertTrue(Zone.utc == try Zone.fixed(Duration.ofSeconds(0)));
     assertEq((try Zone.fixed(Duration.ofMinutes(90))).name(), "+01:30");
     // what is no TZif
     for ((bad, said) in [

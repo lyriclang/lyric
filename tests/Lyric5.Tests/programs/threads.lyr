@@ -45,7 +45,7 @@ fn main(): void throws Error {
         println(f"failed: {e.message()}");
     }
 
-    let sleeper = Thread.spawn(() => { try sleep(Duration.ofSecs(60)); });
+    let sleeper = Thread.spawn(() => { try sleep(Duration.ofSeconds(60)); });
     try sleep(Duration.ofMillis(10));
     sleeper.cancel();
     try {

@@ -1,0 +1,1 @@
+- `t?.0` reads an element of an optional tuple and gives `null` where there is no tuple, as `?.` does for a field.

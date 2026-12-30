@@ -66,7 +66,7 @@
 import std.core { Add, Sub, Mul, Div, Rem, Neg, BitAnd, BitOr, BitXor, BitNot, Shl, Shr };
 
 /// The element types of a vector: the integers and `float32` and `float`.
-pub sealed interface Lane { }
+pub sealed interface Lane :: Plain { }
 
 /// The element types whose vectors compute in integers.
 pub sealed interface IntLane :: Lane { }
@@ -107,7 +107,7 @@ extend float32 :: FloatLane { }
 extend float :: FloatLane { }
 
 /// `N` values of the type `T`, one beside the other.
-pub struct Vec<T :: [Lane], const N: int> {
+pub struct Vec<T :: [Lane], const N: int> :: [Plain] {
     lanes: T[N],
     comptime assert(N >= 1
         && N <= 64
@@ -164,7 +164,7 @@ fn storePartialTo<T, const N: int>(a: T[N], xs: Slice<T>, at: int, mask: T[N]): 
 
 /// One truth value per element of a [Vec] of `N` elements of the type `T`: what a comparison
 /// gives.
-pub struct Mask<T :: [Lane], const N: int> {
+pub struct Mask<T :: [Lane], const N: int> :: [Plain] {
     lanes: T[N],
     comptime assert(N >= 1
         && N <= 64

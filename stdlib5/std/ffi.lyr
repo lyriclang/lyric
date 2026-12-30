@@ -527,7 +527,7 @@ pub class Library :: [Closeable] {
 ///
 /// It is borrowed: the bytes are C's, and they are valid as long as C says. [CStr.toString]
 /// copies them into a `string`. A C function that may return null returns a `?CStr`.
-pub struct CStr {
+pub struct CStr :: [Plain] {
     address: uint,
 
     /// Returns the number of bytes before the NUL.

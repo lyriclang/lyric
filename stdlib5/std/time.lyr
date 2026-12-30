@@ -90,6 +90,12 @@ pub struct Duration :: Equatable
         return Duration { ns = n * 1000000 };
     }
 
+    pub static fn ofSeconds(n: int): Duration {
+        return Duration { ns = n * 1000000000 };
+    }
+
+    /// The name of 'ofSeconds' before 5.3.
+    @Deprecated { message = "use 'ofSeconds'", replacement = "ofSeconds" }
     pub static fn ofSecs(n: int): Duration {
         return Duration { ns = n * 1000000000 };
     }
@@ -809,7 +815,7 @@ pub struct Zone {
     pub fn infoAt(at: Instant): ZoneInfo {
         if (let r = this.rules) {
             let (off, dst, abbr) = r.infoAt(at.epochSecondsFloored());
-            return ZoneInfo { offset = Duration.ofSecs(off), isDst = dst, abbreviation = abbr };
+            return ZoneInfo { offset = Duration.ofSeconds(off), isDst = dst, abbreviation = abbr };
         }
         return ZoneInfo {
             offset = Duration.ofNanos(this.off),
@@ -1693,9 +1699,9 @@ pub struct DateTime :: Display & Parse {
             kind = .Invalid,
         };
         if (let o = off) {
-            let fixed = try Zone.fixed(Duration.ofSecs(o)) catch (_: TimeError) throw ParseError {
-                kind = .Invalid,
-            };
+            let fixed = try Zone.fixed(
+                Duration.ofSeconds(o)
+            ) catch (_: TimeError) throw ParseError { kind = .Invalid };
             return DateTime { d = date, t = time, off = o * 1000000000, z = fixed };
         }
         return DateTime.of(date, time, zone);

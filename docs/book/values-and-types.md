@@ -251,6 +251,7 @@ computed in software and is many times slower than writing `a * b + c`.
 Unsuffixed numeric literals—and pure expressions built solely out of literals—do not lock themselves prematurely to `int` or `float`. Instead, Lyric adapts them to the surrounding type context:
 
 - **Target typing**: `let size: uint64 = 64 * 1024;` folds `64 * 1024` at compile time and checks that `65536` fits into `uint64` (`uint`).
+- **Through `comptime` and a value block**: the expected type reaches a literal behind `comptime` and at the end of a block, so `let half: float32 = comptime { 0.5 };` and `if (wide) { 1.0 } else { 0.5 }` under a written `float32` are `float32` too.
 - **Symmetric binary & generic adaptation**: In `max(0.0, x)` where `x` is a `float32`, or `u + 1` where `u` is a `uint8`, the untyped literal `0.0` or `1` adapts to the known operand's type regardless of whether the literal stands on the left or right.
 
 ```lyric
@@ -478,6 +479,8 @@ fn main(): void {
 ### Tuples (positional and named)
 
 A **tuple** groups two or more values of potentially different types without declaring a struct. Access elements positionally with `.0`, `.1`, … or destructure them with `let (a, b) = ...`.
+
+On a tuple that may be missing, `t?.0` reads an element and gives `null` where there is no tuple, as `a?.name` does for a field (since 5.3). A chain asks at each step: `t?.0?.name`.
 
 When you want field names for clarity—such as a coordinate pair or a function's multi-value return—you can label tuple elements in the type (`(x: int, y: int)`) and read them by name (`p.x`, `p.y`) as well as by index:
 

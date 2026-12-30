@@ -1,0 +1,124 @@
+//! The garbage collector as a program sees it: its numbers ([stats]), a collection on demand
+//! ([collect]) and a limit on its heap ([setHeapLimit]).
+//!
+//! A program needs none of this to run. The collector starts collections by itself, and the heap
+//! grows as far as the machine gives memory.
+//!
+//! # Examples
+//!
+//! ```lyric
+//! import std.io { println };
+//! import std.gc;
+//!
+//! let before = gc.stats();
+//! gc.collect();
+//! let after = gc.stats();
+//! println(after.fullCollections > before.fullCollections);
+//! println(after.liveBytes <= after.heapBytes);
+//! ```
+//!
+//! ```output
+//! true
+//! true
+//! ```
+import std.core { panic };
+import std.time { Duration };
+
+/// How long the program stood still for collections: every pause since the start.
+pub struct GcPauses {
+    /// All pauses together.
+    pub total: Duration,
+    /// The longest one.
+    pub max: Duration,
+    /// Half of the pauses were no longer than this. An approximation, within 2 % of the pause
+    /// at that rank.
+    pub median: Duration,
+    /// 99 of 100 pauses were no longer than this. An approximation, as [median] is.
+    pub p99: Duration,
+}
+
+/// The collector's numbers, counted from the start of the program. The difference of two of them
+/// measures the stretch between.
+pub struct GcStats {
+    /// The collections: the young ones and the full ones together.
+    pub collections: int,
+    /// The collections that looked only at what was made since the last one. The collector
+    /// `boehm` has none.
+    pub youngCollections: int,
+    /// The collections that looked at the whole heap.
+    pub fullCollections: int,
+    /// The pauses of those collections.
+    pub pauses: GcPauses,
+    /// The bytes the collector holds from the operating system.
+    pub heapBytes: int,
+    /// The bytes of it in use. With the collector `lyric` what the last collections found alive,
+    /// with `boehm` what is not free at the moment.
+    pub liveBytes: int,
+}
+
+// The runtime's LyrGcNumbers (runtime/include/lyr/gc.h), field for field.
+@Layout(C)
+struct GcNumbers {
+    collections: int,
+    young: int,
+    full: int,
+    pauseTotal: int,
+    pauseMax: int,
+    pauseMedian: int,
+    pauseP99: int,
+    heapBytes: int,
+    liveBytes: int,
+}
+
+extern "C" fn gcNumbers(): GcNumbers = "lyr_gc_numbers";
+extern "C" fn gcCollect(): void = "lyr_gc_collect";
+extern "C" fn gcSetHeapLimit(bytes: uint): void = "lyr_gc_set_heap_limit";
+
+/// The collector's numbers as they are now. Asking starts no collection.
+pub fn stats(): GcStats {
+    let numbers = gcNumbers();
+    return GcStats {
+        collections = numbers.collections,
+        youngCollections = numbers.young,
+        fullCollections = numbers.full,
+        pauses = GcPauses {
+            total = Duration.ofNanos(numbers.pauseTotal),
+            max = Duration.ofNanos(numbers.pauseMax),
+            median = Duration.ofNanos(numbers.pauseMedian),
+            p99 = Duration.ofNanos(numbers.pauseP99),
+        },
+        heapBytes = numbers.heapBytes,
+        liveBytes = numbers.liveBytes,
+    };
+}
+
+/// Collects the whole heap now. A program rarely needs it: the collector starts its collections
+/// by itself, and one asked for stops every thread for as long as the living data is large.
+///
+/// What nothing refers to is not always freed: the stacks are read conservatively, so a word that
+/// happens to look like a reference keeps its object.
+pub fn collect(): void {
+    gcCollect();
+}
+
+/// Keeps the collector's heap below `bytes`; 0 takes the limit away again. A program has no limit
+/// until it sets one.
+///
+/// The limit counts from the call on: a heap that already holds more stays as it is, and the call
+/// itself does not fail. From then on memory that does not fit below the limit is given only if a
+/// full collection makes room for it; else the program ends with a panic (RT0005). The collector
+/// `boehm` cannot give up what it holds, so it also uses the free room it holds above the limit. Just below the limit
+/// a program collects again and again and runs slowly.
+///
+/// The limit counts the collector's heap alone: not the stacks of tasks, not memory a program
+/// manages itself and not what C code takes.
+///
+/// # Panics
+///
+/// Where `bytes` is negative.
+pub fn setHeapLimit(bytes: int): void {
+    if (bytes < 0) {
+        panic("setHeapLimit: the limit cannot be negative");
+    }
+    gcSetHeapLimit(bytes as uint);
+}
