@@ -557,14 +557,6 @@ public class PointerTests
     [InlineData("extern \"C\" fn take(p: *mut int32): void;\nstruct H { var a: int32[] }\nconst held: H = H { a = [1i32] };\nfn f(): void { take(held.a); }", "LYR-SEM0156]: 'int32[]' is handed to a '*mut'")]
     [InlineData("struct N { text: string }\nstruct D { inner: (int, ?N) }\nfn f(p: *D): void { unsafe { let v = p[0]; } }", "LYR-SEM0099]: '[…]' of '*D' reaches into a 'D', which raw memory does not hold — its 'inner.1.text' is a 'string'")]
     [InlineData("enum E { None, Some(int[]) }\nfn f(p: *mut E): void { unsafe { p.write(E.None); } }", "LYR-SEM0099]: 'Ptr.write' moves a 'E', which raw memory does not hold — its 'Some.0' is a 'int[]'")]
-    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: *mut P): void;", "LYR-SEM0099]: parameter 'p' of extern 'take' has type '*mut P', which does not cross into C — it points at a 'P', and 'P' is laid out by the compiler")]
-    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: ?*P): void;", "LYR-SEM0099]: parameter 'p' of extern 'take' has type '?*P'")]
-    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: *mut *mut P): void;", "LYR-SEM0099]: parameter 'p' of extern 'take' has type '*mut *mut P'")]
-    [InlineData("struct P { a: int }\nextern \"C\" fn give(): *P;", "LYR-SEM0099]: extern 'give' returns '*P', which does not come back from C")]
-    [InlineData("struct P { a: int }\nextern \"C\" fn each(f: extern \"C\" fn(*mut P) -> void): void;", "LYR-SEM0099]: a C function's parameter of type '*mut P' does not cross into C")]
-    [InlineData("struct P { a: int }\n@Layout(C)\nstruct H { next: ?*mut P }", "LYR-SEM0099]: field 'next' of '@Layout(C)' struct 'H' has type '?*mut P'")]
-    [InlineData("struct P { a: int }\nextern \"C\" fn log(n: int, ...): void;\nfn f(p: *P): void { unsafe { log(1, p); } }", "LYR-SEM0099]: a '*P' does not cross into C among the variadic arguments")]
-    [InlineData("struct P { a: int }\n@Export(\"app_take\")\npub fn take(p: *P): void {}", "LYR-SEM0099]: parameter 'p' of export 'take' has type '*P', which C cannot hand")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));
@@ -643,6 +635,31 @@ public class PointerTests
 
     /// <summary>What C reads behind a pointer it may read: an <c>@Layout(C)</c> struct, an
     /// <c>@Layout</c> enum, a pointer to either, and nothing in particular.</summary>
+    /// <summary>A pointer that crosses into C and points at what C does not hold was taken
+    /// before pointees were asked: it is warned of, wherever it crosses, and builds.</summary>
+    [Theory]
+    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: *mut P): void;", "a 'P'")]
+    [InlineData("import std.ffi { Ptr };\nstruct P { a: int }\nextern \"C\" fn take(p: Ptr<P>): void;", "a 'P'")]
+    [InlineData("import std.ffi { Ptr };\nstruct P { a: int }\n@Layout(C)\nstruct H { p: Ptr<P> }", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: ?*P): void;", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: *mut *mut P): void;", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn give(): *P;", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn each(f: extern \"C\" fn(*mut P) -> void): void;", "a 'P'")]
+    [InlineData("struct P { a: int }\n@Layout(C)\nstruct H { next: ?*mut P }", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn log(n: int, ...): void;\nfn f(p: *P): void { unsafe { log(1, p); } }", "a 'P'")]
+    [InlineData("pub struct P { a: int }\n@Export(\"app_take\")\npub fn take(p: *P): void {}", "a 'P'")]
+    [InlineData("extern \"C\" fn take(p: *(int, int)): void;", "a '(int, int)'")]
+    public void A_pointer_at_what_c_does_not_hold_is_warned_where_it_crosses(string declarations, string at)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));
+        var (exit, _, error) = Run("build", "-C", dir, "--emit", "ir");
+        Assert.True(exit == 0, error);
+        Assert.Contains("warning[LYR-SEM0214]: C reads " + at + " behind this pointer", error);
+        Assert.Contains("cast<void>()", error);
+        // once each, however often the type is resolved
+        Assert.Equal(1, error.Split("warning[LYR-SEM0214]").Length - 1);
+    }
+
     [Fact]
     public void A_pointer_to_what_c_holds_crosses_into_c()
     {
@@ -651,8 +668,10 @@ public class PointerTests
             struct Node { next: ?*mut Node, value: int }
             @Layout(uint8)
             enum Colour { Red, Green }
+            struct Window {}
             extern "C" {
                 type Handle;
+                fn window(p: *mut Window): ?*Window;
                 fn node(p: *mut Node): void;
                 fn nodes(p: **Node): void;
                 fn colour(p: *mut Colour): void;
@@ -664,6 +683,7 @@ public class PointerTests
             """));
         var (exit, _, error) = Run("build", "-C", dir, "--emit", "ir");
         Assert.True(exit == 0, error);
+        Assert.DoesNotContain("LYR-SEM0214", error);
     }
 
     /// <summary>The header of a library writes a pointer that only reads as <c>const</c>, and a

@@ -70,6 +70,7 @@ public sealed partial class TypeChecker
                     $"parameter '{p.Name}' of extern '{fn.Name}' takes a place ('&'), which does not cross into C — "
                     + "what C takes by address is a '*mut T'");
             var type = ResolveType(p.Type, module.Members);
+            if (!IsStdModule(module)) WarnOfPointee(type, p.Type.Span);
             if (CFault(type, CSite.Parameter, IsStdModule(module)) is { } fault)
                 _de.Report("LYR-SEM0099", Severity.Error, p.Type.Span,
                     $"parameter '{p.Name}' of extern '{fn.Name}' has type '{TypeFacts.Display(type)}', which does not "
@@ -78,6 +79,7 @@ public sealed partial class TypeChecker
         if (fn.ReturnType is { } ret)
         {
             var type = ResolveType(ret, module.Members);
+            if (!IsStdModule(module)) WarnOfPointee(type, ret.Span);
             if (CFault(type, CSite.Return, IsStdModule(module)) is { } fault)
                 _de.Report("LYR-SEM0099", Severity.Error, ret.Span,
                     $"extern '{fn.Name}' returns '{TypeFacts.Display(type)}', which does not come back from C — {fault}");
@@ -127,13 +129,15 @@ public sealed partial class TypeChecker
                     : "a string crosses into C as a 'CStr' (std.ffi), and C's text comes back as one";
             case PrimitiveType:
                 return null;
+            // a pointer is one word whatever it points at; what C reads behind it is warned of where
+            // it crosses (WarnOfPointee)
             case GenericInstance g when PointerTypes.IsPointer(g.Definition):
-                return std ? null : PointeeFault(compilation, g);
+                return null;
             case NamedRef r when IsFfiType(compilation, r.Symbol, "CStr"):
                 return null;
             // an optional pointer is its address, 0 for none: one word, a field's as well
             case Optional { Inner: var inner } when IsFfiPointer(compilation, inner):
-                return !std && inner is GenericInstance address ? PointeeFault(compilation, address) : null;
+                return null;
             case Optional { Inner: FnType { IsC: true } }:
                 return null;
             case NamedRef r when IsOpaque(r):
@@ -164,22 +168,47 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// Why a pointer does not cross into C for what it points at: C reads that memory by C's rules,
-    /// and only what C holds is laid out so that it may. <c>null</c> where it does. A pointer at
-    /// <c>void</c> or at a C type without content promises nothing about the memory, and a type
-    /// parameter is not yet a type.
+    /// Warns where a pointer crosses into C and points at what C does not hold: C reads that memory
+    /// by C's rules, and only what C holds is laid out so that it may. It was taken without a word
+    /// before pointees were asked, so it is a warning of an edition's here and no refusal.
+    ///
+    /// <para>Nothing is said of a pointer at <c>void</c>, at a C type without content or at a struct
+    /// without a field — handles, behind which C reads nothing of Lyric's — nor of a type parameter,
+    /// which is not yet a type.</para>
     /// </summary>
-    private static string? PointeeFault(Compilation compilation, GenericInstance pointer)
+    private void WarnOfPointee(LyrType type, Span span)
     {
-        if (pointer.Arguments is not [var pointee] || MentionsTypeParam(pointee) || IsOpaque(pointee)
+        while (type is Optional { Inner: var held }) type = held;
+        if (type is not GenericInstance { Arguments: [var pointee] } pointer || !PointerTypes.IsPointer(pointer.Definition))
+            return;
+        if (IsFfiPointer(pointee is Optional { Inner: var inner } ? inner : pointee))
+        {
+            WarnOfPointee(pointee, span);
+            return;
+        }
+        if (pointee.IsError || MentionsTypeParam(pointee) || IsOpaque(pointee) || HasNoField(pointee)
             || pointee is PrimitiveType { Kind: PrimitiveKind.Void }
             // an '@Layout' enum is C's integer, and an '@Layout(C)' interface is a C vtable
             || pointee is NamedRef { Symbol: { Kind: TypeSymbolKind.Enum or TypeSymbolKind.Interface } named }
             && LayoutOf(named) is not null)
-            return null;
-        return CFault(compilation, pointee, CSite.Field, std: false) is { } fault
-            ? $"it points at a '{TypeFacts.Display(pointee)}', and {fault}"
-            : null;
+            return;
+        if (CFault(pointee, CSite.Field) is not { } fault) return;
+        _de.Report("LYR-SEM0214", Severity.Warning, span,
+            $"C reads a '{TypeFacts.Display(pointee)}' behind this pointer, and {fault}; or declare a '*void' here "
+            + "and hand it 'cast<void>()'. An edition after 5 refuses this");
+    }
+
+    /// <summary>Whether <paramref name="type"/> is a struct that declares no field.</summary>
+    private static bool HasNoField(LyrType type)
+    {
+        var symbol = type switch
+        {
+            NamedRef named => named.Symbol,
+            GenericInstance instance => instance.Definition,
+            _ => null,
+        };
+        return symbol is { Kind: TypeSymbolKind.Struct, Declaration: StructDecl declared }
+               && !declared.Members.OfType<FieldDecl>().Any();
     }
 
     /// <summary>
@@ -269,6 +298,9 @@ public sealed partial class TypeChecker
             _de.Report("LYR-SEM0099", Severity.Error, f.Span,
                 "a place does not cross into C — what C takes by address is a '*mut T'");
         for (var i = 0; i < parameters.Length; i++)
+            WarnOfPointee(parameters[i], f.Parameters[i].Span);
+        WarnOfPointee(result, f.ReturnType.Span);
+        for (var i = 0; i < parameters.Length; i++)
             if (CFault(parameters[i], CSite.Parameter) is { } fault)
                 _de.Report("LYR-SEM0099", Severity.Error, f.Parameters[i].Span,
                     $"a C function's parameter of type '{TypeFacts.Display(parameters[i])}' does not cross into C — {fault}");
@@ -338,6 +370,7 @@ public sealed partial class TypeChecker
         foreach (var field in fields)
         {
             if (field.Default is { } fallback) Refuse(fallback.Span, "gives no field a default: a value holds one field");
+            if (type.Members.LookupLocal(field.Name) is FieldSymbol held) WarnOfPointee(FieldType(held), field.Type.Span);
             if (type.Members.LookupLocal(field.Name) is FieldSymbol symbol
                 && CFault(FieldType(symbol), CSite.Field) is { } fault)
                 Refuse(field.Type.Span, $"holds no '{TypeFacts.Display(FieldType(symbol))}' — {fault}");
@@ -511,12 +544,14 @@ public sealed partial class TypeChecker
                         _de.Report("LYR-SEM0099", Severity.Error, p.Span,
                             $"parameter '{p.Name}' of '@Layout(C)' method '{member.Name}' cannot take '&'");
                     var pt = ResolveType(p.Type, type.Members);
+                    WarnOfPointee(pt, p.Type.Span);
                     if (CFault(pt, CSite.Parameter) is { } pFault)
                         _de.Report("LYR-SEM0099", Severity.Error, p.Type.Span,
                             $"parameter '{p.Name}' of '@Layout(C)' interface '{type.Name}.{member.Name}' has type '{TypeFacts.Display(pt)}', "
                             + $"which C does not hold — {pFault}");
                 }
                 var rt = member.ReturnType is { } retNode ? ResolveType(retNode, type.Members) : LyrType.Void;
+                if (member.ReturnType is not null) WarnOfPointee(rt, member.ReturnType.Span);
                 if (member.ReturnType is not null && CFault(rt, CSite.Return) is { } rFault)
                     _de.Report("LYR-SEM0099", Severity.Error, member.ReturnType.Span,
                         $"return type of '@Layout(C)' interface '{type.Name}.{member.Name}' is '{TypeFacts.Display(rt)}', "
@@ -533,6 +568,7 @@ public sealed partial class TypeChecker
             {
                 if (type.Members.LookupLocal(field.Name) is not FieldSymbol fs) continue;
                 var fieldType = FieldType(fs);
+                WarnOfPointee(fieldType, field.Type.Span);
                 if (CFault(fieldType, CSite.Field) is { } fault)
                     _de.Report("LYR-SEM0099", Severity.Error, field.Type.Span,
                         $"field '{field.Name}' of '@Layout(C)' struct '{type.Name}' has type '{TypeFacts.Display(fieldType)}', "
@@ -653,6 +689,7 @@ public sealed partial class TypeChecker
         {
             var type = ResolveType(p.Type, module.Members);
             parameters.Add(type);
+            WarnOfPointee(type, p.Type.Span);
             if (p.IsPlace)
                 Refuse(p.Span, $"parameter '{p.Name}' of export '{fn.Name}' takes a place ('&'), which C cannot hand — what C hands by address is a '*mut T'");
             else if (type is PrimitiveType { Kind: PrimitiveKind.String })
@@ -662,6 +699,7 @@ public sealed partial class TypeChecker
                 Refuse(p.Type.Span, $"parameter '{p.Name}' of export '{fn.Name}' has type '{TypeFacts.Display(type)}', which C cannot hand — {fault}");
         }
         var result = fn.ReturnType is { } written ? ResolveType(written, module.Members) : LyrType.Void;
+        if (fn.ReturnType is { } crossing) WarnOfPointee(result, crossing.Span);
         if (fn.ReturnType is { } returned && CFault(result, CSite.Return) is { } resultFault)
             Refuse(returned.Span, $"export '{fn.Name}' returns '{TypeFacts.Display(result)}', which C cannot take — {resultFault}");
         if (faults > 0 || parameters.Concat([result]).Any(t => t.IsError)) return;

@@ -424,8 +424,10 @@ lifetimes:
   an array, a view, an interface value or a closure anywhere in it is refused (`LYR-SEM0099`), since the collector does
   not look there and would free what it refers to; a generic function is checked at each instance.
 - **What C reads is another question.** A pointer handed to C — a parameter, a result, a `@Layout(C)` struct's field —
-  has to point at what C holds: `*mut Plain` of a struct without `@Layout(C)` does not cross, though Lyric reads and
-  writes through it. `cast<void>()` hands the bytes over on purpose.
+  should point at what C holds. `*mut Plain` of a struct without `@Layout(C)` is warned of there (`LYR-SEM0214`), since
+  Lyric lays `Plain` out by its own rules; an edition after 5 refuses it. Put `@Layout(C)` on the struct where C reads
+  its fields, or declare `*void` and hand it `cast<void>()` where C only keeps the address. A pointer at a C type
+  without content, or at a struct without a field, is a handle and crosses without a word.
 - **`p.offset(n)` / `p.cast<U>()`**: advances by `n` elements of `T`, or reinterprets as `Ptr<U>`.
 - **`p.address()` / `Ptr<T>.fromAddress(addr)`**: converts to/from a raw `uint` address (`address()`
   is safe; `fromAddress` is `unsafe`).

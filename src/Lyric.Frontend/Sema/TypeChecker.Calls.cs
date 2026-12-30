@@ -1406,6 +1406,7 @@ public sealed partial class TypeChecker
                     _result.MarkCStrArgument(a);
                     continue;
                 }
+                WarnOfPointee(handed, a.Span);
                 if (CFault(handed, CSite.Parameter) is { } fault)
                     _de.Report("LYR-SEM0099", Severity.Error, a.Span,
                         $"a '{TypeFacts.Display(handed)}' does not cross into C among the variadic arguments of "

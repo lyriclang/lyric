@@ -7699,11 +7699,11 @@ fn main(): void {
 title = "an extern declaration that cannot cross into C"
 severity = "error"
 area = "13-abi"
-summary = "An `extern` function names an ABI other than \"C\", a symbol that is no C name, type parameters, `throws`, a place parameter, or a parameter or return type that does not cross into C; a bare `...` with no parameter before it, or a variadic argument of a type that does not cross; a C function type, `extern \"C\" fn(…)`, whose parameters or result do not cross, that throws, or that names another ABI; a `Callback` whose type is no C function's, or has no userdata `Ptr<void>` as its first or last parameter; a `GcHandle` of a value that is no object of a class; a value that refers to an object the collector manages moved into or out of raw memory, or one of a C type without content; a pointer handed to C that points at a value C does not hold; `@Layout` stands where C cannot lay the type out, or in another form than `@Layout(C)` or an integer type; or a variant is given an integer outside an enum with `@Layout`, one that is no integer literal, one its integer type does not hold, or one another variant already is."
+summary = "An `extern` function names an ABI other than \"C\", a symbol that is no C name, type parameters, `throws`, a place parameter, or a parameter or return type that does not cross into C; a bare `...` with no parameter before it, or a variadic argument of a type that does not cross; a C function type, `extern \"C\" fn(…)`, whose parameters or result do not cross, that throws, or that names another ABI; a `Callback` whose type is no C function's, or has no userdata `Ptr<void>` as its first or last parameter; a `GcHandle` of a value that is no object of a class; a value that refers to an object the collector manages moved into or out of raw memory, or one of a C type without content; `@Layout` stands where C cannot lay the type out, or in another form than `@Layout(C)` or an integer type; or a variant is given an integer outside an enum with `@Layout`, one that is no integer literal, one its integer type does not hold, or one another variant already is."
 explanation = '''
 Lyric 5's one foreign boundary is C. Integers, floats, `bool` and `char` cross it (and `void` as a return); `std.ffi`'s `Ptr<T>` and `CStr` cross as C's pointers, `?Ptr<T>` and `?CStr` as pointers that may be null; a struct with `@Layout(C)` crosses as C's struct, by value — a pointer field may be `?Ptr<T>` or `?CStr`, one word as C's —, and an enum with `@Layout` as its integer, each variant the integer written after `=` or one more than the variant before. A `string` argument crosses into a `CStr` parameter as its bytes. Classes, arrays, other optionals, places, generics and thrown errors do not, so a declaration nobody could bind is refused where it stands, whether or not it is called.
 
-Raw memory is another matter than the boundary. What a `*T` or `*mut T` reaches, and what `alloc<T>` gives, holds any value that refers to nothing the collector manages: numbers, `bool`, `char`, pointers, and structs, enums with or without payload, tuples, optionals and inline arrays of those, in the compiler's own layout. A `string`, an array, a view, a class, an interface value or a closure anywhere in it is refused, since the collector does not look there. What C reads behind a pointer has to be what C holds: a `*mut` of a struct without `@Layout(C)` does not cross, though Lyric may read and write it.
+Raw memory is another matter than the boundary. What a `*T` or `*mut T` reaches, and what `alloc<T>` gives, holds any value that refers to nothing the collector manages: numbers, `bool`, `char`, pointers, and structs, enums with or without payload, tuples, optionals and inline arrays of those, in the compiler's own layout. A `string`, an array, a view, a class, an interface value or a closure anywhere in it is refused, since the collector does not look there. What C reads behind a pointer has to be what C holds; a pointer at anything else that crosses into C is warned of (LYR-SEM0214).
 
 Declare the C function with types that cross, and convert at the Lyric side.
 
@@ -11438,19 +11438,19 @@ lint = "deprecated-edition"
 group = "deprecation"
 level = "warn"
 area = "16-diagnostics"
-summary = "The name for the warning on a construct a newer edition retires. There is no edition yet, so nothing says it."
+summary = "A construct a newer edition refuses: a pointer that crosses into C and points at what C does not hold — a struct without `@Layout(C)` that has a field, a tuple, an optional that is no pointer's."
 explanation = '''
-An edition may retire a construct while the compiler still reads it; the code that uses it then warns under this lint, until it is written the newer way. Until the first edition there is nothing to retire, and the lint is a name without a trigger.
+An edition may retire a construct while the compiler still reads it; the code that uses it then warns under this lint, until it is written the newer way.
+
+One construct is retired this way: a pointer C takes or hands — a parameter, a result, a variadic argument, a field of a `@Layout(C)` struct, a C function's type, a library's export — whose pointee C does not hold. C reads that memory by its own rules, and the compiler lays such a value out by its own. Where C is to read the fields, `@Layout(C)` on the struct lays it out as C does. Where C only keeps the address or takes the bytes, declare `*void` and hand it `cast<void>()`. A pointer at a C type without content or at a struct without a field is a handle and is not warned.
 '''
 example = '''
-$ cat lyric.toml
-[package]
-name = "app"
-version = "0.1.0"
+extern "C" fn draw(p: *mut Point): void;
 
-[lints]
-deny = ["deprecated-edition"]
+struct Point { x: float, y: float }
+
 $ lyric build
+warning[LYR-SEM0214]: C reads a 'Point' behind this pointer, and 'Point' is laid out by the compiler; …
 '''
 
 [LYR-SEM0215]
