@@ -46,6 +46,25 @@ public static class SourceCompiler
     public static CompileResult Lower(ScriptSource source, CompilerOptions? options = null) =>
         Run(source, Stage.Lower, options ?? new CompilerOptions());
 
+    /// <summary>The program of a model that was checked, and whose check was then carried on by an edit
+    /// (<c>IncrementalCheck.Apply</c>), evaluated and lowered: the second half of a build, from the
+    /// tables a check left instead of from a new check. What it makes is what <see cref="Lower(ScriptSource, CompilerOptions?)"/>
+    /// makes of the same text, or the carried tables are not what a fresh check would give. The
+    /// passes that only say things (deprecation, computed lengths) are not run: this is the program, not the findings.</summary>
+    public static CompileResult LowerChecked(SemanticModel model, DiagnosticEngine diagnostics, SourceManager sources, CompilerOptions options)
+    {
+        var embed = EmbedReaderFor(sources, options);
+        model.Types.SourcePlace = SourcePlaceFor(sources, options);
+        options = options with { Lower = true };
+        if (!EvaluateSites(model.Compilation, model.Binding, model.Types, diagnostics, options, embed, out var comptime))
+            return new CompileResult(sources, diagnostics, null, model);
+        var ir = ModuleLowerer.Lower(model.Compilation, model.Binding, model.Types, diagnostics,
+            optimize: options.Optimize, libraryRoots: false, passes: options.Passes,
+            comptime: comptime, timings: new LoweringTimings());
+        return new CompileResult(sources, diagnostics, ir, model)
+            { Embedded = embed.Read, ComptimeValues = comptime?.Values, Inactive = comptime?.Inactive };
+    }
+
     /// <summary>The program's entry module with its macros expanded (<c>lyric expand</c>):
     /// resolved and expanded, not checked; <see cref="CompileResult.Expanded"/> holds the tree, the
     /// parsed one where the program has no site.</summary>
