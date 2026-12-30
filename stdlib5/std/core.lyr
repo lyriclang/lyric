@@ -142,7 +142,13 @@ pub struct RangeTo<T> {
 /// The range `..`: everything.
 ///
 /// Written inside `[…]` only, where it takes a view of the whole.
-pub struct RangeFull { }
+pub struct RangeFull :: [Plain] { }
+
+/// A range is `Plain` where its bounds are.
+extend<T :: [Plain]> Range<T> :: [Plain] { }
+extend<T :: [Plain]> RangeInclusive<T> :: [Plain] { }
+extend<T :: [Plain]> RangeFrom<T> :: [Plain] { }
+extend<T :: [Plain]> RangeTo<T> :: [Plain] { }
 
 /// Creates an array of `n` elements, the element at `i` the value of `f(i)`.
 ///
@@ -718,7 +724,7 @@ pub interface Equatable {
 }
 
 /// The answer of a comparison; equatable, hashable and printable like any plain enum.
-pub enum Ordering :: Equatable & Hashable & Debug {
+pub enum Ordering :: Equatable & Hashable & Debug & Plain {
     Less,
     Equal,
     Greater,
@@ -2246,7 +2252,7 @@ extend char {
 ///
 /// No `char` is a `Surrogate`, since the halves of a UTF-16 pair are no scalar values; the
 /// variant is there because the standard lists it.
-pub enum UnicodeCategory :: Equatable & Hashable & Debug {
+pub enum UnicodeCategory :: Equatable & Hashable & Debug & Plain {
     UppercaseLetter,
     LowercaseLetter,
     TitlecaseLetter,
@@ -3055,7 +3061,7 @@ extend float32 :: Num & Signed & Float {
 // ---------------------------------------------------------------------------------------------
 
 /// Why a text is not a value of the type.
-pub enum ParseErrorKind :: Equatable & Debug {
+pub enum ParseErrorKind :: Equatable & Debug & Plain {
     Empty,
     Invalid,
     Overflow,
@@ -6301,7 +6307,7 @@ extend<Y, R> Coroutine<Y, R> :: [Identity] {
 ///
 /// One of the Tier 1 targets' systems, or `Other` for another POSIX system the runtime was
 /// built for.
-pub enum Platform :: Equatable & Debug {
+pub enum Platform :: Equatable & Debug & Plain {
     Linux,
     MacOS,
     Windows,
@@ -6320,7 +6326,7 @@ extend Platform :: [Display] {
 }
 
 /// The machine a program runs on, as the target triples name it.
-pub enum Arch :: Equatable & Debug {
+pub enum Arch :: Equatable & Debug & Plain {
     X86_64,
     Aarch64,
     Other,
@@ -6338,14 +6344,14 @@ extend Arch :: [Display] {
 
 /// The order a machine keeps the bytes of a number in: its least significant byte first, or its
 /// most significant.
-pub enum Endian :: Equatable & Debug {
+pub enum Endian :: Equatable & Debug & Plain {
     Little,
     Big,
 }
 
 /// Describes what a program is built for: its system, its machine, the width of a pointer in
 /// bits, its byte order.
-pub struct Target :: Equatable & Debug {
+pub struct Target :: Equatable & Debug & Plain {
     pub os: Platform,
     pub arch: Arch,
     pub pointerWidth: int,
@@ -6456,7 +6462,7 @@ pub struct SeesConformer :: [OnInterface] { }
 // by name.
 
 /// Who may name a declaration.
-pub enum Visibility :: Equatable & Debug {
+pub enum Visibility :: Equatable & Debug & Plain {
     Pub,
     Internal,
     Private,
@@ -6467,7 +6473,7 @@ pub enum Visibility :: Equatable & Debug {
 /// A struct, a class, an enum, an interface; `Primitive` for the built-in scalars and `string`;
 /// the shapes `?T`, `T[]`, `T[N]`, a view, a tuple, a function; a
 /// type parameter in a generic body; `Other` for what none of these names.
-pub enum TypeKind :: Equatable & Debug {
+pub enum TypeKind :: Equatable & Debug & Plain {
     Primitive,
     Struct,
     Class,
@@ -6517,7 +6523,7 @@ pub struct VariantInfo :: Equatable & Debug {
 
 /// The kind of a member of a type's own body: a function, a constant (a `static let`), an
 /// associated type.
-pub enum MemberKind :: Equatable & Debug {
+pub enum MemberKind :: Equatable & Debug & Plain {
     Function,
     Constant,
     AssociatedType,

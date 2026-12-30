@@ -41,7 +41,7 @@ import std.compress { GzipReader, ZlibReader };
 // Errors.
 // ---------------------------------------------------------------------------------------------
 
-pub enum HttpErrorKind :: Equatable & Debug {
+pub enum HttpErrorKind :: Equatable & Debug & Plain {
     /// The peer did not speak HTTP/1.1 as RFC 9112 writes it.
     Protocol,
     /// More redirects than allowed, or one that cannot be followed.

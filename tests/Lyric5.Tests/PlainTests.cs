@@ -108,6 +108,38 @@ public class PlainTests
         Assert.True(exit == 0, error);
     }
 
+    /// <summary>The value types of std that hold nothing managed declare it, so no package has
+    /// to: two packages that each gave it to one type would not build together.</summary>
+    [Fact]
+    public void The_plain_types_of_std_declare_it()
+    {
+        string[] types =
+        [
+            "Duration", "Instant", "Monotonic", "Date", "Time", "Weekday", "TimeErrorKind", "IpAddr", "SocketAddr",
+            "Shutdown", "HttpErrorKind", "StdStream", "Color", "Style", "KeyCode", "KeyMods", "KeyEvent",
+            "MouseKind", "MouseEvent", "IoErrorKind", "SeekFrom", "Case", "DecodeErrorKind", "Signal", "Stdio",
+            "ExitStatus", "Component", "Ordering", "RangeFull", "Range<int>", "RangeInclusive<char>",
+            "RangeFrom<int>", "RangeTo<int>",
+        ];
+        var (exit, error) = Build("""
+            import std.codec { Case, DecodeErrorKind };
+            import std.http { HttpErrorKind };
+            import std.io { IoErrorKind, SeekFrom };
+            import std.net { IpAddr, Shutdown, SocketAddr };
+            import std.os { Signal };
+            import std.process { ExitStatus, Stdio };
+            import std.term { Color, KeyCode, KeyEvent, KeyMods, MouseEvent, MouseKind, StdStream, Style };
+            import std.time { Date, Duration, Instant, Monotonic, Time, TimeErrorKind, Weekday };
+            import std.uri { Component };
+
+            fn plain<T :: [Plain]>(): void {}
+
+            fn use(): void {
+
+            """ + string.Concat(types.Select(t => $"    plain<{t}>();\n")) + "}");
+        Assert.True(exit == 0, error);
+    }
+
     [Theory]
     [InlineData("string")]
     [InlineData("int[]")]

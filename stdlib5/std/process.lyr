@@ -88,7 +88,7 @@ let wouldBlock = -(64 << 32);
 let signalled = 1 << 40;
 
 /// What a child's standard stream is connected to: the parent's, a pipe to the parent, or nothing.
-pub enum Stdio :: Equatable & Debug {
+pub enum Stdio :: Equatable & Debug & Plain {
     Inherit,
     Piped,
     Null,
@@ -271,7 +271,7 @@ pub class Child {
 
 /// How a child ended: with an exit code — 0 to 255 on POSIX, any 32 bits on Windows —, or, on
 /// POSIX, by a signal.
-pub struct ExitStatus :: Equatable & Debug {
+pub struct ExitStatus :: Equatable & Debug & Plain {
     /// The runtime's answer (lyr/process.h): the code, or bit 40 and the signal's number.
     raw: int,
 

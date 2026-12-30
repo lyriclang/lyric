@@ -60,7 +60,7 @@ import std.time { Instant, Duration, Date, Time, DateTime };
 // ------------------------------------------------------------------ the attribute
 
 /// Selects how a field name is rewritten on the wire: as written, `camelCase`, or `snake_case`.
-pub enum Case :: Equatable & Debug {
+pub enum Case :: Equatable & Debug & Plain {
     Same,
     CamelCase,
     SnakeCase,
@@ -359,7 +359,7 @@ pub interface Codable :: Encode & Decode { }
 // ------------------------------------------------------------------ the errors
 
 /// Classifies why a value could not be read: what was missing, mismatched, invalid or unknown.
-pub enum DecodeErrorKind :: Equatable & Hashable & Debug {
+pub enum DecodeErrorKind :: Equatable & Hashable & Debug & Plain {
     /// A field the type needs is not in the data.
     Missing,
     /// The data holds another form than the type reads: a string where an int stands.

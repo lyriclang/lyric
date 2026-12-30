@@ -653,8 +653,8 @@ pub mut fn at(i: int): &T { return &this.items[i]; }      // gibt einen Ort her
 
 | # | Regel | Begründung | Verworfen | Ab |
 |---|---|---|---|---|
-| ZS22 | **`Plain` ist ein erklärtes Merkmal** (`struct P :: [Plain] { … }`), vom Compiler an der Deklaration geprüft. Eigener Speicher (10 ZS19–ZS21) nimmt nur `Plain`; Verweise auf Objekte gehen dort nur über `GcHandle`. Eingebaute Typen haben es von selbst; für fremde Typen ist es per `extend` nachreichbar. Geliehene Sichten sind nie `Plain` | Ein neues Feld bricht an der Deklaration statt weit entfernt; es schließt das Loch in `LYR-SEM0099` bei generischen Funktionen | Vom Compiler abgeleitet (C# `unmanaged`); alles erlaubt, der GC durchsucht eigenen Speicher (D `GC.addRange`); alles in `unsafe` | 5.3 (der Prüfer), 5.4 (Behälter) |
-| ZS58 | **Was `Plain` ist:** Ganzzahlen, Gleitkomma, `bool`, `char`, rohe Zeiger, `Vec`, `Mask`, `GcHandle`; `T[N]`, Tupel und `?T` aus `Plain`; Structs und Enums, die es erklären und nur `Plain`-Felder bzw. `Plain`-Nutzlast haben (Enums mit Nutzlast eingeschlossen). **Nicht:** `string`, `T[]`, `Slice`, `Map`, `List`, Klassen, Interfaces als Wert, Closures, `Error`. Das Layout ist das des Compilers (11 ZS28); ungültige Bitmuster (Enum, `bool`, `char`) sind der Bruch des Nutzers, die Debug-Hilfen prüfen beim Lesen | Ohne Enums mit Nutzlast taugte eigener Speicher nicht für Zustände und Nachrichten | Enums nur ohne Nutzlast | 5.3 |
+| ZS22 | **`Plain` ist ein erklärtes Merkmal** (`struct P :: [Plain] { … }`), vom Compiler an der Deklaration geprüft. Eigener Speicher (10 ZS19–ZS21) nimmt nur `Plain`; Verweise auf Objekte gehen dort nur über `GcHandle`. Eingebaute Typen haben es von selbst; für fremde Typen ist es per `extend` nachreichbar. Geliehene Sichten sind nie `Plain` *(Nachtrag 2026-12-30, unten.)* | Ein neues Feld bricht an der Deklaration statt weit entfernt; es schließt das Loch in `LYR-SEM0099` bei generischen Funktionen | Vom Compiler abgeleitet (C# `unmanaged`); alles erlaubt, der GC durchsucht eigenen Speicher (D `GC.addRange`); alles in `unsafe` | 5.3 (der Prüfer), 5.4 (Behälter) |
+| ZS58 | **Was `Plain` ist:** Ganzzahlen, Gleitkomma, `bool`, `char`, rohe Zeiger, `Vec`, `Mask`, `GcHandle`; `T[N]`, Tupel und `?T` aus `Plain`; Structs und Enums, die es erklären und nur `Plain`-Felder bzw. `Plain`-Nutzlast haben (Enums mit Nutzlast eingeschlossen). **Nicht:** `string`, `T[]`, `Slice`, `Map`, `List`, Klassen, Interfaces als Wert, Closures, `Error`. Das Layout ist das des Compilers (11 ZS28); ungültige Bitmuster (Enum, `bool`, `char`) sind der Bruch des Nutzers, die Debug-Hilfen prüfen beim Lesen *(Nachtrag 2026-12-30: `GcHandle` ist in 5.3 nicht `Plain`.)* | Ohne Enums mit Nutzlast taugte eigener Speicher nicht für Zustände und Nachrichten | Enums nur ohne Nutzlast | 5.3 |
 
 **Vor dem Bau zu beweisen** (Plan 5.4): ob `std.iter` mit ZS17 auskommt, sonst gilt der markierte Typ als Rückfall; ab welcher Größe die Übergabe als Zeiger lohnt (02 ZS14); die Kosten der Leihsperre (10 ZS19) in `List`.
 
@@ -702,3 +702,14 @@ wird je Instanz gesenkt. Gehört zu Strang N2 (Generics).
 ---
 
 **Bereich 3 ist damit vollständig entschieden** (T1–T19, 2026-09-28).
+
+## Nachtrag 2026-12-30 — `Plain`, wie in 5.3 gebaut
+
+- **`GcHandle` ist nicht `Plain`** (anders als ZS58, und ZS22 „Verweise auf Objekte gehen dort nur über
+  `GcHandle`“): es ist gebaut als Klasse, also selbst ein verwalteter Verweis. In eigenem Speicher steht
+  `asPtr()`, und `GcHandle.from` macht daraus wieder den Griff. Ob `GcHandle` ein Struct wird, klärt
+  sich mit den Behältern (5.4).
+- **Von selbst** haben es auch `extern "C" fn`-Zeiger, `union` und `bits`.
+- **Die schlichten Werttypen aus std erklären es selbst** (Zeit, Netz, Terminal, Bereiche unter der
+  Schranke `T :: [Plain]`, die Aufzählungen ohne verwaltete Nutzlast). Grund: zwei Pakete, die beide
+  `extend Duration :: [Plain]` schrieben, bauten nicht zusammen (eine Konformanz je Typ und Interface).

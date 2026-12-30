@@ -74,8 +74,7 @@ pub struct Duration :: Equatable
     & Add
     & Sub
     & Mul<int>
-    & Div<int>
-{
+    & Div<int> & Plain {
     ns: int,
 
     pub static fn ofNanos(n: int): Duration {
@@ -322,8 +321,7 @@ pub struct Instant :: Equatable
     & Hashable
     & Add<Duration>
     & Display
-    & Parse
-{
+    & Parse & Plain {
     ns: int,
 
     /// Returns the current moment on the system's wall clock, which the system may set back; to
@@ -418,7 +416,7 @@ fn floorDiv(a: int, b: int): int {
 
 /// A moment on the clock that only moves forward: for how long something takes, never for
 /// the time of day.
-pub struct Monotonic {
+pub struct Monotonic :: [Plain] {
     ns: int,
 
     pub static fn now(): Monotonic {
@@ -439,7 +437,7 @@ pub struct Monotonic {
 
 /// The reason for a `TimeError`: a value that does not exist; no zone database on the system; a
 /// zone the database does not have.
-pub enum TimeErrorKind :: Equatable & Debug {
+pub enum TimeErrorKind :: Equatable & Debug & Plain {
     Invalid,
     NoZoneData,
     NoSuchZone,
@@ -457,7 +455,7 @@ pub struct TimeError :: [Error] {
 }
 
 /// The days of the week, Monday first (ISO 8601).
-pub enum Weekday :: Equatable & Debug {
+pub enum Weekday :: Equatable & Debug & Plain {
     Monday,
     Tuesday,
     Wednesday,
@@ -484,7 +482,7 @@ extend Weekday :: [Display] {
 /// A day of the proleptic Gregorian calendar. Its text is ISO 8601's, `2026-10-08`; a year
 /// outside 0000–9999 shows its sign and its digits, `+10000-01-01`, which RFC 3339 does not read
 /// back.
-pub struct Date :: Equatable & Ordered & TotalOrder & Hashable & Display & Parse {
+pub struct Date :: Equatable & Ordered & TotalOrder & Hashable & Display & Parse & Plain {
     y: int,
     m: int,
     d: int,
@@ -567,7 +565,7 @@ pub struct Date :: Equatable & Ordered & TotalOrder & Hashable & Display & Parse
 
 /// A time of day: hours 0–23, minutes and seconds 0–59 — no leap second, which POSIX time
 /// does not count —, nanoseconds. Its text is `HH:MM:SS` and the fraction, without trailing zeros.
-pub struct Time :: Equatable & Ordered & TotalOrder & Hashable & Display & Parse {
+pub struct Time :: Equatable & Ordered & TotalOrder & Hashable & Display & Parse & Plain {
     h: int,
     mi: int,
     s: int,
