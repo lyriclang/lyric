@@ -33,7 +33,7 @@ fn main(): void throws Error {
     let v = try good.await();
     println(describe(good.status()));
     let c = spawn(() => {
-        try sleep(Duration.ofSecs(30));
+        try sleep(Duration.ofSeconds(30));
         return 1;
     });
     try yieldNow();

@@ -7,6 +7,6 @@ import std.time { Duration };
 
 fn main(): void {
     let sum = Duration.ofMillis(1).nanos() + Duration.ofMicros(500).nanos();
-    println(f"nanos {Duration.ofSecs(2).nanos()} {sum} {Duration.ofMicros(-5).nanos()} {Duration.ofMinutes(1).nanos()} {Duration.ofHours(1).nanos()} {Duration.ofNanos(7).nanos()}");
+    println(f"nanos {Duration.ofSeconds(2).nanos()} {sum} {Duration.ofMicros(-5).nanos()} {Duration.ofMinutes(1).nanos()} {Duration.ofHours(1).nanos()} {Duration.ofNanos(7).nanos()}");
     println(f"read {Duration.ofMillis(1500).millis()} {Duration.ofMillis(1500).secs()} {Duration.ofMillis(-1500).secs()} {Duration.ofMicros(999).millis()} {Duration.ofHours(1).millis()}");
 }

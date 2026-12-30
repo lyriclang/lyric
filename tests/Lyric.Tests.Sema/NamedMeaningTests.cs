@@ -111,7 +111,7 @@ public class NamedMeaningTests
 
     [Theory]
     [InlineData("import std.fs;\nfn f() throws { fs.removeDirAll(\"x\"); }", "removeAll")]
-    [InlineData("import std.time { Duration };\nfn f() { let _ = Duration.ofSeconds(1); }", "ofSecs")]
+    [InlineData("import std.time { Duration };\nfn f() { let _ = Duration.ofMicroseconds(1); }", "ofMicros")]
     public void A_name_of_the_same_words_is_suggested(string program, string meant)
     {
         var error = OnlyError(program);
