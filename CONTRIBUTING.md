@@ -230,6 +230,8 @@ What CI runs:
   (x86-64 and ARM) and Windows. A break the selection missed shows there; the run on `develop` is
   read after every merge, before the next one. A later merge does not cancel that run: it waits,
   and a still later one takes its place, so one run can cover several merges.
+- **Build and test on Windows** is two jobs: the classes of `Lyric5.Tests` from A to F, and everything that
+  filter does not name. A new class or test project lands in one of them by its name.
 - **macOS** is in none of those. `.github/workflows/nightly.yml` checks it every night on the
   newest dev version and the newest release branch, and only where a commit has not been seen yet:
   a red check is one issue, which a later red check extends. A run started by hand takes it with

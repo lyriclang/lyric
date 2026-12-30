@@ -189,6 +189,47 @@ public class FixTests
         Assert.Equal(1, Occurrences(File.ReadAllText(Path.Combine(root, "src", "shared.lyr")), "import app.more;"));
     }
 
+    /// <summary>A module a build script writes is there for <c>fix</c> as for <c>check</c>: the
+    /// script runs once, before the first pass, and what it wrote is not changed.</summary>
+    [Theory]
+    [InlineData("src/main.lyr", "")]
+    [InlineData("src/lib.lyr", "")]
+    [InlineData("src/main.lyr", "src/main.lyr")]
+    public void The_build_script_runs_once_before_the_passes(string entry, string named)
+    {
+        const string script = "import std.build;\nimport std.fs;\nimport std.path;\n\nfn main(): void throws Error {\n"
+            + "    build.warn(\"the script ran\");\n"
+            + "    try fs.writeText(path.join(build.genDir(), \"answer.lyr\"),\n"
+            + "        \"import std.collections { List };\\n\\npub fn answer(): int { return 42; }\\n\");\n}\n";
+        var body = entry == "src/main.lyr" ? "fn main(): void {\n    let _ = answer();\n}\n" : "pub fn asked(): int {\n    return answer();\n}\n";
+        var root = Package(("lyric.toml", AppManifest), ("build.lyr", script),
+            (entry, "import app.gen.answer { answer };\nimport std.collections { List };\n\n" + body));
+        var (exit, _, error) = RunRaw([.. new[] { "fix", "-C", root, "--color", "never" },
+            .. named.Length == 0 ? Array.Empty<string>() : [Path.Combine(root, named)]]);
+        Assert.True(exit == 0, error);
+        Assert.DoesNotContain("std.collections", File.ReadAllText(Path.Combine(root, entry)));
+        Assert.Contains("std.collections", File.ReadAllText(Path.Combine(root, "gen", "answer.lyr")));
+        Assert.Equal(1, Occurrences(error, "the script ran"));
+    }
+
+    /// <summary>A script that fails stops <c>fix</c> before it reads anything, and says what it
+    /// wrote.</summary>
+    [Theory]
+    [InlineData("--dry-run")]
+    [InlineData(null)]
+    public void A_build_script_that_fails_stops_fix(string? option)
+    {
+        var source = "import std.collections { List };\n\nfn main(): void {}\n";
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", source),
+            ("build.lyr", "fn main(): void {\n    panic(\"no grammar file here\");\n}\n"));
+        var (exit, output, error) = RunRaw([.. new[] { "fix", "-C", root, "--color", "never" }, .. option is null ? Array.Empty<string>() : [option]]);
+        Assert.True(exit == 1, error);
+        Assert.Contains("LYR-BLD0002", error);
+        Assert.Contains("no grammar file here", error);
+        Assert.DoesNotContain("+++", output);
+        Assert.Equal(source, File.ReadAllText(Path.Combine(root, "src", "main.lyr")));
+    }
+
     [Fact]
     public void A_repair_that_needs_a_reader_is_left_alone_by_fix()
     {
