@@ -9104,7 +9104,7 @@ internal sealed partial class FunctionLowerer
             ? _typeTable.Compilation?.FindModule(["std", "core"])?.Members
             : ffi;
         if (host is null || symbol.Name is not ("load" or "store" or "sizeOf" or "dataAddress" or "sliceAddress"
-                or "rootObject" or "rootedObject" or "byteSizeOf" or "byteAlignOf" or "enumTag" or "abiName" or "abiHash")
+                or "rootObject" or "rootedObject" or "byteSizeOf" or "byteAlignOf" or "enumTag" or "abiName" or "abiHash" or "keepAlive")
             || !ReferenceEquals(host.LookupLocal(symbol.Name), symbol))
             return false;
         result = FfiMemory(symbol.Name, expr);
@@ -9132,6 +9132,12 @@ internal sealed partial class FunctionLowerer
                 var place = _slots.NewTemp(new IrPlaceType(type));
                 _b.Emit(new PlaceAt(place, LowerExprAs(expr.Arguments[0], u64), type, span));
                 _b.Emit(new StorePlace(place, LowerExprAs(expr.Arguments[1], type), span));
+                return null;
+            }
+            case "keepAlive":
+            {
+                var type = TypeOfExpr(expr.Arguments[0]);
+                _b.Emit(new KeepAlive(LowerExprAs(expr.Arguments[0], type), type, span));
                 return null;
             }
             case "rootObject":
