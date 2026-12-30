@@ -1,5 +1,6 @@
 using Lyric5.Build;
 using Lyric5.Compiler;
+using static Lyric5.Tests.PackageFixture;
 using Lyric5.Toolchain;
 
 namespace Lyric5.Tests;
@@ -8,6 +9,7 @@ namespace Lyric5.Tests;
 /// A debug build optimizes the standard library and nothing else (ST22): the units say whose code
 /// they hold, and std's instances never share one with the program's.
 /// </summary>
+[Collection("console")]
 public class StdOptimizationTests
 {
     private const string Program = """
@@ -112,5 +114,58 @@ public class StdOptimizationTests
     public void Zig_takes_level_1_as_written_only_from_clang(CCompilerKind compiler, string flags, bool added)
     {
         Assert.Equal(added ? ["-Xclang", "-O1"] : Array.Empty<string>(), CBuild.LevelAsWritten(compiler, flags.Split(' ')));
+    }
+
+    /// <summary>Std's optimized frames and the program's unoptimized ones stand in one trace, at
+    /// every level between: a throw and a panic in a closure std calls, and a panic of std's own.</summary>
+    [Theory]
+    [InlineData("throw", 1, "error: bad\n", "lyr_app_main_explode (")]
+    [InlineData("panic", 101, "panic [LYR-RT0001]: division by zero\n", "lyr_app_main_panics__lambda")]
+    [InlineData("std", 101, "panic [LYR-RT0008]: List.insert: index 3 outside 0..=1\n", "lyr_std_collections_List_int__insert")]
+    public void A_trace_through_optimized_std_is_complete(string what, int status, string first, string innermost)
+    {
+        var call = what switch { "throw" => "try thrown()", "panic" => "panics()", _ => "inStd()" };
+        var dir = Package(("lyric.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n"), ("src/main.lyr", $$"""
+            import std.collections { List };
+
+            class Bad :: Error { fn message(): string { return "bad"; } }
+
+            fn explode(x: int): bool throws Bad {
+                throw Bad {};
+            }
+
+            fn one(): List<int> {
+                let l = List<int>.new();
+                l.push(1);
+                return l;
+            }
+
+            fn thrown(): void throws Bad {
+                let _ = try one().removeWhere((x) => try explode(x));
+            }
+
+            fn panics(): void {
+                let _ = one().removeWhere((x) => x / (x - 1) == 0);
+            }
+
+            fn inStd(): void {
+                one().insert(3, 1);
+            }
+
+            fn main(): void throws {
+                {{call}};
+            }
+            """));
+        var (exit, _, error) = Run("build", "-C", dir);
+        Assert.True(exit == 0, error);
+        var host = Lyric5.Toolchain.Target.Host;
+        var ran = Lyric5.Toolchain.ProcessRunner.Run(
+            Path.Combine(dir, "out", "debug", host.Triple, "app" + host.ExecutableSuffix), [], TimeSpan.FromSeconds(10));
+        var trace = ran.Stderr.Replace("\r\n", "\n");
+
+        Assert.True(ran.ExitCode == status, $"exit {ran.ExitCode}\nstderr:\n{trace}");
+        Assert.StartsWith(first + "    at " + innermost, trace);
+        Assert.Contains("lyr_app_main_main (", trace);
+        if (what != "std") Assert.Contains("lyr_std_collections_List_int__removeWhere", trace);
     }
 }
