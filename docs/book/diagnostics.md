@@ -92,6 +92,9 @@ lyric fix --dry-run
 lyric fix
 ```
 
+Like `check`, `fix` first runs the package's `build.lyr`, once, so that what the script writes into `gen/` is
+there to import; it changes nothing under `gen/`. `--dry-run` changes no source, and runs the script all the same.
+
 A change that several programs of a package ask for is made once. A file whose changes would not parse
 is left as it was, and `fix` says so and ends with exit code 1.
 

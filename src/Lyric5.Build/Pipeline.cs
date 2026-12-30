@@ -1078,9 +1078,20 @@ public static class Pipeline
         return (0, ModulesOf(package, profile, target));
     }
 
+    /// <summary>The build scripts of the project's packages, as <c>check</c> runs them before it
+    /// reads a program: for what they write into <c>gen/</c>. The exit code where one stopped it,
+    /// else null. <c>fix</c> runs them once, before its first pass.</summary>
+    public static int? RunBuildScripts(Project project, BuildProfile profile, string version, TextWriter error)
+    {
+        if (CCompiler.Locate() is not { } compiler) return null;
+        using var held = OutLock.Take(project.OutDir, error);
+        var (ran, directives) = BuildScripts.Run(project, Target.Host, profile, compiler, version, error);
+        return directives is null ? ran : null;
+    }
+
     /// <summary>The project that stands for a package as a whole: no program's entry, its modules
     /// all of them.</summary>
-    private static Project PackageItself(Manifest manifest, PackageGraph graph, LintArgs? lints) =>
+    public static Project PackageItself(Manifest manifest, PackageGraph graph, LintArgs? lints) =>
         new(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"), manifest.Name, manifest.Name,
             manifest.Root, manifest)
         {
