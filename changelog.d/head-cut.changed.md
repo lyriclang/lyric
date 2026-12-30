@@ -1,0 +1,1 @@
+- **A signature that changes recompiles fewer units:** the program header no longer holds a prototype of every function; each unit of C declares the functions its own text names. Changing the signature of one function now changes its unit and the units that call it, not every unit of the program (a program of three modules: 2 of 11 objects recompiled instead of 7).
