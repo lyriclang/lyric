@@ -1699,9 +1699,9 @@ pub struct DateTime :: Display & Parse {
             kind = .Invalid,
         };
         if (let o = off) {
-            let fixed = try Zone.fixed(Duration.ofSeconds(o)) catch (_: TimeError) throw ParseError {
-                kind = .Invalid,
-            };
+            let fixed = try Zone.fixed(
+                Duration.ofSeconds(o)
+            ) catch (_: TimeError) throw ParseError { kind = .Invalid };
             return DateTime { d = date, t = time, off = o * 1000000000, z = fixed };
         }
         return DateTime.of(date, time, zone);
