@@ -447,6 +447,9 @@ question whether a type conforms to an interface looks only into the blocks that
 <li><p><strong>A coroutine is a value of the interfaces its blocks give:</strong> with <code>extend&lt;Y, R&gt; Coroutine&lt;Y, R&gt; :: I</code>, <code>c.member()</code>
 worked, and <code>let n: I = c;</code> or passing <code>c</code> to a parameter of type <code>I</code> was refused with <code>LYR-SEM0001</code>.</p>
 </li>
+<li><p><strong>Builds:</strong> without <code>--jobs</code>, at most one C unit per processor is compiled at once, as the help says; more could
+run before, which took more memory and no less time.</p>
+</li>
 <li><p><strong>Development builds are numbered 5.2.0-dev.<date>+<sha>:</strong> they were stamped 5.0.0-dev, which sorts below 5.1.1, so a package with <code>toolchain = &quot;5.1.1&quot;</code> took a dev build for too old. The number is <code>DevVersion</code> in <code>Directory.Build.props</code>, read by the Dev build and the release dry run, and a test keeps it larger than the release version. Old pins by day (<code>5.0.0-dev.20261119</code>) take the new builds, and <code>toolchain update</code> moves from the old numbers to the new.</p>
 </li>
 <li><p><code>lyric fmt</code> put a blank line between a doc comment and an <code>@[ … ]</code> group on its second run, so
@@ -467,6 +470,20 @@ is now copied where something evaluated after it can write it.</p>
 </li>
 <li><p><strong>A receiver is evaluated before the arguments</strong> also for a default method of an interface called
 on a class and for a call through a constraint; both evaluated the arguments first.</p>
+</li>
+<li><p><strong><code>lyric fix</code> reads what <code>lyric check</code> reads:</strong> in a package with programs and a library, a module no program
+imports was checked but never fixed — <code>check</code> reported a finding with a safe change, <code>fix</code> ended with exit
+code 0 and said nothing.</p>
+</li>
+<li><p><strong><code>lyric fix</code> of a package with several programs counts once what it does not show:</strong> each compilation
+printed its own &quot;more errors not shown&quot; with its own number. The note comes once, at the end, with the
+number over all of them. <code>lyric help &lt;verb&gt;</code> lists <code>--max-errors</code> for the verbs that report findings.</p>
+</li>
+<li><p><strong><code>lyric fix</code> no longer damages a file that several programs of a package load:</strong> each program's
+compilation asked for the same change, and it was made once per program — <code>s.chars().chars()</code>, <code>;;</code>, an
+import written twice. A change is now made once, whoever asks for it, and a file whose changes would not
+parse is left as it was, with a message and exit code 1. The editor's &quot;apply all safe quick fixes&quot; made the
+same change twice where two findings asked for it, as for two calls of <code>println</code> without its import.</p>
 </li>
 <li><p>A <code>float32</code> constant written as arithmetic on literals had a silently wrong value where rounding at
 each step differs from rounding once: <code>16777216.0 + 1.0 + 1.0</code> was <code>16777218.0</code>, and the same sum
@@ -507,6 +524,9 @@ profile's facts.</p>
 <li><p><strong>A request the language server fails at is answered:</strong> where a handler threw, the server sent
 nothing, and the editor waited for good. It now answers with an error that names the failure, and
 logs it.</p>
+</li>
+<li><p><strong>What <code>lyric</code> says about a child process that did not end</strong> names each thread by a positive number on
+macOS too, and says so where the system does not list the process's threads.</p>
 </li>
 <li><p><strong><code>Map.clear()</code> and <code>Set.clear()</code> allocate nothing:</strong> clearing an empty one allocates nothing, where
 it allocated two arrays; clearing a filled one empties its table and keeps it, so filling it again
