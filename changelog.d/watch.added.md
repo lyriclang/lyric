@@ -1,0 +1,1 @@
+- **`--watch`:** `lyric build --watch` and `lyric run --watch` build again when a source changes. The front end stays in the process and goes on from its last check where an edit allows it; the program that runs goes on until the new build has gone through, and a build that fails says what it found and waits. Ctrl+C ends the watch and the program with what it started.

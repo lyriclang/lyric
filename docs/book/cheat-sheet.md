@@ -95,7 +95,7 @@ fn label(value: ?int): string {
 | Command | Purpose |
 |---|---|
 | `lyric new <name>` / `lyric init` | Create a new package (`lyric.toml`, `src/main.lyr`) |
-| `lyric build` / `lyric run [-- args]` | Compile (use `--release`, `--lib`, `--shared`, `--target <triple>`) or run |
+| `lyric build` / `lyric run [-- args]` | Compile (use `--release`, `--lib`, `--shared`, `--target <triple>`) or run; `--watch` builds (and runs) again on each change |
 | `lyric check` | Type-check and lint fast without C codegen |
 | `lyric test [-f pat]` / `lyric bench` | Run `@Test` + doc tests (`test`) or `@Bench` (`bench`) |
 | `lyric fmt [--check]` / `lyric fix [--from-4]` | Format source files or apply safe diagnostic fixes |

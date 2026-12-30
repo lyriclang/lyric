@@ -79,7 +79,7 @@ public class CarriedLoweringTests
             }
             model = model with { Types = types };
 
-            var carried = Lyric.Compiler.SourceCompiler.LowerChecked(model, first.Diagnostics, first.Sources, options);
+            var carried = Lyric.Compiler.SourceCompiler.LowerChecked(model, first.Sources, first.Diagnostics.Fork(), options, warnings: true);
             Assert.True(carried.Ok && carried.Ir is not null, $"{what}: the carried model did not lower");
             var carriedC = CEmitter.Join(CEmitter.Emit(carried.Ir!, carried.Sources, Lyric5.Build.Pipeline.StdlibRoot, overflowChecks: true));
 
@@ -88,6 +88,24 @@ public class CarriedLoweringTests
             Assert.True(freshC is not null, $"{what}: the fresh build failed:\n{error}");
             Assert.True(freshC == carriedC, $"{what}: the C differs (carried {carriedC.Length} characters, fresh {freshC!.Length}); first difference at {Where(carriedC, freshC)}");
         }
+    }
+
+    [Fact]
+    public void The_first_lowering_of_a_check_that_stopped_is_the_one_of_a_build_from_nothing()
+    {
+        var root = Package(Start().Select(f => (f.Key, f.Value)).ToArray());
+        var project = Lyric5.Build.Project.ProgramsOf(root)![0];
+        var options = Lyric5.Build.Pipeline.CheckOptions(project);
+        var stopped = Lyric.Compiler.SourceCompiler.Lower(Lyric.Compiler.ScriptSource.FromDisk(project.Source, project.Module), options with { Carry = true });
+        Assert.NotNull(stopped.Model);
+        var carried = Lyric.Compiler.SourceCompiler.LowerChecked(stopped.Model!, stopped.Sources, stopped.Diagnostics.Fork(), options, warnings: false);
+        var fresh = Lyric5.Build.Pipeline.Compile(project, TextWriter.Null);
+        Assert.NotNull(fresh?.Ir);
+        Assert.NotNull(carried.Ir);
+        string[] Names(Lyric.Ir.IrModule ir) => [.. ir.Functions.Select(f => f.Name).Order(StringComparer.Ordinal)];
+        var a = Names(carried.Ir!);
+        var b = Names(fresh!.Ir!);
+        Assert.True(a.SequenceEqual(b), $"carried only: {string.Join(", ", a.Except(b))}\nfresh only: {string.Join(", ", b.Except(a))}");
     }
 
     private static string Where(string a, string b)

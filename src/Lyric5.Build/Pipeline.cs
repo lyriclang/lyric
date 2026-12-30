@@ -15,6 +15,14 @@ public sealed record BuildRequest(Project Project, BuildProfile Profile, Target 
     /// <summary>Whether the build prunes <c>out/cache</c> when it succeeds (<see cref="BuildCache"/>):
     /// not a doc-test's, of which one run builds many.</summary>
     public bool Prune { get; init; } = true;
+
+    /// <summary>The front end kept between builds of one process (<c>build --watch</c>): a build goes on from
+    /// its model where the edits since allow it. <c>null</c>: every build checks the program anew.</summary>
+    public CarriedProgram? Carried { get; init; }
+
+    /// <summary>What stands between the program's name and its extension: <c>run --watch</c> links the next program
+    /// beside the one that is running, which a system will not let a linker overwrite.</summary>
+    public string ExecutableSuffix { get; init; } = "";
 }
 
 /// <summary>
@@ -72,9 +80,12 @@ public static class Pipeline
         return Compile(project, error, phases, profile, target);
     }
 
-    private static CompileResult? Compile(Project project, TextWriter error, StatusProgress? phases, BuildProfile? profile, Target? target)
+    private static CompileResult? Compile(Project project, TextWriter error, StatusProgress? phases, BuildProfile? profile, Target? target) =>
+        Judge(SourceCompiler.Lower(SourceOf(project), OptionsFor(project, profile, target) with { Progress = phases }), error, phases);
+
+    /// <summary>What a build does with what the front end gave: its findings said, the subset gate; <c>null</c> for a program that is refused.</summary>
+    internal static CompileResult? Judge(CompileResult result, TextWriter error, StatusProgress? phases)
     {
-        var result = SourceCompiler.Lower(SourceOf(project), OptionsFor(project, profile, target) with { Progress = phases });
         phases?.Dispose();
         ReportProfile(result);
         BuildStatus.Warned(phases is null ? 0 : result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
@@ -111,12 +122,12 @@ public static class Pipeline
             BuildStatus.Profile(profile.Phases, profile.Modules.Select(m => (m.Module, m.Parse, m.Check)), profile.ModulesChecked);
     }
 
-    private static ScriptSource SourceOf(Project project) =>
+    internal static ScriptSource SourceOf(Project project) =>
         project.EntryText is { } text
             ? ScriptSource.FromText(project.Module, text, project.EntryPath)
             : ScriptSource.FromDisk(project.Source, project.Module);
 
-    private static CompilerOptions OptionsFor(Project project, BuildProfile? profile, Target? target)
+    internal static CompilerOptions OptionsFor(Project project, BuildProfile? profile, Target? target)
     {
         // A package's modules by their paths, a single file with std alone.
         return new CompilerOptions
@@ -458,7 +469,7 @@ public static class Pipeline
                 Keep();
                 return (0, file);
             }
-            var executable = project.Executable(profile, request.Target);
+            var executable = Suffixed(project.Executable(profile, request.Target), request.ExecutableSuffix);
             // console = false: a Windows program of the other subsystem; no other system has the question
             if (project.Window && request.Target.Os == TargetOs.Windows)
                 linkPaths = linkPaths with { Args = [.. linkPaths.Args ?? [], "-Wl,--subsystem,windows"] };
@@ -508,7 +519,9 @@ public static class Pipeline
         var names = manifest + ".names";
         var header = manifest + ".h";
         string hdrDir;
-        var result = CompileSaying(project, error, request.Profile, request.Target);
+        var result = request.Carried is { } carried
+            ? carried.Compile(project, error, request.Profile, request.Target, request.ToolchainVersion)
+            : CompileSaying(project, error, request.Profile, request.Target);
         if (result is null) return null;
         FrontEndMemory.Watch.Value?.Held(result);
         FrontEndMemory.Watch.Value?.Held(result.Ir!);
@@ -867,7 +880,47 @@ public static class Pipeline
     /// each by its path and its content. Keyed by the entry file alone, a change to an imported
     /// module — or to the standard library beside a toolchain whose version did not move — reused
     /// the old C.</summary>
-    private static string SourcesKey(Project project)
+    /// <summary>The program's file as <see cref="BuildRequest.ExecutableSuffix"/> names it.</summary>
+    public static string SuffixedExecutable(Project project, BuildProfile profile, Target target, string suffix) =>
+        Suffixed(project.Executable(profile, target), suffix);
+
+    /// <summary>The files a program's build reads that a watching build looks at: every file under the packages' source roots and
+    /// <c>gen/</c>, their manifests and <c>build.lyr</c>, and a single file.</summary>
+    public static IEnumerable<string> WatchedFiles(Project project)
+    {
+        var files = new List<string>();
+        void Tree(string root)
+        {
+            if (Directory.Exists(root)) files.AddRange(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        }
+        if (project.Graph is { } graph)
+            foreach (var (_, manifest) in graph.Packages)
+            {
+                files.Add(manifest.File);
+                if (manifest.IsScript) continue;
+                Tree(manifest.SourceRoot);
+                Tree(manifest.GenRoot);
+                var script = Path.Combine(Path.GetDirectoryName(manifest.File)!, "build.lyr");
+                if (File.Exists(script)) files.Add(script);
+            }
+        if (project.Graph is null || project.Manifest is null) files.Add(project.Source);
+        if (project.ModuleRoots is { } modules)
+            foreach (var (_, root) in modules) Tree(root);
+        return files;
+    }
+
+    /// <summary><paramref name="file"/> with <paramref name="suffix"/> between its name and its extension.</summary>
+    private static string Suffixed(string file, string suffix) =>
+        suffix.Length == 0 ? file
+            : Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file) + suffix + Path.GetExtension(file));
+
+    /// <summary>What the build reads of the program besides the text of its modules: the manifests, the names of the files
+    /// under the roots, the standard library not (it does not change while a build is kept). What
+    /// <see cref="CarriedProgram"/> goes on from the model of the last check as long as it holds; the text of a module that
+    /// changed is what the model is given.</summary>
+    internal static string ShapeKey(Project project) => SourcesKey(project, pathsOnly: true);
+
+    private static string SourcesKey(Project project, bool pathsOnly = false)
     {
         var parts = new List<string> { project.Module };
         if (project.Graph is { } graph)
@@ -877,31 +930,31 @@ public static class Pipeline
             {
                 parts.Add(name);
                 parts.Add(File.ReadAllText(manifest.File));
-                if (!manifest.IsScript) AddTree(parts, manifest.SourceRoot);
+                if (!manifest.IsScript) AddTree(parts, manifest.SourceRoot, pathsOnly);
                 if (!manifest.IsScript && Directory.Exists(manifest.GenRoot))
                 {
                     parts.Add("gen/");
-                    AddTree(parts, manifest.GenRoot);
+                    AddTree(parts, manifest.GenRoot, pathsOnly);
                 }
             }
         }
         // A single file — a build script among them, with a graph of its own or none — is its own
         // entry, outside every package's src/, and its module spaces beside it.
-        if (project.Graph is null || project.Manifest is null) parts.Add(File.ReadAllText(project.Source));
+        if (project.Graph is null || project.Manifest is null) parts.Add(pathsOnly ? project.Source : File.ReadAllText(project.Source));
         if (project.ModuleRoots is { } modules)
             foreach (var (name, root) in modules.OrderBy(m => m.Key, StringComparer.Ordinal))
             {
                 parts.Add(name);
-                if (Directory.Exists(root)) AddTree(parts, root);
+                if (Directory.Exists(root)) AddTree(parts, root, pathsOnly);
             }
         // The test program: what the toolchain wrote, and the package's tests/ it reads.
         if (project.EntryText is { } text) parts.Add(text);
         if (project.TestRoot is { } tests)
         {
             parts.Add("tests/");
-            AddTree(parts, tests);
+            AddTree(parts, tests, pathsOnly);
         }
-        AddTree(parts, StdlibRoot);
+        if (!pathsOnly) AddTree(parts, StdlibRoot);
         return Key([.. parts]);
     }
 
@@ -1116,7 +1169,7 @@ public static class Pipeline
             .ToList()
         : [];
 
-    internal static void AddTree(List<string> parts, string root)
+    internal static void AddTree(List<string> parts, string root, bool pathsOnly = false)
     {
         if (!Directory.Exists(root)) return;
         foreach (var file in Directory.EnumerateFiles(root, "*.lyr", SearchOption.AllDirectories)
@@ -1124,7 +1177,7 @@ public static class Pipeline
                      .OrderBy(file => file.Relative, StringComparer.Ordinal))
         {
             parts.Add(file.Relative);
-            parts.Add(File.ReadAllText(file.Full));
+            if (!pathsOnly) parts.Add(File.ReadAllText(file.Full));
         }
     }
 
@@ -1142,7 +1195,7 @@ public static class Pipeline
     }
 
     /// <summary>A file's content as a key: what an embedded file was when the program read it.</summary>
-    private static string FileKey(string file) => System.Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)));
+    internal static string FileKey(string file) => System.Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)));
 
     /// <summary>Whether every file the cached program embedded is still what it read — none
     /// embedded holds trivially.</summary>

@@ -1,3 +1,6 @@
+using Lyric5.Build;
+using Lyric5.Toolchain;
+using Xunit.Abstractions;
 using static Lyric5.Tests.PackageFixture;
 
 namespace Lyric5.Tests;
@@ -10,7 +13,7 @@ namespace Lyric5.Tests;
 /// gave an old answer in a rare case would be worse than a slow one, and this is where it would show.
 /// </summary>
 [Collection("console")]
-public class BuildCacheEqualityTests
+public class BuildCacheEqualityTests(ITestOutputHelper output)
 {
     private const string Main = """
         import std.os { args };
@@ -39,15 +42,15 @@ public class BuildCacheEqualityTests
     };
 
     /// <summary>One change to the package, the arguments the build after it takes, and whether that build is to fail.</summary>
-    private sealed record Step(string What, Action<Dictionary<string, string>> Edit, string[]? Args = null, bool Fails = false, bool Same = false);
+    private sealed record Step(string What, Action<Dictionary<string, string>> Edit, string[]? Args = null, bool Fails = false, bool Same = false, bool? Carries = null);
 
     private static readonly Step Nothing = new("nothing changes", _ => { }, Same: true);
-    private static readonly Step Body = new("a body changes", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("n * 2", "n * 3"));
+    private static readonly Step Body = new("a body changes", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("n * 2", "n * 3"), Carries: true);
     private static readonly Step Signature = new("a signature changes with its caller", f =>
     {
         f["src/util.lyr"] = "pub fn twice(n: int, k: int): int {\n    return n * 3 + k;\n}\n";
         f["src/main.lyr"] = f["src/main.lyr"].Swap("twice(n)", "twice(n, 10)");
-    });
+    }, Carries: true);
 
     private static readonly Step[] Functions =
     [
@@ -56,23 +59,23 @@ public class BuildCacheEqualityTests
 
     private static readonly Step[] Generics =
     [
-        new("the body of a generic function changes", f => f["src/gen.lyr"] = f["src/gen.lyr"].Swap("return a;", "return b;")),
-        new("the function a comptime value is computed by changes in another module", f => f["src/calc.lyr"] = f["src/calc.lyr"].Swap("n * 11", "n * 12")),
+        new("the body of a generic function changes", f => f["src/gen.lyr"] = f["src/gen.lyr"].Swap("return a;", "return b;"), Carries: true),
+        new("the function a comptime value is computed by changes in another module", f => f["src/calc.lyr"] = f["src/calc.lyr"].Swap("n * 11", "n * 12"), Carries: true),
     ];
 
     private static readonly Step[] Types =
     [
-        new("the body of a method in an extend block changes", f => f["src/shapes.lyr"] = f["src/shapes.lyr"].Swap("this.n * 2", "this.n * 5")),
+        new("the body of a method in an extend block changes", f => f["src/shapes.lyr"] = f["src/shapes.lyr"].Swap("this.n * 2", "this.n * 5"), Carries: true),
         new("an extend block gains a method", f =>
         {
             f["src/shapes.lyr"] = f["src/shapes.lyr"].Swap("    pub fn double", "    pub fn triple(): int {\n        return this.n * 3;\n    }\n\n    pub fn double");
             f["src/main.lyr"] = f["src/main.lyr"].Swap("{it.double()}", "{it.double()} {it.triple()}");
-        }),
+        }, Carries: true),
         new("a struct another module builds gains a field", f =>
         {
             f["src/shapes.lyr"] = f["src/shapes.lyr"].Swap("pub struct Item { n: int }", "pub struct Item { n: int, k: int }").Swap("this.n * 5", "this.n * 5 + this.k");
             f["src/main.lyr"] = f["src/main.lyr"].Swap("Item { n = n + 1 }", "Item { n = n + 1, k = 4 }");
-        }),
+        }, Carries: true),
     ];
 
     private static readonly Step[] Modules =
@@ -82,7 +85,7 @@ public class BuildCacheEqualityTests
             f["src/extra.lyr"] = "pub fn plus(a: int, b: int): int {\n    return a + b;\n}\n";
             f["src/main.lyr"] = f["src/main.lyr"].Swap("import app.gen { pick };", "import app.gen { pick };\nimport app.extra { plus };")
                 .Swap("{pick(n, n + 5)}", "{pick(n, n + 5)} {plus(n, 7)}");
-        }),
+        }, Carries: false),
         new("a module is taken away", f =>
         {
             f.Remove("src/extra.lyr");
@@ -93,12 +96,25 @@ public class BuildCacheEqualityTests
         new("and is repaired", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("return n * missing;", "return n * 2;")),
     ];
 
+    /// <summary>What only says things: a deprecated function warns at each place that uses it, with what its mark says.</summary>
+    private static readonly Step[] Findings =
+    [
+        new("a function is marked deprecated", f => f["src/util.lyr"] = "@Deprecated { message = \"use thrice\" }\n" + f["src/util.lyr"], Carries: true),
+        new("its message changes", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("use thrice", "use quadruple"), Carries: true),
+        new("the mark is taken away", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("@Deprecated { message = \"use quadruple\" }\n", ""), Carries: true),
+    ];
+
     private static readonly Step[] Release =
     [
-        new("built for release", _ => { }, ["--release"], Same: true),
-        new("a body changes, built for release", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("n * 2", "n * 4"), ["--release"]),
-        new("and back to debug", _ => { }, Same: true),
+        new("built for release", _ => { }, ["--release"], Same: true, Carries: false),
+        new("a body changes, built for release", f => f["src/util.lyr"] = f["src/util.lyr"].Swap("n * 2", "n * 4"), ["--release"], Carries: true),
+        new("and back to debug", _ => { }, Same: true, Carries: false),
     ];
+
+    /// <summary>Which module each unit of a build is: what the build wrote beside its list.</summary>
+    private static string Whose(string dir, string key) =>
+        string.Join("\n", new DirectoryInfo(Path.Combine(dir, "out")).EnumerateFiles(key + ".shown", SearchOption.AllDirectories)
+            .SelectMany(f => File.ReadAllLines(f.FullName)).Select(line => line.Replace(dir, "<dir>")).Order(StringComparer.Ordinal));
 
     private static void Write(string dir, Dictionary<string, string> files)
     {
@@ -115,9 +131,24 @@ public class BuildCacheEqualityTests
     /// program. A build is named by a key of its sources, so the list of units is found by that name: a directory that was never
     /// built holds one list, and the one that kept its cache holds the lists of every build it made — a build that finds the
     /// sources of an earlier one up to date writes none and uses the earlier one.</summary>
-    private static (int Exit, string Findings, string Key, string Units, string Printed) Built(string dir, string[] args, string? key)
+    /// <summary>The build of <paramref name="dir"/>: through the command, or — with <paramref name="direct"/> — as a build that stays in its
+    /// process makes it, from the model <paramref name="carried"/> keeps (none: from nothing).</summary>
+    private static (int Exit, string Findings, string Key, string Units, string Printed) Built(string dir, string[] args, string? key,
+        CarriedProgram? carried = null, bool direct = false)
     {
-        var (exit, _, error) = Run(["build", "-C", dir, .. args]);
+        int exit;
+        string error;
+        if (!direct) (exit, _, error) = Run(["build", "-C", dir, .. args]);
+        else
+        {
+            var project = Project.ProgramsOf(dir)![0];
+            var buildProfile = BuildProfile.Of(args.Contains("--release") ? Profile.Release : Profile.Debug);
+            var said = new StringWriter();
+            (exit, _) = Pipeline.Build(new BuildRequest(project, buildProfile, Target.Host, CCompiler.Locate()!, Lyric5.Program.DisplayVersion())
+                { Carried = carried }, said);
+            // the directories differ between the two packages, what they say does not
+            error = said.ToString().Replace(dir, "<dir>", StringComparison.OrdinalIgnoreCase);
+        }
         var lists = Directory.Exists(Path.Combine(dir, "out"))
             ? new DirectoryInfo(Path.Combine(dir, "out")).EnumerateFiles("*.units", SearchOption.AllDirectories).ToList() : [];
         var list = key is null ? lists.OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : lists.FirstOrDefault(f => f.Name == key);
@@ -141,12 +172,18 @@ public class BuildCacheEqualityTests
     [Fact] public void After_a_change_to_the_modules_and_the_findings() => Replay(Modules);
     [Fact] public void After_a_change_built_for_release() => Replay(Release);
 
-    private static void Replay(Step[] steps)
+    [Fact] public void A_build_kept_in_its_process_after_a_change_to_a_function() => Replay([.. Functions, .. Generics], watched: true);
+    [Fact] public void A_build_kept_in_its_process_after_a_change_to_a_type_and_to_the_modules() => Replay([.. Types, .. Modules], watched: true);
+    [Fact] public void A_build_kept_in_its_process_says_what_only_says_things_as_a_build_from_nothing_does() => Replay(Findings, watched: true);
+    [Fact] public void A_build_kept_in_its_process_after_a_change_built_for_release() => Replay(Release, watched: true);
+
+    private void Replay(Step[] steps, bool watched = false)
     {
+        var carried = watched ? new CarriedProgram() : null;
         var files = Start();
         var kept = Package(files.Select(f => (f.Key, f.Value)).ToArray());
         // the first build of the directory that is kept: the later ones reuse what it left
-        Assert.Equal(0, Built(kept, [], null).Exit);
+        Assert.Equal(0, Built(kept, [], null, carried, watched).Exit);
         foreach (var step in steps)
         {
             var before = new Dictionary<string, string>(files);
@@ -156,15 +193,23 @@ public class BuildCacheEqualityTests
             Write(kept, files);
             var fresh = Package(files.Select(f => (f.Key, f.Value)).ToArray());
             var args = step.Args ?? [];
-            var scratch = Built(fresh, args, null);
-            var reused = Built(kept, args, scratch.Key);
+            var scratch = Built(fresh, args, null, null, watched);
+            var wholeBefore = carried?.Whole ?? 0;
+            var reused = Built(kept, args, scratch.Key, carried, watched);
+            if (carried is not null)
+            {
+                var went = carried.Whole == wholeBefore;
+                output.WriteLine($"{step.What}: {(went ? "went on from the model" : "built whole: " + carried.WhyWhole)} ({carried.Edits} edits in the model)");
+                if (step.Carries is { } expected)
+                    Assert.True(expected == went, $"{step.What}: the build {(went ? "went on from the model" : "was made whole: " + carried.WhyWhole)}");
+            }
 
             Assert.True(step.Fails ? scratch.Exit != 0 : scratch.Exit == 0, $"{step.What}: the build from nothing {(step.Fails ? "was to fail" : "failed")}:\n{scratch.Findings}");
             Assert.Equal(scratch.Exit, reused.Exit);
             Assert.True(scratch.Findings == reused.Findings, $"{step.What}: the findings differ\n--- from nothing\n{scratch.Findings}\n--- reusing the cache\n{reused.Findings}");
             if (step.Fails) continue;
             Assert.True(reused.Key == scratch.Key, $"{step.What}: the cache has no list of units under the key {scratch.Key}");
-            Assert.True(scratch.Units == reused.Units, $"{step.What}: the units of C differ\n--- from nothing\n{scratch.Units}\n--- reusing the cache\n{reused.Units}");
+            Assert.True(scratch.Units == reused.Units, $"{step.What}: the units of C differ\n--- from nothing\n{scratch.Units}\n--- reusing the cache\n{reused.Units}\n--- whose\n{Whose(fresh, scratch.Key)}\n--- whose\n{Whose(kept, reused.Key)}");
             Assert.True(scratch.Printed == reused.Printed, $"{step.What}: the program prints otherwise\n--- from nothing\n{scratch.Printed}\n--- reusing the cache\n{reused.Printed}");
             Assert.NotEmpty(scratch.Units);
             Assert.StartsWith("0: ", scratch.Printed);
