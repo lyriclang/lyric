@@ -12470,3 +12470,34 @@ fn main(): void {
 }
 '''
 
+[LYR-SEM0248]
+title = "a type that is not Plain says it is"
+severity = "error"
+area = "03-types"
+summary = "A type given 'Plain' holds only what is 'Plain'."
+explanation = '''
+'Plain' is a type that refers to nothing the collector manages. A struct or an enum declares it,
+'struct P :: [Plain]', or is given it by an 'extend' block, and each of its fields and each payload
+of its variants is then 'Plain'. A 'string', an array, a slice, a class, a closure, a coroutine or
+a value of an interface is not, and neither is a struct that does not declare the trait. A field of
+a type parameter is 'Plain' under a bound, 'T :: [Plain]', on the type or on the block that gives
+it. Instead of a 'GcHandle', which is an object itself, keep its 'asPtr()' and make the handle again
+with 'GcHandle.from'. An array, an optional, a tuple or every type at once is given the trait by no
+block: a value has it by what it holds.
+'''
+wrong = '''
+struct Entity :: [Plain] {
+    name: string,
+    health: int,
+}
+
+fn main(): void { }
+'''
+right = '''
+struct Entity :: [Plain] {
+    id: int,
+    health: int,
+}
+
+fn main(): void { }
+'''
