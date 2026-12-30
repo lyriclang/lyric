@@ -51,7 +51,7 @@ public sealed partial class TypeChecker
                 case EnumDecl e when module.Members.LookupLocal(e.Name) is TypeSymbol t:
                     foreach (var sb in e.Statics) Add(t.Members, sb.Binding);
                     break;
-                case ExtendDecl x when _comp.Extensions.Blocks.FirstOrDefault(b => ReferenceEquals(b.Decl, x)) is { } block:
+                case ExtendDecl x when _comp.Extensions.Of(x) is { } block:
                     foreach (var sb in x.Statics) Add(block.MethodScope, sb.Binding);
                     break;
             }

@@ -81,7 +81,7 @@ internal sealed class GlobalTable
                     // A block's constant (05 §6 rule 2) is its type's, at the block's place. A
                     // generic block's is one per instance of the block's parameters: folded.
                     case ExtendDecl ext
-                        when compilation.Extensions.Blocks.FirstOrDefault(b => ReferenceEquals(b.Decl, ext)) is { Target: { } target } block:
+                        when compilation.Extensions.Of(ext) is { Target: { } target } block:
                         foreach (var sb in ext.Statics)
                             if (block.MethodScope.LookupLocal(sb.Binding.Name) is GlobalSymbol constant)
                             {

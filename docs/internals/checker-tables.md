@@ -74,6 +74,7 @@ classes (below).
 | `_returnInference` | Cache |  | per-lambda working state. |
 | `_narrowed` | Cache |  | flow-sensitive per-function state, reset at every function body (Stmt:24). |
 | `_loops` | Cache |  | per-function stack. |
+| `_sees` | Cache |  | memo of `Compilation.Sees` over the modules' own imports; as long as the checker, and an edit is checked by a new one |
 | `_activeLocalImports` | Cache |  | lexically scoped working state, emptied at block exit |
 | `_foldedConstants` | Module |  | written only for statics of the module being computed; read cross-module only in init order |
 | `_whoseAsked` | Cache | yes | report-once dedup |
@@ -273,7 +274,7 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome`, `PointerHome` | Constant | | |
 | `ExtensionRegistry` | `_blocks` | Program | **yes** | `Resolver.cs:459` per module, `:213` for core on behalf of another module, `Withdraw` (`Declarations.cs:382, 398`) program-wide → about 80 readers incl. lowering (`TypeTable`, `InstanceTable`, `ModuleLowerer`, `GlobalTable`, `FunctionLowerer`) |
 | `ExtensionRegistry` | `_withdrawn` | Program | | the implicit blocks a check took back; `Reinstate` puts those of the modules a check goes over back to be tried again, `RemoveFromExcept`/`RemoveFrom` drop a module's own when it is declared again |
-| `ExtensionRegistry` | `_byTarget`, `_blockOf` | Cache | | `BuildIndex` clears and refills them after every `Add`/`Withdraw` |
+| `ExtensionRegistry` | `_byTarget`, `_blockOf`, `_onType`, `_ofDecl`, `_blanket`, `_wide` | Cache | | `BuildIndex` clears and refills them after every `Add`; `Withdraw` takes its block out of them |
 | `ExtensionBlock` | `FixationBindings`, `OpenParameters`, `UnboundParameters`, `Generics`, `Methods` | Module | | per block; set at `Declarations.cs:846-855, 887-890, 922-928` while the block's module is current |
 | `BindingResult` | `_bindings` | Module | | `Resolver.cs:520,521,1032,1240,1242`, `TypeResolution.cs:97`; keys are nodes of the module being resolved or checked; `_parent` is the cached std result. Read by lowering (`TypeTable` 7, `ModuleLowerer` 3) |
 | `BindingResult` | `_qualifiers` | Module | | keyed by file; the one writer that looked foreign, `MacroExpander.cs:131`, takes the file of the macro's user, so it does not cross. Read by `WarningAnalyzer` and the editor, not by lowering |
@@ -819,11 +820,19 @@ Written by `CheckAssign` for a plain `=` — the target and every member and ele
 - Class: c - per-function stack.
 - Cross-module writes: none.
 
+#### _sees
+- Declared: cs, `Dictionary<(ModuleSymbol From, ModuleSymbol To), bool>` (readonly)
+- Key/Value: the module being checked and one it may see -> whether its own imports bring it (`Compilation.Sees`).
+- Writers: cs `Sees`, asked by both `Reaches`, only where no local import is active.
+- Readers: the same.
+- Class: c - a memo. An edit that changes an import is checked by a new checker (`IncrementalCheck`), which starts without it.
+- Cross-module writes: none.
+
 #### _activeLocalImports
 - Declared: cs:319, `List<ModuleSymbol>` (readonly)
 - Key/Value: modules brought in by local `import` statements of the enclosing blocks (value = module list; no key).
 - Writers: Stmt:316 AddRange (ImportStmt in a block), Stmt:147-148 RemoveRange (block exit; saved count at Stmt:130).
-- Readers: cs:322, 325 (`_comp.Reaches(_currentModule, ..., _activeLocalImports...)` visibility test), Stmt:130/147.
+- Readers: cs:322, 325 (`Sees`, the visibility test), Stmt:130/147.
 - Class: c - lexically scoped working state, emptied at block exit. (Same statement also writes `_result.RecordLocalImportModules`, which is the persistent record.)
 - Cross-module writes: none (the imported module is only read).
 

@@ -417,7 +417,7 @@ public sealed partial class TypeChecker
     /// matched and whose constraints did not.</summary>
     private LyrType? ShapeBlockMember(LyrType receiver, MemberExpr mem, Span span, ref ExtensionBlock? shapeOnly)
     {
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.OnNoDeclaredType)
         {
             if (!IsShapeBlock(block)) continue;
             if (!Reaches(block)) continue;
@@ -457,9 +457,8 @@ public sealed partial class TypeChecker
         if (receiver is not (NamedRef or GenericInstance or TypeParamType or AssocOf or CoroutineOf) && !IsShape(receiver)
             && !(receiver is PrimitiveType primitive && BuiltinSymbol(primitive) is not null) && receiver is not StringViewType)
             return null;
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.Blanket)
         {
-            if (!block.IsBlanketTarget) continue;
             if (!Reaches(block)) continue;
             if (block.MethodScope.LookupLocal(member) is not FunctionSymbol found || !MayName(found)) continue;
             // A parameter only the conformance names stays open; the call binds it (05 §13 rule 9).
@@ -479,8 +478,7 @@ public sealed partial class TypeChecker
     /// a string asks before it reaches its view's.</summary>
     private bool BlocksGive(TypeSymbol builtin, string member) =>
         builtin.Members.LookupLocal(member) is not null
-        || _comp.Extensions.Blocks.Any(block => ReferenceEquals(block.Target, builtin)
-            && Reaches(block)
+        || _comp.Extensions.On(builtin).Any(block => Reaches(block)
             && block.MethodScope.LookupLocal(member) is FunctionSymbol);
 
     // Members on a type parameter T: what its constraint interfaces provide — the closure, since
@@ -749,7 +747,7 @@ public sealed partial class TypeChecker
     /// available. Asked of the modules in the program: one nothing imports was never read.</summary>
     private DiagnosticNote? HiddenBlockMember(LyrType receiver, string member)
     {
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.OnNoDeclaredType)
         {
             if (!block.IsBlanketTarget && !IsShapeBlock(block)) continue;
             if (Reaches(block)) continue;
@@ -1047,9 +1045,8 @@ public sealed partial class TypeChecker
         var seen = new List<LyrType>();
         foreach (var node in DeclaredInterfaceNodes(ts))
             foreach (var r in ClosureOfNode(node, seen)) yield return r;
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.On(ts))
         {
-            if (!ReferenceEquals(block.Target, ts)) continue;
             if (!Reaches(block)) continue;
             foreach (var node in block.Decl.Interfaces)
                 foreach (var r in ClosureOfNode(node, seen)) yield return r;

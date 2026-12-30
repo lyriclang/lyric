@@ -441,9 +441,9 @@ public sealed partial class TypeChecker
     private (LyrType Argument, TypeSymbol Bound)? UnmetBound(LyrType receiver, TypeSymbol iface)
     {
         if (receiver is not GenericInstance instance) return null;
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.On(instance.Definition))
         {
-            if (!ReferenceEquals(block.Target, instance.Definition) || !CouldGive(block, iface)) continue;
+            if (!CouldGive(block, iface)) continue;
             var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
             if (!TypeFacts.Match(BlockTargetType(block), receiver, map)) continue;
             foreach (var g in block.Generics)
@@ -955,9 +955,8 @@ public sealed partial class TypeChecker
             foreach (var instance in InstancesOfNode(node, ts, iface, ofInstance))
                 yield return (instance, null, ofInstance);
 
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.On(ts))
         {
-            if (!ReferenceEquals(block.Target, ts)) continue;
             if (!Reaches(block)) continue;
             var map = ofInstance;
             if (block.Generics.Length > 0)

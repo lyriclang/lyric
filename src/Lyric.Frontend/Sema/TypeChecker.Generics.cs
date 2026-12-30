@@ -1314,9 +1314,8 @@ public sealed partial class TypeChecker
             if (NodeReaches(node, DeclarationScope(ts), iface, wanted, ofInstance, self))
                 return true;
 
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.On(ts))
         {
-            if (!ReferenceEquals(block.Target, ts)) continue;
             if (!Reaches(block)) continue;
             if (block.Decl.Target is not NamedType { TypeArguments.Length: > 0 } && OpenParametersOf(block).Length == 0)
             {
@@ -1384,7 +1383,7 @@ public sealed partial class TypeChecker
     private bool BlockConforms(LyrType type, TypeSymbol iface, LyrType wanted, bool shapes)
     {
         if (_withoutBlocks) return false;
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in shapes ? _comp.Extensions.OnNoDeclaredType : _comp.Extensions.Blanket)
         {
             if (block.Decl.Interfaces.Length == 0) continue;
             if (!(block.IsBlanketTarget || (shapes && IsShapeBlock(block))))
@@ -1435,7 +1434,7 @@ public sealed partial class TypeChecker
             .Where(p => !own.Any(o => ReferenceEquals(o, p))).ToList();
         if (parents.Count == 0) return given;
         var target = BlockTargetType(block);
-        foreach (var other in _comp.Extensions.Blocks)
+        foreach (var other in _comp.Extensions.OnNoDeclaredType)
         {
             if (ReferenceEquals(other, block) || !IsShapeBlock(other) || other.Decl.Interfaces.Length == 0) continue;
             if (ParameterMap(BlockTargetType(other), target) is not { } map || !Entailed(map)) continue;
@@ -1516,9 +1515,9 @@ public sealed partial class TypeChecker
         _currentModule = null;
         try
         {
-            foreach (var block in _comp.Extensions.Blocks)
+            foreach (var block in _comp.Extensions.Blanket)
             {
-                if (!block.IsBlanketTarget || block.Decl.Interfaces.Length == 0 || !CouldGive(block, iface)) continue;
+                if (block.Decl.Interfaces.Length == 0 || !CouldGive(block, iface)) continue;
                 if (BlockSubstitution(block, reached, new NamedRef(iface), open: true) is null) continue;
                 return block;
             }
@@ -1554,7 +1553,7 @@ public sealed partial class TypeChecker
         _currentModule = null;
         try
         {
-            foreach (var block in _comp.Extensions.Blocks)
+            foreach (var block in _comp.Extensions.OnNoDeclaredType)
             {
                 if (block.Decl.Interfaces.Length == 0
                     || !(block.IsBlanketTarget || ((IsShape(concrete) || concrete is CoroutineOf) && IsShapeBlock(block))))
