@@ -8576,11 +8576,11 @@ fn main(): void {
 title = "a type test that asks nothing an interface value could answer"
 severity = "error"
 area = "05-interfaces"
-summary = "An 'is' test or a type pattern is applied to a value that is no interface value (its type is known already), or tests against a type parameter or a type that never stands behind an interface value."
+summary = "An 'is' test or a type pattern is applied to a value that is no interface value (its type is known already), or tests against a type parameter no interface bounds or a type that never stands behind an interface value."
 explanation = '''
-`x is Circle` and the pattern `c: Circle` ask an interface value which concrete type it holds. On a value whose static type is a struct, an enum, an optional or another non-interface type, the answer is known at compile time; on an optional, test for `null` first. The tested type is one a value behind an interface can have — a struct, a class, an enum, a built-in type, or an interface usable as a value type — and never a type parameter, which has no run-time identity of its own.
+`x is Circle` and the pattern `c: Circle` ask an interface value which concrete type it holds. On a value whose static type is a struct, an enum, an optional or another non-interface type, the answer is known at compile time; on an optional, test for `null` first. The tested type is one a value behind an interface can have — a struct, a class, an enum, a built-in type, or an interface usable as a value type. A type parameter can be tested where an interface bounds it: 'T :: [Any]' takes every struct, class, enum and built-in type, and each instance tests its own.
 
-Remove the test, test an interface value, or, inside a generic function, constrain the type parameter instead of testing it.
+Remove the test, test an interface value, or, inside a generic function, give the type parameter its bound.
 '''
 wrong = '''
 struct Circle { r: int }

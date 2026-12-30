@@ -612,8 +612,8 @@ public sealed partial class TypeChecker
     /// <summary>
     /// <c>x is T</c>: the operand is an interface value — on anything else the static
     /// type answers already (<c>LYR-SEM0131</c>) — and <c>T</c> a struct, class, enum, built-in
-    /// type (Lyric 5) or an interface a value can have. A type parameter is no test: dynamic
-    /// typing takes <c>Any</c>.
+    /// type (Lyric 5) or an interface a value can have. A type parameter is a <c>T</c> where an
+    /// interface bounds it: each instance tests its own type.
     /// </summary>
     private LyrType CheckTypeTest(TypeTestExpr t, SymbolTable scope)
     {
@@ -697,9 +697,12 @@ public sealed partial class TypeChecker
             _result.AskedInterfaces.AddDistinct(known => LyrType.Equal(known, target), target);
         switch (target)
         {
+            // a parameter an interface bounds: every instance has a type the test knows
+            case TypeParamType { Param.ValueType: null } tp when tp.Param.Constraints.Any(c => ConstraintInterface(c) is not null):
+                return true;
             case TypeParamType tp:
                 _de.Report("LYR-SEM0131", Severity.Error, span,
-                    $"no type test on the type parameter '{tp.Param.Name}': a value of 'Any' is what a dynamic test takes");
+                    $"no type test on the type parameter '{tp.Param.Name}' without an interface bound: write '{tp.Param.Name} :: [Any]'");
                 return false;
             case NamedRef { Symbol.Kind: TypeSymbolKind.Interface } or GenericInstance { Definition.Kind: TypeSymbolKind.Interface }:
                 if (!ValueUsable(TypeFacts.SymbolOf(target)!, out var reason, target))

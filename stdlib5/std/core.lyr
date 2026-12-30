@@ -73,7 +73,10 @@ pub extern "C" fn todo(message: string = ""): never = "lyr_panic_todo";
 /// `comptime embed("table.bin")`; a call at run time is `LYR-CT0004`.
 pub fn embed(path: string): uint8[];
 
-/// The empty interface, which every struct, class and enum value conforms to.
+/// The empty interface, which every struct, class, enum and built-in value conforms to.
+///
+/// A type parameter bounded by it, `T :: [Any]`, takes every such type, and only such a
+/// parameter — or one with another interface bound — can be tested against: `x is T`.
 ///
 /// A value becomes an `Any` where the target type says `Any`, never unasked; `is` or a type
 /// pattern takes it out again. `Any[]` is the heterogeneous array.

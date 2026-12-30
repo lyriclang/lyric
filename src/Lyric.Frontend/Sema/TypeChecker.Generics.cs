@@ -1121,6 +1121,9 @@ public sealed partial class TypeChecker
             var wanted = Substitute(
                 ResolveType(c, _currentModule?.Members ?? _comp.Builtins), substitution);
 
+            // an interface bound to a parameter may be what a test against the parameter asks about
+            if (TypeFacts.KindOf(arg) == TypeSymbolKind.Interface && !MentionsTypeParam(arg))
+                _result.AskedInterfaces.AddDistinct(known => LyrType.Equal(known, arg), arg);
             if (Satisfies(arg, iface, wanted)) continue;
 
             met = false;
@@ -1148,6 +1151,11 @@ public sealed partial class TypeChecker
     {
         StackGuard.Check("checking a constraint");
         if (IsAtomicReference(arg, iface)) return true;
+        // the empty interface asks nothing: a struct, a class, an enum and a built-in type
+        // satisfy it undeclared, as their values are an 'Any' undeclared (05 §9 rule 1)
+        if (IsAny(wanted) && (TypeFacts.SymbolOf(arg) is { Kind: TypeSymbolKind.Struct or TypeSymbolKind.Class or TypeSymbolKind.Enum }
+                              || BoxesAsBuiltin(arg)))
+            return true;
         // An associated type a constraint fixes is its answer in the instance asked for too (05 §8
         // rule 5): 'FromIterator<I.Item>' under 'I :: [Iterator<Item = T>]' is 'FromIterator<T>'.
         if (MentionsAssoc(wanted) && ReduceFixed(wanted) is var reduced && !LyrType.Equal(reduced, wanted))

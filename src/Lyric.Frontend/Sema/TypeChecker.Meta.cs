@@ -871,13 +871,36 @@ public sealed partial class TypeChecker
         }
         var perInstance = cif.Condition is ComptimeExpr chosenBy && _result.IsMetaSite(chosenBy) ? 1 : 0;
         _underInstanceChoice += perInstance;
+        var assumed = AssumeConformance(cif.Condition, scope);
         var thenType = CheckExpr(cif.Then, scope, expected);
+        Forget(assumed);
         var elseType = CheckExpr(cif.Else, scope, expected ?? thenType);
         _underInstanceChoice -= perInstance;
         if (!thenType.IsError && !elseType.IsError && !LyrType.Equal(thenType, elseType))
             return Report(cif.Span, "LYR-SEM0100",
                 $"the two arms of a 'comptime if' are one value: '{TypeFacts.Display(thenType)}' and '{TypeFacts.Display(elseType)}' differ");
         return thenType;
+    }
+
+    /// <summary><c>comptime if (hasConformance&lt;F, I&gt;())</c>: in the branch <c>F :: I</c> holds
+    /// The bound stands beside the declared ones while the branch is checked;
+    /// <see cref="Forget"/> takes it away again.</summary>
+    private (GenericParamSymbol Param, TypeNode[] Declared)? AssumeConformance(Expr condition, SymbolTable scope)
+    {
+        if (condition is not ComptimeExpr { Inner: CallExpr { TypeArguments: [var about, var iface] } call }
+            || TargetSymbol(call.Callee) is not FunctionSymbol { Name: "hasConformance" } query || !IsMetaQuery(query))
+            return null;
+        if (ResolveType(about, scope) is not TypeParamType { Param: { ValueType: null } param }
+            || TypeFacts.KindOf(ResolveType(iface, scope)) != TypeSymbolKind.Interface)
+            return null;
+        var declared = param.Constraints;
+        param.Constraints = [.. declared, iface];
+        return (param, declared);
+    }
+
+    private static void Forget((GenericParamSymbol Param, TypeNode[] Declared)? assumed)
+    {
+        if (assumed is var (param, declared)) param.Constraints = declared;
     }
 
     private static readonly object NullMark = new();

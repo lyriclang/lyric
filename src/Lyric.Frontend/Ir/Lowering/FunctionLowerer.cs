@@ -2881,6 +2881,8 @@ internal sealed partial class FunctionLowerer
         // asked about: the conformances blocks give reach this interface's table (05 §9 rule 2)
         IrInterfaceType i => _typeTable.MarkAsked(i.Type),
         _ when _typeTable.BuiltinOfIr(type) is { } builtin => _typeTable.BoxOfBuiltin(type, builtin),
+        // an instance of a type parameter a block gave an interface: a shape, in its own box
+        IrArrayType or IrOptionalType or IrFunctionType or IrInlineArrayType or IrSliceType or IrCoroutineType => _typeTable.BoxOfShape(type, "shape"),
         _ => throw NotSupported($"a type test against '{type}'", span),
     };
 
