@@ -151,12 +151,14 @@ pub fn setHeapLimit(bytes: int): void {
 ///     name: string,
 /// }
 ///
-/// let image = Image { name = "logo" };
-/// let weak = Weak<Image>.new(image);
-/// if (let alive = weak.get()) {
-///     println(alive.name);
+/// fn main(): void {
+///     let image = Image { name = "logo" };
+///     let weak = Weak<Image>.new(image);
+///     if (let alive = weak.get()) {
+///         println(alive.name);
+///     }
+///     println(image.name);
 /// }
-/// println(image.name);
 /// ```
 ///
 /// ```output
