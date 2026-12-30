@@ -50,6 +50,50 @@ public class ComptimeAssertTests
         Assert.Equal("[1, 2] 4\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    [Theory]
+    [InlineData("Vec<float32, 3>", 3)]
+    [InlineData("Vec<int8, 128>", 128)]
+    [InlineData("Mask<float, 6>", 6)]
+    public void A_vector_of_a_lane_count_that_is_no_power_of_two_is_refused_where_the_type_is_asked_for(string type, int count)
+    {
+        var error = Refused($$"""
+            import std.simd { Mask, Vec };
+
+            fn take(v: ?{{type}}): void {
+                let _ = v;
+            }
+
+            fn main(): void {
+                take(null);
+            }
+
+            """);
+        Assert.Contains($"error[LYR-CT0008]: the assertion does not hold: a vector holds a power of two of elements, from 1 to 64 (with ", error);
+        Assert.Contains($"N = {count}", error);
+        Assert.Contains("main.lyr:", error);
+    }
+
+    [Theory]
+    [InlineData("let v = Vec.from([1, 2, 3]);\n    let _ = v.sum();")] // the count from the argument
+    [InlineData("let _ = splat<3>().sum();")] // through a generic function
+    public void A_lane_count_the_program_does_not_write_at_the_type_is_refused_too(string body)
+    {
+        var error = Refused($$"""
+            import std.simd { Vec };
+
+            fn splat<const N: int>(): Vec<int, N> {
+                return Vec<int, N>.splat(1);
+            }
+
+            fn main(): void {
+                {{body}}
+            }
+
+            """);
+        Assert.Contains("error[LYR-CT0008]: the assertion does not hold: a vector holds a power of two of elements, from 1 to 64 (with ", error);
+        Assert.Contains("N = 3", error);
+    }
+
     [Fact]
     public void A_failing_condition_names_the_values_the_place_and_the_instances()
     {

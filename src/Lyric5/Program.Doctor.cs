@@ -64,11 +64,12 @@ public static partial class Program
     {
         const string install = "lyric toolchain install zig installs the one this toolchain is tested with";
         var chosen = Environment.GetEnvironmentVariable("LYRIC_CC");
-        var compiler = CCompiler.Locate();
+        var compiler = CCompiler.Locate(out var unstarted);
         if (compiler is null)
         {
             yield return new Finding("compiler",
-                string.IsNullOrWhiteSpace(chosen) ? "no C compiler found" : $"LYRIC_CC names '{chosen}', and it is not a compiler found",
+                unstarted?.Message
+                    ?? (string.IsNullOrWhiteSpace(chosen) ? "no C compiler found" : $"LYRIC_CC names '{chosen}', and it is not a compiler found"),
                 true, install + "; or put zig, clang or gcc on the PATH");
             yield break;
         }

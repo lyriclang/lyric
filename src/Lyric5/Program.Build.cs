@@ -390,6 +390,11 @@ public static partial class Program
         return new BuildStatus.CompilerNote(compiler.Name, compiler.Version, compiler.Path, origin);
     }
 
+    /// <summary>A compiler that is there and could not be started: the system's reason, in place of
+    /// "not found".</summary>
+    private static void SayUnstarted(ProcessStartException why) => Say.Error(Console.Error, "LYR-BLD0001",
+        $"{why.Message}\nif the machine is short of memory, compile fewer C units at once with '-j'");
+
     /// <summary>The C compiler a profile and target build with; <c>null</c> after reporting that
     /// there is none.</summary>
     private static CCompiler? CompilerFor(BuildProfile profile, Target? target = null, string? ccOverride = null)
@@ -402,9 +407,10 @@ public static partial class Program
         var requested = string.IsNullOrWhiteSpace(ccOverride) ? null : ccOverride;
         if (requested is not null)
         {
-            var chosen = CCompiler.Locate(requested);
+            var chosen = CCompiler.Locate(requested, LyricHome.Root, out var why);
             if (chosen is null)
             {
+                if (why is not null) { SayUnstarted(why); return null; }
                 Console.Error.WriteLine($"error[LYR-CLI0002]: C compiler '{requested}' was not found — put zig, clang or gcc on the PATH, or pass another path");
                 return null;
             }
@@ -417,19 +423,21 @@ public static partial class Program
         }
         if (profile.RequiresClang)
         {
-            var clang = CCompiler.Locate(CCompilerKind.Clang);
-            if (clang is null)
+            var clang = CCompiler.Locate(CCompilerKind.Clang, out var why);
+            if (clang is null && why is not null) SayUnstarted(why);
+            else if (clang is null)
                 Console.Error.WriteLine($"error[LYR-CLI0002]: the {profile.Name} profile needs clang, and none was found");
             return clang;
         }
-        var compiler = CCompiler.Locate();
+        var compiler = CCompiler.Locate(out var unstarted);
         // When cross-compiling without an explicit LYRIC_CC override, fall back to zig if the
         // default compiler found on host cannot cross-compile (e.g. clang or gcc).
         if (compiler is not null && target is { IsHost: false } && !compiler.CanCrossCompile
             && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LYRIC_CC"))
             && CCompiler.Locate(CCompilerKind.Zig) is { } zig)
             compiler = zig;
-        if (compiler is null)
+        if (compiler is null && unstarted is not null) SayUnstarted(unstarted);
+        else if (compiler is null)
             Console.Error.WriteLine("error[LYR-CLI0002]: no C compiler found — 'lyric toolchain install zig' installs the one this toolchain is tested with; or put zig, clang or gcc on the PATH, or set LYRIC_CC");
         return compiler;
     }

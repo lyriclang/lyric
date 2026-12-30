@@ -247,6 +247,11 @@ public sealed partial class GitCache(string root, bool offline, Func<string, boo
             throw new ManifestException("LYR-PKG0007", declaring, dependency.Line, 1,
                 $"'{dependency.Name}' is read from git, and git was not found on the PATH", exit: 2) { Transient = true };
         }
+        catch (ProcessStartException unstarted)
+        {
+            throw new ManifestException("LYR-PKG0007", declaring, dependency.Line, 1,
+                $"'{dependency.Name}' is read from git, and {unstarted.Message}", exit: 2) { Transient = true };
+        }
         // A git that was killed on the timeout answered nothing: neither yes nor no.
         if (result.Exit == Git.TimedOut)
             throw new ManifestException("LYR-PKG0007", declaring, dependency.Line, 1,

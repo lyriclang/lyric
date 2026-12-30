@@ -669,6 +669,13 @@ und Wertparameter“ (03 KW1–KW11, 08 KW16–KW17).
 | SM18 | **Roher Zugriff in `std.simd.x86`**, erzeugt aus einer eingecheckten Befehlsliste, mit den Namen von Intel (`mm256_sad_epu8`); der Namens-Lint (N1) überspringt das Modul. Dieselben `Vec` und `Mask` wie die portable API. Nicht `unsafe`, solange kein Zeiger im Spiel ist; der Aufruf verlangt den Befehlssatz (09 SM12). Umfang: bis AVX2 vollständig, AVX-512 mit dem AVX-512-Slice. Später `std.simd.arm` | Handbuch, Anleitungen und C-Code passen ohne Nachschlagen | Rust `core::arch` |
 | SM19 | **Namen der portablen API**: Maske `any all none count first`, verknüpft mit `& \| ^ !`; Auswahl `mask.select(a, b)`; Anlegen `splat from load iota`; Reduktionen `sum product min max`, bei Ganzzahlen `and or xor` (Reihenfolge der Gleitkomma-Reduktionen: 01 SM10); Umordnen `shuffle reverse rotate interleave split concat`; Umwandeln `cast<U>()` (Werte) und `bitCast<U>()` (Bits) | Der erste Slice soll nicht raten | — |
 
+**Nachtrag zu SM19 (2026-12-29, aus dem Bau von S1).** Die Reduktionen für das kleinste und größte
+Element heißen **`smallest` und `largest`**, nicht `min` und `max`: diese Namen haben die
+elementweisen Formen `a.min(b)`/`a.max(b)`, und zwei Methoden eines Namens mit verschiedener Antwort
+lesen sich an der Aufrufstelle gleich. Masken werden mit **`~`** verneint, nicht mit `!`: `!` bleibt
+`bool` vorbehalten, und die Maske hat `& | ^ ~` wie ein Ganzzahlvektor. `iota reverse rotate shuffle
+split concat cast bitCast` sind noch nicht gebaut.
+
 **Verworfen.**
 
 | Weg | Warum nicht |
