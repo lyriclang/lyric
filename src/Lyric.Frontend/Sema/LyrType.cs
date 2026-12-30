@@ -216,6 +216,10 @@ public sealed record FnType(LyrType[] Parameters, LyrType Return) : LyrType
     /// the type.</summary>
     public FunctionType? Written { get; init; }
 
+    /// <summary>A lambda's type only: the function type expected where it stands, whose parameters
+    /// say what it keeps. No part of the type.</summary>
+    public FnType? Expected { get; init; }
+
     /// <summary>Which parameters take a place, by position; empty when
     /// none does. Part of the type's identity: <c>fn(&amp;int) -&gt; void</c> is not
     /// <c>fn(int) -&gt; void</c>.</summary>

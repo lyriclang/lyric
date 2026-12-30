@@ -1,0 +1,1 @@
+- No `keep` is suggested at a lambda parameter whose expected function type has none.

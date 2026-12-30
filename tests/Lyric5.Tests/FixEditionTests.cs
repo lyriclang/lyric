@@ -118,6 +118,37 @@ public class FixEditionTests
         Assert.Contains("fn lyr(s: Store, keep run: fn(int) -> void)", written);
     }
 
+    private const string Holding = "struct Hold { bytes: Slice<uint8>, }\nclass Keeper { var s: ?Hold = null, }\n";
+
+    [Fact]
+    public void Keep_is_written_at_a_lambdas_parameter_where_no_type_is_expected()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", Holding
+            + "fn main(): void { let k = Keeper { }; let f = (bytes: Slice<uint8>) => { var m = k; m.s = Hold { bytes = bytes }; }; }\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("(keep bytes: Slice<uint8>)", Text(dir, "src/main.lyr"));
+    }
+
+    // the type is written without 'keep': one at the lambda would promise more than it
+    [Theory]
+    [InlineData("(bytes: Slice<uint8>) => { var m = k; m.s = Hold { bytes = bytes }; }")]
+    [InlineData("bytes => { var m = k; m.s = Hold { bytes = bytes }; }")]
+    public void No_keep_is_offered_at_a_lambda_whose_type_has_none(string lambda)
+    {
+        var dir = Package(("lyric.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"5.4\"\n"),
+            ("src/main.lyr", Holding + $"fn main(): void {{ let k = Keeper {{ }}; let f: fn(Slice<uint8>) -> void = {lambda}; }}\n"));
+
+        var (exit, output, error) = RunRaw("check", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 1, output + error);
+        Assert.Contains("LYR-SEM0246", error);
+        Assert.DoesNotContain("say 'keep bytes'", error);
+        Assert.Contains("keep a copy", error);
+    }
+
     [Fact]
     public void Plain_fix_writes_no_keep()
     {

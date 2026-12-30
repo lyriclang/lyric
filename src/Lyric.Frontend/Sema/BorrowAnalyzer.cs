@@ -37,6 +37,11 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
     /// <summary>The methods that answer an interface of another package: their signature is that
     /// interface's, and no <c>keep</c> is offered in it.</summary>
     private readonly HashSet<FunctionDecl> _foreignBound = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The parameters of lambdas written for an expected function type: a <c>keep</c> at
+    /// one would promise more than that type, so none is offered.</summary>
+    private readonly HashSet<LambdaParam> _promised = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The package of the module being walked.</summary>
+    private string? _package;
 
     public void Run()
     {
@@ -60,9 +65,17 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         foreach (var module in compilation.Modules)
         {
             if (compilation.IsCached(module) || compilation.EditionOf(module) == Editions.Five) continue;
+            _package = Compilation.PackageOf(module);
             foreach (var declaration in compilation.AstOf(module).Declarations) Declaration(declaration);
         }
     }
+
+    /// <summary>Whether <c>lyric fix --edition</c> writes <c>keep</c> into the type a lambda is
+    /// written for as well: one this package writes, where the next pass says so.</summary>
+    private bool ToBeWritten(FnType expected) =>
+        compilation.FollowKeeps && expected.Written is { } written && _package is { } package
+        && compilation.Modules.Any(module => Compilation.PackageOf(module) == package
+                                             && compilation.AstOf(module).Span.File == written.Span.File);
 
     private void FindForeignBound()
     {
@@ -127,6 +140,8 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
         {
             // a lambda's parameters are lent by whoever calls it
             case LambdaExpr lambda:
+                if (types.TypeOf(lambda) is FnType { Expected: { } expected } && !ToBeWritten(expected))
+                    _promised.UnionWith(lambda.Parameters);
                 var kept = types.TypeOf(lambda) is FnType typed ? typed.Kept : [];
                 for (var i = 0; i < lambda.Parameters.Length; i++)
                     if (!(i < kept.Length && kept[i]))
@@ -362,7 +377,8 @@ internal sealed class BorrowAnalyzer(Compilation compilation, BindingResult bind
                 $"say 'keep {origin}' in the signature: the caller then hands a view that may be kept",
                 new Replacement(new Span(parameter.NameSpan.File, parameter.NameSpan.Start, parameter.NameSpan.Start),
                     "keep ", Applicability.NeedsReview)));
-        else if (_borrowable.OfType<LambdaParam>().FirstOrDefault(p => p.Name == origin) is { IsPlace: false, Implicit: false, NameSpan.File.IsValid: true } own)
+        else if (_borrowable.OfType<LambdaParam>().FirstOrDefault(p => p.Name == origin) is { IsPlace: false, Implicit: false, NameSpan.File.IsValid: true } own
+                 && !_promised.Contains(own))
             notes.Add(DiagnosticNote.Suggest($"say 'keep {origin}' at the lambda's parameter",
                 new Replacement(new Span(own.NameSpan.File, own.NameSpan.Start, own.NameSpan.Start), "keep ", Applicability.NeedsReview)));
         if (origin == "this" && _function is { } method && KeepThis(method) is { } receiver)

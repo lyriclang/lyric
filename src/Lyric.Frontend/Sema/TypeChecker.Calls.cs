@@ -1657,7 +1657,7 @@ public sealed partial class TypeChecker
             _askable = savedAskable;
             RecordCaptures(lam);
             _result.MarkGeneratorLambda(lam);
-            return new FnType(pTypes, made) { Places = places.Contains(true) ? places : [], Kept = LambdaKeeps(lam, expFn) };
+            return new FnType(pTypes, made) { Places = places.Contains(true) ? places : [], Kept = LambdaKeeps(lam, expFn), Expected = expFn };
         }
 
         // A context return with type parameters still UNBOUND (map(xs, (x) => …), where U is open) is
@@ -1767,7 +1767,7 @@ public sealed partial class TypeChecker
 
         if (!inline) RecordCaptures(lam);
         return new FnType(pTypes, ret)
-            { Throws = thrown ?? EscapingOf(lam.Body), Places = places.Contains(true) ? places : [], Kept = LambdaKeeps(lam, expFn) };
+            { Throws = thrown ?? EscapingOf(lam.Body), Places = places.Contains(true) ? places : [], Kept = LambdaKeeps(lam, expFn), Expected = expFn };
     }
 
     /// <summary>Every callee a call names: an 'inline fn' is called, never a value.</summary>
