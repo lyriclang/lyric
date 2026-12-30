@@ -667,7 +667,7 @@ public sealed partial class TypeChecker
         // Through the constraint's chain: 'this' in a default is 'Self', and passes as its
         // interface and as a parent of it, as an interface value does.
         return from is TypeParamType parameter
-               && parameter.Param.Constraints.Any(c =>
+               && BoundsOf(parameter.Param).Any(c =>
                    NodeReaches(c, _currentModule?.Members ?? _comp.Builtins, target, to, EmptySubst, parameter));
     }
 

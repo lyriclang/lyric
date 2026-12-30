@@ -73,7 +73,10 @@ pub extern "C" fn todo(message: string = ""): never = "lyr_panic_todo";
 /// `comptime embed("table.bin")`; a call at run time is `LYR-CT0004`.
 pub fn embed(path: string): uint8[];
 
-/// The empty interface, which every struct, class and enum value conforms to.
+/// The empty interface, which every struct, class, enum and built-in value conforms to.
+///
+/// A type parameter bounded by it, `T :: [Any]`, takes every such type, and only such a
+/// parameter — or one with another interface bound — can be tested against: `x is T`.
 ///
 /// A value becomes an `Any` where the target type says `Any`, never unasked; `is` or a type
 /// pattern takes it out again. `Any[]` is the heterogeneous array.
@@ -6587,7 +6590,48 @@ pub fn conformances<T>(): Type[];
 pub fn hasConformance<T, I>(): bool;
 
 /// Returns `T`'s name with its type arguments: `Pair<int, string>`.
+///
+/// The name is short and not unique: two types that two modules call `Point` have the one name.
+/// [qualifiedTypeName] tells them apart, and [TypeId] is what a program keys by.
 pub fn typeName<T>(): string;
+
+/// Returns `T`'s name with the module in front of every declared type it names, its type
+/// arguments included: `std.collections.List<app.physics.Position>`. Two types have two names.
+pub fn qualifiedTypeName<T>(): string;
+
+/// The identity of a type: comparable, usable as a key, and written as [qualifiedTypeName] writes
+/// the type. Two are equal exactly where they are one type — an alias is its target, and each
+/// instance of a generic type is its own.
+///
+/// It means something in the running program only. To store a type, store a name of your own, or
+/// [qualifiedTypeName].
+pub struct TypeId :: Equatable & Hashable & Display {
+    name: string,
+
+    pub fn show(): string {
+        return this.name;
+    }
+}
+
+/// Returns the identity of `T`.
+pub fn typeId<T>(): TypeId {
+    return TypeId { name = qualifiedTypeName<T>() };
+}
+
+/// Returns the identity of the type of `value`: behind an interface that of the value in it,
+/// otherwise that of its static type. An optional is unpacked first (`LYR-SEM0249`).
+///
+/// To act on what a value is, `is` and `match` are the way; this is for finding the entry a
+/// [TypeId] was filed under.
+pub fn typeIdOf<T>(value: T): TypeId {
+    comptime if (isInterface<T>()) {
+        return TypeId { name = typeNameInside(value) };
+    }
+    return typeId<T>();
+}
+
+/// The type's name behind an interface value, as its descriptor has it (lyr/string.h).
+fn typeNameInside<T>(value: T): string;
 
 pub fn isStruct<T>(): bool;
 pub fn isClass<T>(): bool;

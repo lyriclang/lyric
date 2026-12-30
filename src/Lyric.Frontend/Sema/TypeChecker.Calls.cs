@@ -999,6 +999,11 @@ public sealed partial class TypeChecker
                     : CheckMarked(mark, scope, fn, decl, i, ConcreteExpectation(expecting, decl, i, Spreads(call, given)))
                     : CheckExpr(given, scope, ConcreteExpectation(expecting, decl, i, Spreads(call, given)));
 
+        // 'typeIdOf' asks about a value: an optional may be none, and is unpacked first
+        if (fsym is { Name: "typeIdOf", Home.FullName: "std.core" } && argTypes is [Optional { } absent])
+            _de.Report("LYR-SEM0249", Severity.Error, call.Arguments[0].Span,
+                $"'typeIdOf' takes a value, and '{TypeFacts.Display(absent)}' may hold none; unpack it first");
+
         // Phase B: type arguments from the eagerly typed arguments.
         var substituted = fn;
         int? missingTypeArgs = null;

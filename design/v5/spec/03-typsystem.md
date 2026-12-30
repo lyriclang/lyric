@@ -93,7 +93,7 @@ Monomorphisierung bleibt eindeutig. **T9 muss diesem Grundsatz gehorchen.**
 | # | Entscheidung | Verworfen |
 |---|---|---|
 | O1 | **`??T` ist erlaubt** (Rust `Option<Option<T>>`, Swift). Darstellung V5 hat den Platz; die konsistente Antwort auf Monomorphisierung: ein generisches `?T` ist ein Optional um das, was `T` ist — `first<T>(xs: T[]): ?T` mit `T = ?int` ist `??int`, `Map<K, ?V>.get(k): ??V` unterscheidet „fehlt" von „null", `Iterator<?T>` wird möglich. Ebenen werden über **Narrowing** erreicht, keine neue Syntax (kein `Some`) | Abflachung (Kotlin `String??` = `String?`), Verbot (C#, Lyric 4 — die vier gemessenen Löcher im generischen Rumpf sind die Kosten des Verbots) |
-| O2 | **Ein bloßes `T` ist opak**: keine Null-Operation (`== null`, `??`, `!`, `match null`) auf einem Ausdruck vom Typ `T`; nur auf `?…`. Folgt aus „Constraints an der Deklaration geprüft"; schließt die vier Löcher mit einem Satz. *Die Null-Operationen bleiben verboten; der **Typtest** gegen ein `T` mit Interface-Schranke ist seit 2026-12-24 erlaubt (RF4, Nachtrag unten; Ziel 5.3, nicht gebaut)* | Rust, Swift |
+| O2 | **Ein bloßes `T` ist opak**: keine Null-Operation (`== null`, `??`, `!`, `match null`) auf einem Ausdruck vom Typ `T`; nur auf `?…`. Folgt aus „Constraints an der Deklaration geprüft"; schließt die vier Löcher mit einem Satz. *Die Null-Operationen bleiben verboten; der **Typtest** gegen ein `T` mit Interface-Schranke ist seit 2026-12-24 erlaubt (RF4, Nachtrag unten; gebaut in 5.3)* | Rust, Swift |
 | O3 | Narrowing narrowt die **Bindung** um eine Ebene (`!= null` in `if`/`while`/`&&`/frühem `return`); ein danach zugewiesenes `var` verliert die Verengung; `if let`/`while let` bleiben | Kotlin, TypeScript, Lyric 4 |
 | O4 | `?.`-Ketten **flachen ab** (`a?.b?.c` ist `?R`, Swift — das Ergebnis kann nur einmal fehlen); `??` rechtsassoziativ, lazy, schält eine Ebene; `!` Panik mit Position, schält eine Ebene; **keine Zuweisung durch `?.`** (Tür) | — |
 | O5 | **Optional-Member über `extend<T> ?T { map, flatMap, orElse, filter, … }`** in der stdlib — `?T` ist ein Typkonstruktor, den generische Extends (T7) erreichen, wie `T[]` | Rust `impl<T> Option<T>` |
@@ -222,7 +222,7 @@ bei geboxten Structs eine Kopie).
 | `as?` | **nein** — `as` ist die bit-nahe Konversion (T1d); `is` + Narrowing deckt den Fall | — |
 | Interface → Interface | `x is Display` über die Konformanzliste im Deskriptor, lineare Suche | Go |
 | Erschöpfung | Typ-Pattern-`match` braucht `_` (offene Menge) — außer bei **versiegelten** Interfaces (`sealed`, alle Konformer im Modul): **Bereich-4-Posten**, vorgemerkt | Kotlin, Java 17 |
-| Bloßes `T` | **kein Typtest** (O2); dynamische Typisierung nimmt `Any` als Parametertyp. *Überholt für ein `T` mit Interface-Schranke: ab 5.3 erlaubt (Runde 2026-12-24, RF4, Nachtrag unten; noch nicht gebaut); ohne Schranke bleibt das Verbot* | Rust |
+| Bloßes `T` | **kein Typtest** (O2); dynamische Typisierung nimmt `Any` als Parametertyp. *Überholt für ein `T` mit Interface-Schranke: ab 5.3 erlaubt (Runde 2026-12-24, RF4, Nachtrag unten; gebaut); ohne Schranke bleibt das Verbot* | Rust |
 
 ## T12 — `inout`-Parameter: **entschieden** (2026-09-28); Schreibweise in Bereich 8, **geändert 2026-09-30**
 

@@ -1,0 +1,2 @@
+- **A type test against a bounded type parameter.** Where an interface bounds `T` — `T :: [Any]` or narrower — `x is T` and the patterns `v: T` and `v in [T, …]` are allowed, and each instance tests its own type (lyric#851).
+- **`comptime if (hasConformance<F, I>())` narrows.** In the branch it guards, `F :: I` holds.

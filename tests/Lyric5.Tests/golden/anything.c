@@ -133,6 +133,7 @@ const char lyr_ifid_ty_std_core_Debug[] = "std.core.Debug";
 typedef struct lyr_ty_std_core_LinesIter lyr_ty_std_core_LinesIter;
 typedef struct lyr_ty_std_core_Utf8Error lyr_ty_std_core_Utf8Error;
 typedef struct lyr_ty_std_core_CharIndicesIter lyr_ty_std_core_CharIndicesIter;
+typedef struct lyr_ty_std_core_TypeId lyr_ty_std_core_TypeId;
 typedef struct lyr_ty_0_env_std_io_flushed__186bc19d2 lyr_ty_0_env_std_io_flushed__186bc19d2;
 typedef struct lyr_ty_std_io_ConsoleWriter lyr_ty_std_io_ConsoleWriter;
 typedef struct lyr_ty_std_io_IoError lyr_ty_std_io_IoError;
@@ -1042,6 +1043,9 @@ struct lyr_ty_std_core_CharIndicesIter {
     lyr_slice_u8 s;
     int64_t at;
 };
+struct lyr_ty_std_core_TypeId {
+    LyrStr *name;
+};
 struct lyr_ty_0_env_std_io_flushed__186bc19d2 {
     LyrObj header;
     int64_t stream;
@@ -1606,12 +1610,18 @@ _Static_assert(offsetof(lyr_box_ty_std_core_CharIndicesIter, value) == 8, "layou
 extern const LyrItable lyr_itab_ty_std_core_CharIndicesIter[];
 static const uint64_t lyr_refmap_box132[] = { UINT64_C(0x2) };
 const LyrDesc lyr_desc_box_ty_std_core_CharIndicesIter = { sizeof(lyr_box_ty_std_core_CharIndicesIter), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box132, "box<std.core.CharIndicesIter>", lyr_itab_ty_std_core_CharIndicesIter };
+typedef struct { LyrObj header; lyr_ty_std_core_TypeId value; } lyr_box_ty_std_core_TypeId;
+_Static_assert(sizeof(lyr_box_ty_std_core_TypeId) == 16, "layout of lyr_box_ty_std_core_TypeId");
+_Static_assert(offsetof(lyr_box_ty_std_core_TypeId, value) == 8, "layout of lyr_box_ty_std_core_TypeId");
+extern const LyrItable lyr_itab_ty_std_core_TypeId[];
+static const uint64_t lyr_refmap_box133[] = { UINT64_C(0x2) };
+const LyrDesc lyr_desc_box_ty_std_core_TypeId = { sizeof(lyr_box_ty_std_core_TypeId), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box133, "box<std.core.TypeId>", lyr_itab_ty_std_core_TypeId };
 typedef struct { LyrObj header; lyr_ty_std_io_IoError value; } lyr_box_ty_std_io_IoError;
 _Static_assert(sizeof(lyr_box_ty_std_io_IoError) == 64, "layout of lyr_box_ty_std_io_IoError");
 _Static_assert(offsetof(lyr_box_ty_std_io_IoError, value) == 8, "layout of lyr_box_ty_std_io_IoError");
 extern const LyrItable lyr_itab_ty_std_io_IoError[];
-static const uint64_t lyr_refmap_box136[] = { UINT64_C(0x38) };
-const LyrDesc lyr_desc_box_ty_std_io_IoError = { sizeof(lyr_box_ty_std_io_IoError), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box136, "box<std.io.IoError>", lyr_itab_ty_std_io_IoError };
+static const uint64_t lyr_refmap_box137[] = { UINT64_C(0x38) };
+const LyrDesc lyr_desc_box_ty_std_io_IoError = { sizeof(lyr_box_ty_std_io_IoError), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box137, "box<std.io.IoError>", lyr_itab_ty_std_io_IoError };
 typedef struct { LyrObj header; lyr_ty_std_io_IoErrorKind value; } lyr_box_ty_std_io_IoErrorKind;
 _Static_assert(sizeof(lyr_box_ty_std_io_IoErrorKind) == 24, "layout of lyr_box_ty_std_io_IoErrorKind");
 _Static_assert(offsetof(lyr_box_ty_std_io_IoErrorKind, value) == 8, "layout of lyr_box_ty_std_io_IoErrorKind");
@@ -1621,8 +1631,8 @@ typedef struct { LyrObj header; lyr_ty_std_io_StdinLinesIter value; } lyr_box_ty
 _Static_assert(sizeof(lyr_box_ty_std_io_StdinLinesIter) == 16, "layout of lyr_box_ty_std_io_StdinLinesIter");
 _Static_assert(offsetof(lyr_box_ty_std_io_StdinLinesIter, value) == 8, "layout of lyr_box_ty_std_io_StdinLinesIter");
 extern const LyrItable lyr_itab_ty_std_io_StdinLinesIter[];
-static const uint64_t lyr_refmap_box156[] = { UINT64_C(0x2) };
-const LyrDesc lyr_desc_box_ty_std_io_StdinLinesIter = { sizeof(lyr_box_ty_std_io_StdinLinesIter), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box156, "box<std.io.StdinLinesIter>", lyr_itab_ty_std_io_StdinLinesIter };
+static const uint64_t lyr_refmap_box157[] = { UINT64_C(0x2) };
+const LyrDesc lyr_desc_box_ty_std_io_StdinLinesIter = { sizeof(lyr_box_ty_std_io_StdinLinesIter), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box157, "box<std.io.StdinLinesIter>", lyr_itab_ty_std_io_StdinLinesIter };
 typedef struct { LyrObj header; lyr_ty_std_io_SeekFrom value; } lyr_box_ty_std_io_SeekFrom;
 _Static_assert(sizeof(lyr_box_ty_std_io_SeekFrom) == 24, "layout of lyr_box_ty_std_io_SeekFrom");
 _Static_assert(offsetof(lyr_box_ty_std_io_SeekFrom, value) == 8, "layout of lyr_box_ty_std_io_SeekFrom");
@@ -1667,8 +1677,8 @@ typedef struct { LyrObj header; lyr_ty_std_time_TimeError value; } lyr_box_ty_st
 _Static_assert(sizeof(lyr_box_ty_std_time_TimeError) == 24, "layout of lyr_box_ty_std_time_TimeError");
 _Static_assert(offsetof(lyr_box_ty_std_time_TimeError, value) == 8, "layout of lyr_box_ty_std_time_TimeError");
 extern const LyrItable lyr_itab_ty_std_time_TimeError[];
-static const uint64_t lyr_refmap_box189[] = { UINT64_C(0x2) };
-const LyrDesc lyr_desc_box_ty_std_time_TimeError = { sizeof(lyr_box_ty_std_time_TimeError), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box189, "box<std.time.TimeError>", lyr_itab_ty_std_time_TimeError };
+static const uint64_t lyr_refmap_box190[] = { UINT64_C(0x2) };
+const LyrDesc lyr_desc_box_ty_std_time_TimeError = { sizeof(lyr_box_ty_std_time_TimeError), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box190, "box<std.time.TimeError>", lyr_itab_ty_std_time_TimeError };
 typedef struct { LyrObj header; lyr_ty_std_time_TimeErrorKind value; } lyr_box_ty_std_time_TimeErrorKind;
 _Static_assert(sizeof(lyr_box_ty_std_time_TimeErrorKind) == 16, "layout of lyr_box_ty_std_time_TimeErrorKind");
 _Static_assert(offsetof(lyr_box_ty_std_time_TimeErrorKind, value) == 8, "layout of lyr_box_ty_std_time_TimeErrorKind");
@@ -1678,8 +1688,8 @@ typedef struct { LyrObj header; lyr_ty_std_time_DateTime value; } lyr_box_ty_std
 _Static_assert(sizeof(lyr_box_ty_std_time_DateTime) == 96, "layout of lyr_box_ty_std_time_DateTime");
 _Static_assert(offsetof(lyr_box_ty_std_time_DateTime, value) == 8, "layout of lyr_box_ty_std_time_DateTime");
 extern const LyrItable lyr_itab_ty_std_time_DateTime[];
-static const uint64_t lyr_refmap_box201[] = { UINT64_C(0xa00) };
-const LyrDesc lyr_desc_box_ty_std_time_DateTime = { sizeof(lyr_box_ty_std_time_DateTime), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box201, "box<std.time.DateTime>", lyr_itab_ty_std_time_DateTime };
+static const uint64_t lyr_refmap_box202[] = { UINT64_C(0xa00) };
+const LyrDesc lyr_desc_box_ty_std_time_DateTime = { sizeof(lyr_box_ty_std_time_DateTime), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box202, "box<std.time.DateTime>", lyr_itab_ty_std_time_DateTime };
 typedef struct { LyrObj header; lyr_ty_std_time_Time value; } lyr_box_ty_std_time_Time;
 _Static_assert(sizeof(lyr_box_ty_std_time_Time) == 40, "layout of lyr_box_ty_std_time_Time");
 _Static_assert(offsetof(lyr_box_ty_std_time_Time, value) == 8, "layout of lyr_box_ty_std_time_Time");
@@ -1699,20 +1709,20 @@ typedef struct { LyrObj header; lyr_ty_std_time_ZoneInfo value; } lyr_box_ty_std
 _Static_assert(sizeof(lyr_box_ty_std_time_ZoneInfo) == 32, "layout of lyr_box_ty_std_time_ZoneInfo");
 _Static_assert(offsetof(lyr_box_ty_std_time_ZoneInfo, value) == 8, "layout of lyr_box_ty_std_time_ZoneInfo");
 extern const LyrItable lyr_itab_ty_std_time_ZoneInfo[];
-static const uint64_t lyr_refmap_box212[] = { UINT64_C(0x8) };
-const LyrDesc lyr_desc_box_ty_std_time_ZoneInfo = { sizeof(lyr_box_ty_std_time_ZoneInfo), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box212, "box<std.time.ZoneInfo>", lyr_itab_ty_std_time_ZoneInfo };
+static const uint64_t lyr_refmap_box213[] = { UINT64_C(0x8) };
+const LyrDesc lyr_desc_box_ty_std_time_ZoneInfo = { sizeof(lyr_box_ty_std_time_ZoneInfo), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box213, "box<std.time.ZoneInfo>", lyr_itab_ty_std_time_ZoneInfo };
 typedef struct { LyrObj header; lyr_ty_std_collections_ListIter__char__int__string___1e68d5b02 value; } lyr_box_ty_std_collections_ListIter__char__int__string___1e68d5b02;
 _Static_assert(sizeof(lyr_box_ty_std_collections_ListIter__char__int__string___1e68d5b02) == 32, "layout of lyr_box_ty_std_collections_ListIter__char__int__string___1e68d5b02");
 _Static_assert(offsetof(lyr_box_ty_std_collections_ListIter__char__int__string___1e68d5b02, value) == 8, "layout of lyr_box_ty_std_collections_ListIter__char__int__string___1e68d5b02");
 extern const LyrItable lyr_itab_ty_std_collections_ListIter__char__int__string___1e68d5b02[];
-static const uint64_t lyr_refmap_box214[] = { UINT64_C(0x2) };
-const LyrDesc lyr_desc_box_ty_std_collections_ListIter__char__int__string___1e68d5b02 = { sizeof(lyr_box_ty_std_collections_ListIter__char__int__string___1e68d5b02), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box214, "box<std.collections.ListIter<(char, int, string)>>", lyr_itab_ty_std_collections_ListIter__char__int__string___1e68d5b02 };
+static const uint64_t lyr_refmap_box215[] = { UINT64_C(0x2) };
+const LyrDesc lyr_desc_box_ty_std_collections_ListIter__char__int__string___1e68d5b02 = { sizeof(lyr_box_ty_std_collections_ListIter__char__int__string___1e68d5b02), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box215, "box<std.collections.ListIter<(char, int, string)>>", lyr_itab_ty_std_collections_ListIter__char__int__string___1e68d5b02 };
 typedef struct { LyrObj header; lyr_ty_std_time_FieldReader value; } lyr_box_ty_std_time_FieldReader;
 _Static_assert(sizeof(lyr_box_ty_std_time_FieldReader) == 32, "layout of lyr_box_ty_std_time_FieldReader");
 _Static_assert(offsetof(lyr_box_ty_std_time_FieldReader, value) == 8, "layout of lyr_box_ty_std_time_FieldReader");
 extern const LyrItable lyr_itab_ty_std_time_FieldReader[];
-static const uint64_t lyr_refmap_box215[] = { UINT64_C(0x2) };
-const LyrDesc lyr_desc_box_ty_std_time_FieldReader = { sizeof(lyr_box_ty_std_time_FieldReader), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box215, "box<std.time.FieldReader>", lyr_itab_ty_std_time_FieldReader };
+static const uint64_t lyr_refmap_box216[] = { UINT64_C(0x2) };
+const LyrDesc lyr_desc_box_ty_std_time_FieldReader = { sizeof(lyr_box_ty_std_time_FieldReader), LYR_DESC_HAS_REFS, 0, 1, lyr_refmap_box216, "box<std.time.FieldReader>", lyr_itab_ty_std_time_FieldReader };
 
 extern void lyr_c_lyr_bytes_put(LyrArr *, int64_t, uint64_t, int64_t) __asm__(LYR_C_SYMBOL("lyr_bytes_put"));
 extern LyrStr * lyr_c_lyr_str_from_byte_array(LyrArr *, int64_t) __asm__(LYR_C_SYMBOL("lyr_str_from_byte_array"));
@@ -1850,6 +1860,7 @@ const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_19_std_core_Visibility = { &
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_18_std_core_LinesIter = { &lyr_desc_box_ty_std_core_LinesIter,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_18_std_core_Utf8Error = { &lyr_desc_box_ty_std_core_Utf8Error,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_24_std_core_CharIndicesIter = { &lyr_desc_box_ty_std_core_CharIndicesIter,  };
+const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_15_std_core_TypeId = { &lyr_desc_box_ty_std_core_TypeId,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_20_std_io_ConsoleWriter = { &lyr_desc_ty_std_io_ConsoleWriter,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_14_std_io_IoError = { &lyr_desc_box_ty_std_io_IoError,  };
 const lyr_vt_ty_std_core_Any lyr_vt_12_std_core_Any_18_std_io_IoErrorKind = { &lyr_desc_box_ty_std_io_IoErrorKind,  };
@@ -1941,6 +1952,7 @@ const LyrItable lyr_itab_ty_std_core_Visibility[] = { { lyr_ifid_ty_std_core_Any
 const LyrItable lyr_itab_ty_std_core_LinesIter[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_18_std_core_LinesIter } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_core_Utf8Error[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_18_std_core_Utf8Error } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_core_CharIndicesIter[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_24_std_core_CharIndicesIter } , { NULL, NULL } };
+const LyrItable lyr_itab_ty_std_core_TypeId[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_15_std_core_TypeId } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_io_ConsoleWriter[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_20_std_io_ConsoleWriter } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_io_IoError[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_14_std_io_IoError } , { NULL, NULL } };
 const LyrItable lyr_itab_ty_std_io_IoErrorKind[] = { { lyr_ifid_ty_std_core_Any, &lyr_vt_12_std_core_Any_18_std_io_IoErrorKind } , { NULL, NULL } };

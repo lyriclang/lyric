@@ -378,7 +378,7 @@ public sealed partial class TypeChecker
     /// <summary>A question of std.meta: a function of its without a body, which the
     /// compiler answers.</summary>
     private static bool IsMetaQuery(Symbol? symbol) =>
-        symbol is FunctionSymbol { Declaration: FunctionDecl { Body: null }, Name: "fields" or "members" or "attribute" or "variantAttribute" or "memberAttribute" or "parameterAttribute" or "typeAttribute" or "variants" or "conformances" or "hasConformance" or "typeName" or "isStruct" or "isClass" or "isEnum" or "isInterface" }
+        symbol is FunctionSymbol { Declaration: FunctionDecl { Body: null }, Name: "fields" or "members" or "attribute" or "variantAttribute" or "memberAttribute" or "parameterAttribute" or "typeAttribute" or "variants" or "conformances" or "hasConformance" or "typeName" or "qualifiedTypeName" or "isStruct" or "isClass" or "isEnum" or "isInterface" }
         && symbol.Home is { FullName: "std.meta" or "std.core" };
 
     /// <summary>
@@ -871,13 +871,45 @@ public sealed partial class TypeChecker
         }
         var perInstance = cif.Condition is ComptimeExpr chosenBy && _result.IsMetaSite(chosenBy) ? 1 : 0;
         _underInstanceChoice += perInstance;
-        var thenType = CheckExpr(cif.Then, scope, expected);
+        var assumed = AssumeConformance(cif.Condition, scope);
+        LyrType thenType;
+        try { thenType = CheckExpr(cif.Then, scope, expected); }
+        finally { Forget(assumed); }
         var elseType = CheckExpr(cif.Else, scope, expected ?? thenType);
         _underInstanceChoice -= perInstance;
         if (!thenType.IsError && !elseType.IsError && !LyrType.Equal(thenType, elseType))
             return Report(cif.Span, "LYR-SEM0100",
                 $"the two arms of a 'comptime if' are one value: '{TypeFacts.Display(thenType)}' and '{TypeFacts.Display(elseType)}' differ");
         return thenType;
+    }
+
+    /// <summary>The bounds that hold beside the declared ones in the branch being checked: a
+    /// <c>comptime if (hasConformance&lt;F, I&gt;())</c> adds <c>F :: I</c> for its branch. Read
+    /// where the question is about <c>F</c> itself (<see cref="BoundsOf"/>), never where a call
+    /// binds a parameter: the function's own declaration asks no more of its callers.</summary>
+    private readonly List<(GenericParamSymbol Param, TypeNode Bound)> _assumedBounds = [];
+
+    /// <summary>What a type parameter can do here: its declared bounds and the assumed ones.</summary>
+    private IEnumerable<TypeNode> BoundsOf(GenericParamSymbol param) =>
+        _assumedBounds.Count == 0 ? param.Constraints
+            : param.Constraints.Concat(_assumedBounds.Where(a => ReferenceEquals(a.Param, param)).Select(a => a.Bound)).ToArray();
+
+    /// <summary>Adds the bound a guard's condition asks about, where it is such a question.</summary>
+    private bool AssumeConformance(Expr condition, SymbolTable scope)
+    {
+        if (condition is not ComptimeExpr { Inner: CallExpr { TypeArguments: [var about, var iface] } call }
+            || TargetSymbol(call.Callee) is not FunctionSymbol { Name: "hasConformance" } query || !IsMetaQuery(query))
+            return false;
+        if (ResolveType(about, scope) is not TypeParamType { Param: { ValueType: null } param }
+            || TypeFacts.KindOf(ResolveType(iface, scope)) != TypeSymbolKind.Interface)
+            return false;
+        _assumedBounds.Add((param, iface));
+        return true;
+    }
+
+    private void Forget(bool assumed)
+    {
+        if (assumed) _assumedBounds.RemoveAt(_assumedBounds.Count - 1);
     }
 
     private static readonly object NullMark = new();

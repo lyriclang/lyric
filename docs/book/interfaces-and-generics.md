@@ -353,6 +353,71 @@ fn main(): void {
 10 15
 ```
 
+### Testing a value against a type parameter
+
+`x is T` asks an interface value whether it holds a `T`, and `T` may be a type parameter that an interface bounds. Each instance tests its own type, so the function's head says that it checks types while it runs. `T :: [Any]` is the widest such bound: every struct, class, enum and built-in type satisfies it — not an array, a tuple or an optional.
+
+```lyric
+import std.io { println };
+import std.core { Any };
+
+fn count<T :: [Any]>(values: Any[]): int {
+    var found = 0;
+    for (value in values) {
+        if (value is T) {
+            found += 1;
+        }
+    }
+    return found;
+}
+
+fn main(): void {
+    let mixed: Any[] = [1, "two", 3, true];
+    println(f"{count<int>(mixed)} {count<string>(mixed)} {count<float>(mixed)}");
+}
+```
+
+```output
+2 1 0
+```
+
+The same holds for a type pattern, `v: T => …`. A parameter without a bound cannot be tested (`LYR-SEM0131`).
+
+### Asking for a conformance
+
+A function without a bound can still use an interface where a type happens to have it: in the branch `comptime if (hasConformance<T, I>())` guards, `T :: I` holds. The branch is compiled only for the instances that conform.
+
+```lyric
+import std.io { println };
+import std.meta { hasConformance };
+
+interface Named {
+    fn name(): string;
+}
+
+struct Cat :: Named {
+    fn name(): string { return "cat"; }
+}
+
+fn describe<T>(value: T): string {
+    comptime if (hasConformance<T, Named>()) {
+        return value.name();
+    } else {
+        return "something";
+    }
+}
+
+fn main(): void {
+    println(describe(Cat {}) + " " + describe(1));
+}
+```
+
+```output
+cat something
+```
+
+The condition is the question itself: negated or joined with another, it narrows nothing.
+
 ## Static generic bounds vs. dynamic interface values
 
 You can accept any conformer to `Shape` in two ways: as a **generic type parameter** `<T :: Shape>`, or as a **dynamic interface value** of type `Shape`:

@@ -428,7 +428,8 @@ public sealed partial class TypeChecker
     /// blocks are settled: what is checked from then on stands.
     /// </summary>
     private List<(ModuleSymbol? Module, GenericParamSymbol Param, LyrType Arg,
-        Dictionary<GenericParamSymbol, LyrType> Substitution, Span Span)>? _heldUnsettled = [];
+        Dictionary<GenericParamSymbol, LyrType> Substitution, Span Span,
+        (GenericParamSymbol Param, TypeNode Bound)[] Assumed)>? _heldUnsettled = [];
 
     /// <summary>Where a block was taken back, the bounds that held are asked again, each place once,
     /// and what no longer holds is reported there.</summary>
@@ -447,7 +448,10 @@ public sealed partial class TypeChecker
             if (args.Exists(a => LyrType.Equal(a, check.Arg))) continue;
             args.Add(check.Arg);
             _currentModule = check.Module;
+            // under the bounds the place was checked with
+            _assumedBounds.AddRange(check.Assumed);
             CheckSatisfies(check.Param, check.Arg, check.Substitution, check.Span);
+            _assumedBounds.Clear();
         }
         _currentModule = null;
     }

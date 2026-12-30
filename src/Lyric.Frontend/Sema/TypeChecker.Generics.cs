@@ -243,7 +243,7 @@ public sealed partial class TypeChecker
     /// <c>null</c>.</summary>
     private LyrType? FixedAnswer(GenericParamSymbol gp, AssocOf asked)
     {
-        foreach (var constraint in gp.Constraints)
+        foreach (var constraint in BoundsOf(gp))
             if (constraint is NamedType nt)
                 foreach (var (fixedMember, answer, at) in FixationsOf(nt, gp))
                     if (ReferenceEquals(fixedMember, asked.Member)
@@ -706,7 +706,7 @@ public sealed partial class TypeChecker
             {
                 IEnumerable<TypeSymbol> interfaces = gp.SelfOf is { } self
                     ? Conformance.WithParents(self, _binding)
-                    : gp.Constraints.OfType<NamedType>().SelectMany(c => ClosureOfNode(c).Select(p => p.iface));
+                    : BoundsOf(gp).OfType<NamedType>().SelectMany(c => ClosureOfNode(c).Select(p => p.iface));
                 foreach (var iface in interfaces)
                     if (iface.Members.LookupLocal(name) is AssociatedTypeSymbol member)
                         return gp.SelfOf is null
@@ -738,7 +738,7 @@ public sealed partial class TypeChecker
     private LyrType AskedOf(GenericParamSymbol gp, TypeSymbol iface, AssociatedTypeSymbol member, Span span)
     {
         var instances = new List<(LyrType At, LyrType? Fixed)>();
-        foreach (var constraint in gp.Constraints)
+        foreach (var constraint in BoundsOf(gp))
         {
             if (constraint is not NamedType nt || Conformance.InterfaceOf(nt, _binding) is not { } direct) continue;
             var closure = InterfaceClosure(direct, ResolveType(nt, _currentModule?.Members ?? _comp.Builtins)).ToList();
@@ -1121,6 +1121,9 @@ public sealed partial class TypeChecker
             var wanted = Substitute(
                 ResolveType(c, _currentModule?.Members ?? _comp.Builtins), substitution);
 
+            // an interface bound to a parameter may be what a test against the parameter asks about
+            if (TypeFacts.KindOf(arg) == TypeSymbolKind.Interface && !MentionsTypeParam(arg))
+                _result.AskedInterfaces.AddDistinct(known => LyrType.Equal(known, arg), arg);
             if (Satisfies(arg, iface, wanted)) continue;
 
             met = false;
@@ -1132,7 +1135,7 @@ public sealed partial class TypeChecker
             });
         }
         if (met && param.Constraints.Length > 0)
-            _heldUnsettled?.Add((_currentModule, param, arg, new(substitution, ReferenceEqualityComparer.Instance), span));
+            _heldUnsettled?.Add((_currentModule, param, arg, new(substitution, ReferenceEqualityComparer.Instance), span, [.. _assumedBounds]));
         return met;
     }
 
@@ -1148,6 +1151,11 @@ public sealed partial class TypeChecker
     {
         StackGuard.Check("checking a constraint");
         if (IsAtomicReference(arg, iface)) return true;
+        // the empty interface asks nothing: a struct, a class, an enum and a built-in type
+        // satisfy it undeclared, as their values are an 'Any' undeclared (05 §9 rule 1)
+        if (IsAny(wanted) && (TypeFacts.SymbolOf(arg) is { Kind: TypeSymbolKind.Struct or TypeSymbolKind.Class or TypeSymbolKind.Enum }
+                              || BoxesAsBuiltin(arg)))
+            return true;
         // An associated type a constraint fixes is its answer in the instance asked for too (05 §8
         // rule 5): 'FromIterator<I.Item>' under 'I :: [Iterator<Item = T>]' is 'FromIterator<T>'.
         if (MentionsAssoc(wanted) && ReduceFixed(wanted) is var reduced && !LyrType.Equal(reduced, wanted))
@@ -1178,7 +1186,7 @@ public sealed partial class TypeChecker
         GenericInstance gi => IsTheConstraint(gi, gi.Definition, iface, wanted)
                               || ImplementsWithExtensions(gi.Definition, iface, wanted, SubstMap(gi)),
 
-        TypeParamType tp => tp.Param.Constraints.Any(c =>
+        TypeParamType tp => BoundsOf(tp.Param).Any(c =>
             NodeReaches(c, _currentModule?.Members ?? _comp.Builtins, iface, wanted, EmptySubst, tp))
             || BlockConforms(tp, iface, wanted, shapes: false),
 
@@ -1488,7 +1496,7 @@ public sealed partial class TypeChecker
             {
                 if (Conformance.InterfaceOf(constraint, _binding) is not { Generics.Length: 0 } wanted) return false;
                 var holds = type is TypeParamType here
-                    ? here.Param.Constraints.Any(c => Conformance.InterfaceOf(c, _binding) is { } has
+                    ? BoundsOf(here.Param).Any(c => Conformance.InterfaceOf(c, _binding) is { } has
                         && Conformance.WithParents(has, _binding).Any(x => ReferenceEquals(x, wanted)))
                     : SatisfiesAt(type, wanted);
                 if (!holds) return false;

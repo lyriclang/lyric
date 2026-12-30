@@ -1219,14 +1219,14 @@ public static class IrVerifier
         }
         var named = d.Result switch
         {
+            // A value out of a box whose one field is its type: a built-in's, or a shape's — a tuple too (05 §9 rule 3): the box's one field is the result.
+            var value when d.Target.Value >= 0 && d.Target.Value < _module.Types.Count
+                           && _module.Types[d.Target.Value] is { IsBuiltinBox: true, FieldTypes: [var payload] }
+                           && IrType.Equal(payload, value) => d.Target,
             IrRefType r => (TypeId?)r.Type,
             IrStructType s => s.Type,
             IrEnumType e => e.Type,
             IrInterfaceType i => i.Type,
-            // A built-in's value out of its box (05 §9 rule 3): the box's one field is the result.
-            var value when d.Target.Value >= 0 && d.Target.Value < _module.Types.Count
-                           && _module.Types[d.Target.Value] is { IsBuiltinBox: true, FieldTypes: [var payload] }
-                           && IrType.Equal(payload, value) => d.Target,
             _ => null,
         };
         if (named is null || named.Value != d.Target)
@@ -1238,13 +1238,13 @@ public static class IrVerifier
     {
         var concrete = TypeOf(m.Value) switch
         {
-            IrRefType r => (TypeId?)r.Type,
-            IrStructType v => v.Type,
-            IrEnumType e => e.Type,
-            // A built-in's value into its box: the box's one field is the value's type.
+            // A value into a box whose one field is its type: a built-in's, or a shape's — a tuple too.
             var value when m.Concrete.Value >= 0 && m.Concrete.Value < _module.Types.Count
                            && _module.Types[m.Concrete.Value] is { IsBuiltinBox: true, FieldTypes: [var payload] }
-                           && IrType.Equal(payload, value) => m.Concrete,
+                           && IrType.Equal(payload, value) => (TypeId?)m.Concrete,
+            IrRefType r => r.Type,
+            IrStructType v => v.Type,
+            IrEnumType e => e.Type,
             _ => null,
         };
 

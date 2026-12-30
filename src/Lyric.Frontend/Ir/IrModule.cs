@@ -174,6 +174,11 @@ public sealed record IrCForm(IrCKind Kind, string? Integer = null, int Variants 
 /// </summary>
 public record struct IrTypeDef(string Name, IrType[] FieldTypes, string[] FieldNames)
 {
+    /// <summary>The type as <c>qualifiedTypeName</c> writes it, where a value of it can stand
+    /// behind an interface: a named type's, and for a box the boxed type's. <c>typeIdOf</c>
+    /// reads it off the value's descriptor.</summary>
+    public string? Identity { get; init; }
+
     /// <summary>
     /// The variants when this entry is an ENUM, empty otherwise. Every variant is itself an entry with
     /// its own layout; the enum names only their ids.

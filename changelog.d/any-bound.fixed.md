@@ -1,0 +1,1 @@
+- **`T :: [Any]` accepts what an `Any` holds.** Every struct, class, enum and built-in type satisfies the constraint; before, it rejected every type (`LYR-SEM0028`).

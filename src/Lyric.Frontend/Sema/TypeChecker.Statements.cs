@@ -810,7 +810,9 @@ public sealed partial class TypeChecker
         _underInstanceChoice += perInstance;
 
         Apply(thenFacts);
-        CheckBlock(f.Then, scope);
+        var assumed = f.Comptime && AssumeConformance(f.Condition, scope);
+        try { CheckBlock(f.Then, scope); }
+        finally { Forget(assumed); }
         var afterThen = _narrowed;
 
         // The else branch starts from the state BEFORE the if, not from what the then branch left:

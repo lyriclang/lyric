@@ -890,7 +890,7 @@ public sealed partial class TypeChecker
         // and 'T :: [Mul<T, T>]' both provide 'mul', and the operand tells them apart.
         if (receiver is TypeParamType tp)
         {
-            foreach (var constraint in tp.Param.Constraints)
+            foreach (var constraint in BoundsOf(tp.Param))
             {
                 if (constraint is not NamedType nt) continue;
                 foreach (var (it, subst) in ClosureOfNode(nt))

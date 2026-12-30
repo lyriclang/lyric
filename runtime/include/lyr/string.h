@@ -13,6 +13,13 @@
  * outside validate first (lyr_utf8_valid). */
 LYR_RT_API LyrStr *lyr_str_from_bytes(const void *bytes, int64_t len);
 
+/* The type behind an interface value, as its descriptor holds it: the first word of the value's
+ * table is the descriptor, and the text a string literal of the program. */
+static inline LyrStr *lyr_type_name(const void *vt) {
+    return (LyrStr *)(*(const LyrDesc *const *)vt)->type_text;
+}
+#define LYR_TYPE_NAME(value) lyr_type_name((value).vt)
+
 /* A copy of a NUL-terminated C string. */
 LYR_RT_API LyrStr *lyr_str_from_cstr(const char *text);
 

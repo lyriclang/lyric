@@ -46,6 +46,8 @@ typedef struct LyrDesc {
                                     for an array, word i of one element */
     const char *name;            /* "module.Type", for backtraces, debuggers and Debug */
     const void *itables;         /* the type's conformances, a NULL-terminated LyrItable[] */
+    const void *type_text;       /* a static LyrStr, the type as 'qualifiedTypeName' writes it; set
+                                    where the program asks 'typeIdOf' of an interface value */
 } LyrDesc;
 
 /* One conformance of a concrete type: the interface's identity — the address of its
