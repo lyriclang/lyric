@@ -1853,7 +1853,7 @@ class Parser {
 
     fn withOffset(d: Date, t: Time, seconds: int): DateTime throws TomlError {
         try {
-            return DateTime.of(d, t, Zone.fixed(Duration.ofSecs(seconds)));
+            return DateTime.of(d, t, Zone.fixed(Duration.ofSeconds(seconds)));
         } catch (e: TimeError) {
             throw this.fail(f"no such offset: {e.message()}");
         }

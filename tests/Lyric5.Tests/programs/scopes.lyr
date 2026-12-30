@@ -79,7 +79,7 @@ fn main(): void throws Error {
             defer println("grandchild stops");
             try work("grandchild", 30000);
         });
-        try sleep(Duration.ofSecs(30));
+        try sleep(Duration.ofSeconds(30));
     });
     try yieldNow();
     owner.cancel();

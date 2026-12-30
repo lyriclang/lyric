@@ -47,6 +47,8 @@ internal static class Verbs
     private static readonly Opt Bin = new("--bin", "<name>", "the package's program");
     private static readonly Opt Verbose = new("-v", null, "say each package, each C unit with its time, and each command of the C compiler, the archiver and the linker as it starts", Alias: "--verbose");
     private static readonly Opt Timings = new("--timings", null, "end with the time of each phase — read, parse, load, resolve, macros, check, comptime, lower, verify, and for a build emit, cc, link — and of the slowest modules, and the number of modules checked (with --json: one timings event)");
+    private static readonly Opt Watch = new("--watch", null,
+        "build again whenever a source changes, and with run, run it again: the program that runs goes on until the new build has gone through; Ctrl+C ends it");
     private static readonly Opt Quiet = new("-q", null, "say no status lines: what is compiled, linked and run", Alias: "--quiet");
 
     /// <summary>The profile's fields, for one build (spec 15 §4).</summary>
@@ -69,11 +71,11 @@ internal static class Verbs
     public static readonly VerbSpec[] All =
     [
         new("build", "[<file.lyr>]", "compile the package here — its src/main.lyr and its [[bin]] programs —, or the file, to binaries under out/",
-            [.. Building, new("--emit", "<ir|c>", "print the IR or the C instead of building"),
+            [.. Building, Watch, new("--emit", "<ir|c>", "print the IR or the C instead of building"),
              new("--lib", null, "build the package's src/lib.lyr as a library C links: lib<name>.a and its header <name>.h, and say what C links beside it"),
              new("--shared", null, "with --lib: a shared library — lib<name>.so, lib<name>.dylib, <name>.dll — instead of the archive")],
             Lints: true, Json: true),
-        new("run", "[<file.lyr>] [-- <args>…]", "build, then run the binary with the arguments after --", Building, Lints: true, Json: true),
+        new("run", "[<file.lyr>] [-- <args>…]", "build, then run the binary with the arguments after --", [.. Building, Watch], Lints: true, Json: true),
         new("check", "[<file.lyr>]", "what build says of the package or the file, without making C or a binary", Checking, Lints: true, Json: true),
         new("expand", "[<file.lyr>]", "print the program's entry module with its macros expanded", Checking, Lints: true),
         new("test", "", "build the package's tests and run them, each in a task of its own",

@@ -191,6 +191,14 @@ public static partial class Program
         if (CompilerFor(profile, target, values.GetValueOrDefault("--cc")) is not { } compiler) return 2;
         BuildStatus.Toolchain(DisplayVersion(), target, NoteOf(compiler, values.GetValueOrDefault("--cc")), BuildStatus.ProfileSummary(profile));
 
+        if (flags.Contains("--watch"))
+        {
+            if (values.ContainsKey("--emit") || flags.Contains("--lib"))
+                return Unknown("'--watch' builds programs again; '--emit' and '--lib' make something else");
+            if (run && !target.IsHost) return Unknown($"'--watch' runs the program here, and '{target.Triple}' is not this machine");
+            return Watching(programs, profile, target, compiler, run, programArgs, baseDirectory, clock);
+        }
+
         string? executable = null;
         var produced = new List<string>();
         foreach (var program in programs)

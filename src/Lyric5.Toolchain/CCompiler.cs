@@ -499,6 +499,19 @@ public static class ProcessRunner
         catch (Win32Exception cause) { throw new ProcessStartException(info.FileName, cause); }
     }
 
+    /// <summary>Starts a program with this process's standard streams and does not wait for it: <c>run --watch</c> ends it and
+    /// starts another. The caller disposes the process.</summary>
+    public static Process StartInherited(string file, IEnumerable<string> arguments, string? workingDirectory = null)
+    {
+        var info = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
+        };
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        return Start(info);
+    }
+
     public static Result? TryRun(string file, IEnumerable<string> arguments, TimeSpan timeout)
     {
         try { return Run(file, arguments, timeout); }

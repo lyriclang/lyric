@@ -273,7 +273,7 @@ streamed gzip payload
 
 [`std.time`](../std/time/) separates wall-clock time, monotonic time, and calendar arithmetic cleanly:
 
-- `Duration` — a signed nanosecond span (`ofNanos`, `ofMicros`, `ofMillis`, `ofSecs`, `ofMinutes`,
+- `Duration` — a signed nanosecond span (`ofNanos`, `ofMicros`, `ofMillis`, `ofSeconds`, `ofMinutes`,
   `ofHours`, `parse("1h30m")`), supporting `+`, `-`, `*`, `/`, and comparison.
 - `Monotonic` — steady clock that never jumps backwards (`Monotonic.now()`, `start.elapsed()`). Use
   it to measure elapsed durations.

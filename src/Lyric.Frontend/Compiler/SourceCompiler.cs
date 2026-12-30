@@ -46,6 +46,32 @@ public static class SourceCompiler
     public static CompileResult Lower(ScriptSource source, CompilerOptions? options = null) =>
         Run(source, Stage.Lower, options ?? new CompilerOptions());
 
+    /// <summary>
+    /// The program of a model whose check stopped where <see cref="CompilerOptions.Carry"/> says, or was carried on by edits
+    /// (<c>IncrementalCheck.Apply</c>), evaluated, lowered and linted: the second half of a build, from the tables a check
+    /// left instead of from a new check. It makes what <see cref="Lower(ScriptSource, CompilerOptions?)"/> makes of the same
+    /// text — the IR, and the findings with it — or the carried tables are not what a fresh check gives.
+    /// </summary>
+    /// <param name="diagnostics">What the check said, as a <see cref="DiagnosticEngine.Fork"/>: what this says after it goes into the
+    /// copy, and the engine that was forked stays what the check said, for the next edit.</param>
+    /// <param name="warnings">Whether the warnings are said first (<see cref="Semantics.WarningsAgain"/>): after an edit that was
+    /// taken in place with <c>warnings: false</c>; a model straight from the check has them said.</param>
+    public static CompileResult LowerChecked(SemanticModel model, SourceManager sources, DiagnosticEngine diagnostics,
+        CompilerOptions options, bool warnings)
+    {
+        using var positionScope = CompilerPosition.Scope(sources, options.Cancellation);
+        diagnostics.TakeBackLayer(TailLayer);
+        if (warnings) Semantics.WarningsAgain(model.Compilation, model.Binding, diagnostics, model.Types);
+        if (diagnostics.HasErrors)
+        {
+            LintFilter.Apply(model.Compilation, model.Types, diagnostics, StringFieldsOf(model.Types, null), options.LintLevels, options.RootPackage,
+                options.WarnDeps, Written(options, sources), complete: false);
+            return new CompileResult(sources, diagnostics, null, model);
+        }
+        return Finish(model.Compilation, model.Binding, model.Types, diagnostics, sources, model, options with { Lower = true, LibraryRoots = false }, null, null,
+            new PhaseClock(), EmbedReaderFor(sources, options));
+    }
+
     /// <summary>The program's entry module with its macros expanded (<c>lyric expand</c>):
     /// resolved and expanded, not checked; <see cref="CompileResult.Expanded"/> holds the tree, the
     /// parsed one where the program has no site.</summary>
@@ -256,6 +282,8 @@ public static class SourceCompiler
         // the case an editor cares about most: the text under a cursor is usually mid-edit.
         var model = new SemanticModel(compilation, entry, binding, types);
 
+        // A build that stays in its process takes the check as it is, to go on from it after the edits that follow (LowerChecked).
+        if (options.Carry) return Done(new CompileResult(sources, diagnostics, null, model));
         // On a faulty AST or an interactive completion/signature query no evaluation is necessary.
         if (options.IdeQuery) return Done(new CompileResult(sources, diagnostics, null, model));
         if (diagnostics.HasErrors)
@@ -1119,6 +1147,10 @@ public sealed record CompilerOptions
     /// <summary>Whether the compilation is lowered after it checked. An editor's is not: it shows
     /// what the checker and the evaluation say, and the lowering's findings are the build's.</summary>
     public bool Lower { get; init; } = true;
+
+    /// <summary>Whether the run stops when the check is done, with the model and what the check said: a build that is kept in its
+    /// process (<c>build --watch</c>) goes on from there, <see cref="SourceCompiler.LowerChecked"/> after each edit.</summary>
+    public bool Carry { get; init; }
 
     /// <summary>For <see cref="SourceCompiler.CheckProject"/> of several programs at once
     /// (<c>lyric check</c>): the modules among the roots that are a program's entry. Each is held
