@@ -458,6 +458,7 @@ public sealed partial class TypeChecker
         JudgeContextless(errorsAtStart); // the '[]' outside every function body
         _currentModule = null;
         new FlowAnalyzer(_comp, _result, _de, _scope).Run(); // definite assignment
+        JcProbe();
         _result.Settle();
         return _result;
     }
