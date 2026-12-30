@@ -253,4 +253,57 @@ public class WeakTests
         Assert.Equal("closed ones collected\ndone\n", output);
         Assert.Equal("", error);
     }
+
+    private static void AssertComptime(string source, string said)
+    {
+        var (exit, output, error) = Run(source, "debug", "immix");
+        Assert.True(exit == 0, error);
+        Assert.Equal(said, output.Trim());
+    }
+
+    [Fact]
+    public void Compile_time_code_builds_and_closes_a_closeable_object()
+        => AssertComptime("""
+            import std.io { println, ByteBuffer, BufWriter };
+            import std.core { Closeable };
+
+            class Door :: [Closeable] {
+                n: int,
+
+                pub fn close(): void {}
+            }
+
+            fn doors(): int {
+                let door = Door { n = 1 };
+                door.close();
+                let buffered = BufWriter.new(ByteBuffer.new());
+                try! buffered.close();
+                return door.n;
+            }
+
+            fn main(): void {
+                println(comptime doors());
+            }
+            """, "1");
+
+    [Fact]
+    public void Compile_time_code_reads_a_weak_object()
+        => AssertComptime("""
+            import std.io { println };
+            import std.gc { Weak };
+
+            class Door {
+                n: int,
+            }
+
+            fn weak(): int {
+                let door = Door { n = 2 };
+                let held = Weak<Door>.new(door);
+                return (held.get())!.n;
+            }
+
+            fn main(): void {
+                println(comptime weak());
+            }
+            """, "2");
 }
