@@ -185,7 +185,7 @@ public class PoisonTests
                 let t = spawn(() => {
                     try m.lock { &n =>
                         n = 1;
-                        try sleep(Duration.ofSecs(30));
+                        try sleep(Duration.ofSeconds(30));
                         n = 2;
                     };
                 });

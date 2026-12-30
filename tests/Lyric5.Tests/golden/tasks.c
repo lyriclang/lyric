@@ -737,7 +737,7 @@ static void lyr__std_task_Living_leave(lyr_ty_std_task_Living *this, lyr_ty_std_
 static uint8_t lyr__std_task_Living_others(lyr_ty_std_task_Living *this, lyr_ty_std_task_Scheduler *s);
 static lyr_ty_std_time_Duration lyr__std_time_Duration_ofNanos(int64_t n);
 static lyr_ty_std_time_Duration lyr__std_time_Duration_ofMillis(int64_t n);
-static lyr_ty_std_time_Duration lyr__std_time_Duration_ofSecs(int64_t n);
+static lyr_ty_std_time_Duration lyr__std_time_Duration_ofSeconds(int64_t n);
 static int64_t lyr__std_time_Duration_nanos(lyr_ty_std_time_Duration *this);
 static lyr_ty_std_thread_Pool * lyr__std_thread_Pool_new(int64_t threads);
 lyr_ty_std_thread_Worker * lyr__std_thread_Pool_pick(lyr_ty_std_thread_Pool *this);
@@ -3547,7 +3547,7 @@ static lyr_ty_std_time_Duration lyr__std_time_Duration_ofMillis(int64_t n) {
 }
 
 #line _ "stdlib5/std/time.lyr"
-static lyr_ty_std_time_Duration lyr__std_time_Duration_ofSecs(int64_t n) {
+static lyr_ty_std_time_Duration lyr__std_time_Duration_ofSeconds(int64_t n) {
 #line _
     LYR_NODEBUG lyr_ty_std_time_Duration t3_s = {0}; LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG int64_t t1 = 0;
 #line _
@@ -4122,7 +4122,7 @@ static void lyr__app_main_main__lambda10__1d888f8d4(LyrErr **lyr_err) {
 #line 86
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG lyr_ty_std_time_Duration *t1 = &t1_s; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 86
-    bb0:; t0 = (int64_t)INT64_C(30); t1_s = lyr__std_time_Duration_ofSecs(t0); t1 = &t1_s; lyr__std_task_sleep(*t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
+    bb0:; t0 = (int64_t)INT64_C(30); t1_s = lyr__std_time_Duration_ofSeconds(t0); t1 = &t1_s; lyr__std_task_sleep(*t1, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; *lyr_err = lyr_e; return;
     bb2:; t2 = (LyrStr *)&lyr_lit22; lyr__std_io_println_string__1d598c8ee(t2);
 #line 85
     return;

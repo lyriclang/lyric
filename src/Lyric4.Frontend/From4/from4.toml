@@ -1007,11 +1007,6 @@ form = "({q}env({0}) ?? {1})"
 
 [[method]]
 rule = "B07"
-from = "Duration.ofSeconds"
-name = "ofSecs"
-
-[[method]]
-rule = "B07"
 from = "Duration.totalMillis"
 name = "millis"
 

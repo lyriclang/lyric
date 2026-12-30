@@ -25,14 +25,14 @@ var woke = "";
 fn ticks(): Coroutine<int> {
     defer println("ticks ends");
     yield 1;
-    try sleep(Duration.ofSecs(30));
+    try sleep(Duration.ofSeconds(30));
     yield 2;
 }
 
 fn main(): void {
     let sleeper = spawn(() => {
         defer println("sleeper cleans up");
-        try sleep(Duration.ofSecs(30));
+        try sleep(Duration.ofSeconds(30));
         println("sleeper woke");
     });
     try yieldNow();
@@ -50,7 +50,7 @@ fn main(): void {
 
     let stubborn = spawn(() => {
         try {
-            sleep(Duration.ofSecs(30));
+            sleep(Duration.ofSeconds(30));
         } catch (_: Cancelled) {
             println("stubborn caught");
         }

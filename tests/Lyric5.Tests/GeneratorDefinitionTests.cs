@@ -170,7 +170,7 @@ public class GeneratorDefinitionTests
     {
         var (exit, error, dir) = Built("""
             fn slow(): int throws Cancelled {
-                try sleep(Duration.ofSecs(30));
+                try sleep(Duration.ofSeconds(30));
                 return 1;
             }
 
