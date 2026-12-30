@@ -7761,20 +7761,22 @@ internal sealed partial class FunctionLowerer
         "std.simd.vsum", "std.simd.vproduct",
     };
 
+    private static bool IsFloatType(IrType type) => type is IrScalarType { Kind: IrScalar.F32 or IrScalar.F64 };
+
     private IrOp Permitted(IrOp op)
     {
         if (_typeTable.Floats is not { } permissions) return op;
         switch (op)
         {
-            case BinOp binary when permissions.At(binary.Span) is var held and not FloatPermits.None:
+            case BinOp binary when IsFloatType(binary.Type) && permissions.At(binary.Span) is var held and not FloatPermits.None:
                 return binary with { Float = held };
-            case UnOp unary when permissions.At(unary.Span) is var held and not FloatPermits.None:
+            case UnOp unary when IsFloatType(unary.Type) && permissions.At(unary.Span) is var held and not FloatPermits.None:
                 return unary with { Float = held };
             case CallImport call when FloatVectorOperations.Contains(_imports.Used[call.Target.Value].Name):
                 // std.simd's operations are the arithmetic of whoever wrote the operation: out of
-                // std's own text to the call that stands in another's
+                // the function that is the operation, to the call of it
                 var span = call.Span;
-                for (var i = _inlineSpans.Count - 1; i >= 0 && permissions.InStd(span); i--)
+                for (var i = _inlineSpans.Count - 1; i >= 0 && permissions.InOperation(span); i--)
                 {
                     var (body, site) = _inlineSpans[i];
                     if (span.File == body.File && body.Start <= span.Start && span.End <= body.End) span = site;

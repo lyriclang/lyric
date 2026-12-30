@@ -357,6 +357,46 @@ public class FloatPermitTests
         Assert.StartsWith("@Float { .reassociate, .fuse }\n", formatted);
     }
 
+    /// <summary>A function of std.simd that computes with vectors itself is no operation of its
+    /// caller's: it computes as it permits. std has none yet, so a copy of std gets one.</summary>
+    [Fact]
+    public void A_function_of_std_computes_as_it_permits_itself()
+    {
+        var std = TestDirectories.Fresh("lyric5-std-");
+        foreach (var file in Directory.GetFiles(TestCompiler.Stdlib, "*", SearchOption.AllDirectories))
+        {
+            var copy = Path.Combine(std, Path.GetRelativePath(TestCompiler.Stdlib, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy);
+        }
+        File.AppendAllText(Path.Combine(std, "std", "simd.lyr"), """
+
+            pub inline fn careful(a: Vec<float32, 4>): Vec<float32, 4> {
+                return Vec<float32, 4> { lanes = vmul<float32, 4>(a.lanes, a.lanes) };
+            }
+            """);
+
+        var result = TestCompiler.Lower("floats.lyr", """
+            import std.core { blackBox };
+            import std.simd { Vec, careful };
+
+            @Float { .reassociate }
+            fn lanes(a: Vec<float32, 4>): float32 { return (careful(a) - a).sum(); }
+
+            fn main(): int { return lanes(Vec.splat(blackBox(1.0f32))) as int; }
+            """, std);
+        var rendered = new StringWriter();
+        result.Diagnostics.RenderText(rendered);
+        Assert.True(result.Ok && result.Ir is not null, rendered.ToString());
+        var c = CEmitter.Join(CEmitter.Emit(result.Ir!, result.Sources, std));
+
+        // its multiplication stays as written; the caller's own operations do not
+        Assert.Contains("LYR_VEC_MUL_F", c);
+        Assert.DoesNotMatch(@"LYR_FP_REASSOCIATE [^}]*LYR_VEC_MUL_F", c);
+        Assert.Matches(@"LYR_FP_REASSOCIATE [^}]*LYR_VEC_SUB_F", c);
+        Assert.Matches(@"LYR_FP_REASSOCIATE [^}]*LYR_VEC_SUM_F", c);
+    }
+
     /// <summary>A lambda's arithmetic is the function's it is written in.</summary>
     [Fact]
     public void A_lambda_has_its_functions_permissions()

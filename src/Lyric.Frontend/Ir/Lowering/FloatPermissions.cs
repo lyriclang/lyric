@@ -13,7 +13,7 @@ namespace Lyric.Ir.Lowering;
 internal sealed class FloatPermissions
 {
     private readonly Dictionary<FileId, List<(int Start, int End, FloatPermits Permits)>> _functions = [];
-    private readonly HashSet<FileId> _std = [];
+    private readonly List<Span> _operations = [];
 
     /// <param name="compilation">The modules of the program.</param>
     /// <param name="types">Which struct or interface an attribute names.</param>
@@ -28,7 +28,7 @@ internal sealed class FloatPermissions
         {
             if (module.Declaration is not { } root) continue;
             var std = module.Path is ["std", ..];
-            if (std) found._std.Add(root.Span.File);
+            if (module.Path is ["std", "simd"]) found.FindOperations(root);
             var own = !std && byDefault?.Invoke(module) == true;
             open.Push(root);
             while (open.Count > 0)
@@ -49,7 +49,33 @@ internal sealed class FloatPermissions
                 list.Add((function.Span.Start, function.Span.End, permits));
             }
         }
+        foreach (var list in found._functions.Values) list.Sort((a, b) => a.Start.CompareTo(b.Start));
         return found._functions.Count == 0 ? null : found;
+    }
+
+    /// <summary>The functions of <c>std.simd</c> that ARE an operation on vectors: the operators of
+    /// <c>Vec</c>, its <c>sum</c> and its <c>product</c>. What they compute is their caller's
+    /// arithmetic. Named one by one: a function std gains with vector arithmetic of its own computes
+    /// as it permits, which without an <c>@Float</c> is as written.</summary>
+    private void FindOperations(Node root)
+    {
+        var open = new Stack<Node>([root]);
+        while (open.Count > 0)
+        {
+            var node = open.Pop();
+            var (members, operators) = node switch
+            {
+                StructDecl { Name: "Vec" } s => (s.Members.OfType<FunctionDecl>(), false),
+                ExtendDecl { Target: NamedType { Path: [.., "Vec"] } } e => (e.Methods,
+                    e.Interfaces.Any(i => i is NamedType { Path: [.., "Add" or "Sub" or "Mul" or "Div" or "Neg"] })),
+                _ => ([], false),
+            };
+            foreach (var member in members)
+                if (member.Name is "sum" or "product" || (operators && member.Name is "add" or "sub" or "mul" or "div" or "neg"))
+                    _operations.Add(member.Span);
+            foreach (var child in AstChildren.Of(node))
+                if (child is Decl and not FunctionDecl) open.Push(child);
+        }
     }
 
     private static FloatPermits Named(string[] cases)
@@ -66,15 +92,22 @@ internal sealed class FloatPermissions
         return permits;
     }
 
+    /// <summary>The permissions of the function whose text holds <paramref name="span"/>: functions
+    /// do not nest, so it is the last one that begins before it, or none.</summary>
     public FloatPermits At(Span span)
     {
-        if (_functions.TryGetValue(span.File, out var list))
-            foreach (var (start, end, permits) in list)
-                if (start <= span.Start && span.End <= end) return permits;
-        return FloatPermits.None;
+        if (!_functions.TryGetValue(span.File, out var list)) return FloatPermits.None;
+        int low = 0, high = list.Count - 1;
+        while (low <= high)
+        {
+            var middle = (low + high) / 2;
+            if (list[middle].Start <= span.Start) low = middle + 1;
+            else high = middle - 1;
+        }
+        return high >= 0 && span.End <= list[high].End ? list[high].Permits : FloatPermits.None;
     }
 
-    /// <summary>Whether a span lies in the standard library, whose vector operations are their
-    /// caller's arithmetic.</summary>
-    public bool InStd(Span span) => _std.Contains(span.File);
+    /// <summary>Whether a span lies in one of the functions that are a vector operation.</summary>
+    public bool InOperation(Span span) =>
+        _operations.Any(o => span.File == o.File && o.Start <= span.Start && span.End <= o.End);
 }
