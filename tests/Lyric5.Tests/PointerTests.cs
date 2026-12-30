@@ -633,8 +633,6 @@ public class PointerTests
             ran.Stdout.Replace("\r\n", "\n"));
     }
 
-    /// <summary>What C reads behind a pointer it may read: an <c>@Layout(C)</c> struct, an
-    /// <c>@Layout</c> enum, a pointer to either, and nothing in particular.</summary>
     /// <summary>A pointer that crosses into C and points at what C does not hold was taken
     /// before pointees were asked: it is warned of, wherever it crosses, and builds.</summary>
     [Theory]
@@ -660,6 +658,8 @@ public class PointerTests
         Assert.Equal(1, error.Split("warning[LYR-SEM0214]").Length - 1);
     }
 
+    /// <summary>What C reads behind a pointer it may read: an <c>@Layout(C)</c> struct, an
+    /// <c>@Layout</c> enum, a pointer to either, and nothing in particular.</summary>
     [Fact]
     public void A_pointer_to_what_c_holds_crosses_into_c()
     {
