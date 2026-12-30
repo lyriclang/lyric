@@ -541,17 +541,26 @@ public sealed partial class TypeChecker
         return type;
     }
 
+    /// <summary>The type argument a call the compiler wrote is given instead of inferring it:
+    /// '?int == ??int' is 'equalOptionals' at '?int', which the left side alone reads as 'int'.</summary>
+    private readonly Dictionary<CallExpr, LyrType> _givenTypeArgument = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// An operator that IS a call of a <c>std.core</c> function: <c>equalOptionals(a, b)</c> for
     /// <c>?T == ?T</c>, <c>repeatArray(xs, n)</c> for <c>[x] * n</c> over objects. The name
     /// resolves as any callee does — the scope first, <c>std.core</c> unasked — and the call is
     /// checked like one written, so inference binds the function's <c>T</c> from the operands.
     /// </summary>
-    private LyrType DesugarToFreeCall(Expr b, string function, SymbolTable scope, params Expr[] args)
+    private LyrType DesugarToFreeCall(Expr b, string function, SymbolTable scope, params Expr[] args) =>
+        DesugarToFreeCall(b, function, scope, null, args);
+
+    private LyrType DesugarToFreeCall(Expr b, string function, SymbolTable scope, LyrType? typeArgument,
+        params Expr[] args)
     {
         var helper = new IdentifierExpr(function, b.Span);
         _compilerWritten.Add(helper); // std.core's helper, not a name of the program's that happens to match
         var call = new CallExpr(helper, args, b.Span);
+        if (typeArgument is not null) _givenTypeArgument[call] = typeArgument;
         var type = CheckExpr(call, scope);
         if (type.IsError) return LyrType.Error;
         _result.DesugarOperator(b, call);
@@ -581,8 +590,10 @@ public sealed partial class TypeChecker
     private void CheckOptionalEquality(BinaryExpr b, LyrType inner, SymbolTable scope)
     {
         if (inner is ErrorType) return;
+        // A value that is a shape — an optional, a tuple, an array — carries the Equatable of
+        // std.core's block on it (03 §3.4).
         var equatable = inner is PrimitiveType
-            || (CanConform(inner) && _equatable is { } eq && Satisfies(inner, eq, SelfInstance(eq, inner)));
+            || ((CanConform(inner) || IsShape(inner)) && _equatable is { } eq && Satisfies(inner, eq, SelfInstance(eq, inner)));
         if (!equatable)
         {
             _de.Report("LYR-SEM0059", Severity.Error, b.Span,
@@ -590,7 +601,7 @@ public sealed partial class TypeChecker
                 + $"compare through their values, and '{TypeFacts.Display(inner)}' carries no 'Equatable'");
             return;
         }
-        DesugarToFreeCall(b, "equalOptionals", scope, b.Left, b.Right);
+        DesugarToFreeCall(b, "equalOptionals", scope, inner, b.Left, b.Right);
     }
 
     /// <summary>Does a value of this type hold an object — a class, an array, a view, a closure,

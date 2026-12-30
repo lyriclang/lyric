@@ -51,6 +51,20 @@ public class BuildStateIsolationTests
         other.SetResult();
     }
 
+    /// <summary>How many C units are compiled side by side has a bound also without <c>-j</c>.</summary>
+    [Fact]
+    public void As_many_units_at_once_as_there_are_processors_or_as_j_says()
+    {
+        try
+        {
+            CBuild.Jobs = null;
+            Assert.Equal(Environment.ProcessorCount, CBuild.AtOnce);
+            CBuild.Jobs = 3;
+            Assert.Equal(3, CBuild.AtOnce);
+        }
+        finally { CBuild.Jobs = null; }
+    }
+
     /// <summary>What <c>check --timings</c> lists comes from its own steps: a C step another build
     /// ends must not appear as <c>cc</c> in it (seen on Windows in <c>TimingsTests</c>).</summary>
     [Fact]

@@ -44,6 +44,28 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
     /// <summary>The C compiler's optimization flag.</summary>
     public string OptFlag => OptSize ? "-Os" : $"-O{Opt}";
 
+    /// <summary>The field <c>stdOpt</c>: the level of the standard library's units where the manifest
+    /// names one, as <see cref="Opt"/> and <see cref="OptSize"/> hold theirs.</summary>
+    public int? StdOpt { get; init; }
+
+    /// <inheritdoc cref="StdOpt"/>
+    public bool StdOptSize { get; init; }
+
+    /// <summary>What the standard library's units are compiled with. A profile that names no
+    /// <c>stdOpt</c> gives std the program's level; one that comes from <c>debug</c> gives it 2 at
+    /// least: maps, text and sorting run several times as fast, and the program's own code stays as
+    /// it is written for a debugger. Checks stay as the profile has them.</summary>
+    private (int Level, bool Size) Std =>
+        StdOpt is { } named ? (named, StdOptSize)
+        : Base == Profile.Debug && !OptSize ? (Math.Max(Opt, 2), false)
+        : (Opt, OptSize);
+
+    /// <summary><see cref="Std"/> as the manifest would write it.</summary>
+    public string StdOptName => Std.Size ? "size" : Std.Level.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>What std's units add behind the profile's flags.</summary>
+    public IReadOnlyList<string> StdFlags => StdOptName == OptName ? [] : [Std.Size ? "-Os" : $"-O{Std.Level}"];
+
     /// <summary>The CPU the build may assume (<see cref="TargetCpus"/>): the program's C units, the
     /// packages' and the runtime's are compiled for it. The baseline unless named.</summary>
     public string TargetCpu { get; init; } = TargetCpus.Baseline;
@@ -91,7 +113,9 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
             // otherwise.
             var flags = new List<string> { OptFlag, DebugInfo ? "-g" : "-g0" };
             flags.Add("-fno-strict-aliasing");
-            if (Base == Profile.Release) flags.Add("-DNDEBUG");
+            // zig defines NDEBUG by itself from -O1 on, and the runtime's headers go by it: a throw would keep no
+            // trace, 'unreachable' would trap and a coroutine's stack would be release's. Release alone has it.
+            flags.Add(Base == Profile.Release ? "-DNDEBUG" : "-UNDEBUG");
             if (Base is Profile.Asan or Profile.Tsan) flags.Add("-fno-omit-frame-pointer");
             if (Lto) flags.Add("-flto=thin");
             if (Gc == Collector.Boehm) flags.Add("-DLYR_GC_BOEHM");

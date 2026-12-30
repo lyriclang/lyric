@@ -32,6 +32,7 @@ public static partial class Program
         static bool Under(string dir, string path, StringComparison comparison) =>
             path.StartsWith(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison);
         List<Func<Lyric.Compiler.CompileResult>> checks;
+        Func<Lyric.Compiler.CompileResult?>? together = null;
         Func<string, bool> ours;
         string root;
         try
@@ -58,7 +59,8 @@ public static partial class Program
                     return 2;
                 }
                 var programs = package.Select(p => p with { LintArgs = lints }).ToList();
-                checks = [.. programs.Select(p => (Func<Lyric.Compiler.CompileResult>)(() => Pipeline.Check(p)))];
+                checks = [.. Pipeline.ChecksOf(programs)];
+                together = () => Pipeline.ReadTogether(programs);
                 var manifest = programs[0].Manifest!;
                 ours = path => Under(manifest.SourceRoot, path, comparison);
                 root = manifest.Root;
@@ -75,6 +77,6 @@ public static partial class Program
             ours = path => Under(library.Manifest.SourceRoot, path, comparison);
             root = library.Manifest.Root;
         }
-        return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error);
+        return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error, together);
     }
 }

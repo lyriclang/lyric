@@ -545,6 +545,9 @@ public sealed class Interpreter
             case BlackBox b:
                 Set(b.Dest, Heap.Copy(T(b.Value)));
                 return null;
+            // nothing is collected under a value the interpreter holds
+            case KeepAlive:
+                return null;
             case CountedLoopHead:
                 return null;
             case StripBlock s:

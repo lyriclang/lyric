@@ -817,6 +817,10 @@ public static class IrVerifier
                         Report(block, index, $"blackbox {b.Value} is {Show(TypeOf(b.Value))}, annotated {Show(b.Type)}");
                     RequireDestType(b.Dest, b.Type, "blackbox", block, index);
                     break;
+                case KeepAlive k:
+                    if (!IrType.Equal(TypeOf(k.Value), k.Type))
+                        Report(block, index, $"keepalive {k.Value} is {Show(TypeOf(k.Value))}, annotated {Show(k.Type)}");
+                    break;
                 case PlaceAt p:
                     if (!IrType.Equal(TypeOf(p.Address), new IrScalarType(IrScalar.U64)))
                         Report(block, index, $"placeat {p.Address} is {Show(TypeOf(p.Address))}, expected an address, u64");
