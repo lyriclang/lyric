@@ -139,6 +139,22 @@ pub class Task<T> {
     /// Throws the error the body ended with, and [Cancelled] in a cancelled task. What it throws
     /// is read off the handle's type at the call; the declared `Error` stands for it.
     pub mut fn await(): T throws Error {
+        try this.untilDone();
+        if (let p = this.crash) {
+            repanic(p.code, p.message, p.trace);
+        }
+        if (let e = this.failure) {
+            throw e;
+        }
+        return this.value!;
+    }
+
+    /// Waits until the body has ended, however it ended, without taking on its error or its panic:
+    /// the wait of `await`, for who looks at several tasks before it says which failed.
+    ///
+    /// # Errors
+    /// Throws [Cancelled] in a cancelled task.
+    mut fn untilDone(): void throws Cancelled {
         let me = here().running ?? panic("an await where no task runs");
         if (atomicLoad(&me.cancelled)) {
             throw Cancelled { };
@@ -160,13 +176,6 @@ pub class Task<T> {
             }
         }
         this.guard.release();
-        if (let p = this.crash) {
-            repanic(p.code, p.message, p.trace);
-        }
-        if (let e = this.failure) {
-            throw e;
-        }
-        return this.value!;
     }
 
     /// Returns the body's value once it has ended, waiting through a cancellation.
@@ -1287,8 +1296,9 @@ fn launch<T, E :: [Error]>(body: fn() -> T throws E): Task<T> {
     return launchOn(here(), body, null, 0);
 }
 
-/// Creates a task around `body` on the scheduler `s` — another thread's, for `Thread.spawn` and
-/// `Pool.spawn` — and returns its handle; it is readied through that scheduler's inbox then. `ended` runs once the body has ended, however it ended.
+/// Creates a task around `body` on the scheduler `s` — another thread's, for `Thread.spawn` — and
+/// returns its handle; it is readied through that scheduler's inbox then. `ended` runs once the
+/// body has ended, however it ended.
 fn launchOn<T, E :: [Error]>(
     s: Scheduler,
     body: fn() -> T throws E,
@@ -1296,6 +1306,19 @@ fn launchOn<T, E :: [Error]>(
     stackBytes: int = 0
 ): Task<T> {
     let task = Task<T> { };
+    here().post(contextOf(task, s, body, ended, stackBytes));
+    return task;
+}
+
+/// Makes the context that runs `body` for `task` on the scheduler `home`, not readied yet; a
+/// pool's waits in its [Backlog] for the thread that takes it.
+fn contextOf<T, E :: [Error]>(
+    task: Task<T>,
+    home: Scheduler,
+    body: fn() -> T throws E,
+    ended: ?fn() -> void,
+    stackBytes: int = 0
+): Context {
     let run = () => {
         try {
             task.value = body();
@@ -1307,7 +1330,7 @@ fn launchOn<T, E :: [Error]>(
             f();
         }
     };
-    let c = Context { body = startContext(run, if (stackBytes > 0) stackBytes else 0), home = s };
+    let c = Context { body = startContext(run, if (stackBytes > 0) stackBytes else 0), home = home };
     c.onPanic = (info: PanicInfo) => {
         task.panicked(info);
         if (let f = ended) {
@@ -1315,8 +1338,7 @@ fn launchOn<T, E :: [Error]>(
         }
     };
     task.context = c;
-    here().post(c);
-    return task;
+    return c;
 }
 
 /// Starts `body` as a task of the running thread, with no handle.
@@ -1342,7 +1364,7 @@ pub fn spawnDetached(body: fn() -> void throws Cancelled): void {
 // ---------------------------------------------------------------------------------------------
 
 /// A task's context as the scheduler holds it: the coroutine its body runs in, the scheduler of
-/// its thread, which it never leaves, and the links of the places it waits in — the waiting list
+/// its thread — which it never leaves once it has begun —, and the links of the places it waits in — the waiting list
 /// of a task or a scope, the sleepers' heap; a channel's queue holds a `Waiting` of its own.
 ///
 /// A wait begins before the context goes into any of its places and parks it. Whatever ends
@@ -1351,8 +1373,9 @@ pub fn spawnDetached(body: fn() -> void throws Cancelled): void {
 /// still is in itself.
 class Context {
     body: Coroutine<void>,
-    home: Scheduler,
-    /// The links of the ready queue.
+    /// A pool's task has the thread that gave it until one of the pool's takes it.
+    var home: Scheduler,
+    /// The links of the ready queue, or of a pool's backlog.
     var next: ?Context = null,
     var prev: ?Context = null,
     /// 0 running or ready; 1 waiting — any waker may claim it —; 2 claimed. Atomic, for wakers on
@@ -1640,6 +1663,14 @@ class Scheduler {
     var ioNext: int = 0,
     var turns: int = 0,
     ioFired: int[] = [0] * 64,
+    /// Where this is a pool's thread: the pool's tasks that have not begun, the next of the pool's
+    /// schedulers, how many tasks this thread took that have not ended, its turns, and whether it
+    /// waits with nothing to run — the last atomic, set under the backlog's guard.
+    var backlog: ?Backlog = null,
+    var nextOfPool: ?Scheduler = null,
+    var taken: int = 0,
+    var rounds: int = 0,
+    var idle: bool = false,
 
     /// Records that the thread begins to run this scheduler: from here a waker on another thread
     /// wakes it.
@@ -2013,9 +2044,13 @@ class Scheduler {
                 this.takeInbox();
             }
         }
-        if (let c = this.takeReady()) {
+        if (let c = this.takeNext()) {
             if (!c.live) {
                 this.admit(c);
+            }
+            if (let b = this.backlog) {
+                // what still waits is another thread's to take while this one runs
+                b.wakeOne();
             }
             this.running = c;
             let state = resumeContext(c.body);
@@ -2033,13 +2068,43 @@ class Scheduler {
             if (this.deadlock()) {
                 return;
             }
-            waitOnPoller(-1);
-            this.pollerWoke();
-            this.takeFired();
+            this.waitFor(-1);
             return;
         }
         let left = top.deadline - monotonicNanos();
-        waitOnPoller(if (left > 0) left else 0);
+        this.waitFor(if (left > 0) left else 0);
+    }
+
+    /// Takes the context to run now: the ready one that waited longest, or — on a pool's thread
+    /// with nothing ready, and every 61st turn of one that is never without — the task of the
+    /// pool that has waited longest to begin.
+    mut fn takeNext(): ?Context {
+        if (let b = this.backlog) {
+            this.rounds += 1;
+            if (this.first == null || this.rounds % 61 == 0) {
+                if (let c = b.take()) {
+                    c.home = this;
+                    this.taken += 1;
+                    return c;
+                }
+            }
+        }
+        return this.takeReady();
+    }
+
+    /// Waits on the thread's poller for `nanos`, without end below zero, and takes what woke it.
+    /// A pool's thread does not wait while a task of its pool waits to begin, nor once the pool
+    /// is closed and no task it took is left.
+    mut fn waitFor(nanos: int): void {
+        if (let b = this.backlog) {
+            if (!b.rest(this)) {
+                return;
+            }
+        }
+        waitOnPoller(nanos);
+        if (let b = this.backlog) {
+            b.woke(this);
+        }
         this.pollerWoke();
         this.takeFired();
     }
@@ -2145,6 +2210,145 @@ class Scheduler {
         while (this.liveFirst != null || this.first != null || this.pending()) {
             this.step();
         }
+    }
+}
+
+/// The tasks given to a pool that no thread has taken yet, oldest first, and the pool's threads.
+/// A thread that has nothing to run takes the oldest and keeps it: a task that has begun never
+/// moves. The guard holds the queue, the count and which threads wait, and is never held while a
+/// task runs; `closed` is set under it too, so a task given while the pool closes is in the queue
+/// before the close — and a thread takes it — or refused.
+class Backlog {
+    guard: SpinLock = SpinLock { },
+    var first: ?Context = null,
+    var last: ?Context = null,
+    var count: int = 0, // atomic: written under the guard, read without it
+    var closed: bool = false, // atomic: the same
+    /// The pool's schedulers, from the pool's making on.
+    var threads: ?Scheduler = null,
+
+    /// Adds the scheduler of a thread of the pool, before the thread starts.
+    mut fn serve(s: Scheduler): void {
+        s.backlog = this;
+        s.nextOfPool = this.threads;
+        this.threads = s;
+    }
+
+    /// Puts the context of a task at the end and wakes a thread that waits, if one does; false
+    /// where the pool is closed.
+    mut fn put(c: Context): bool {
+        this.guard.acquire();
+        if (this.closed) {
+            this.guard.release();
+            return false;
+        }
+        c.next = null;
+        if (let tail = this.last) {
+            tail.next = c;
+        } else {
+            this.first = c;
+        }
+        this.last = c;
+        atomicFetchAndAdd(&this.count, 1);
+        let waiter = this.idleOne();
+        this.guard.release();
+        // woken outside the guard: the wake is a call to the system, and the guard spins
+        if (let s = waiter) {
+            s.nudge();
+        }
+        return true;
+    }
+
+    /// Takes the oldest task that waits, if one does.
+    mut fn take(): ?Context {
+        if (atomicLoad(&this.count) == 0) {
+            return null;
+        }
+        this.guard.acquire();
+        let c = this.first;
+        if (let head = c) {
+            this.first = head.next;
+            if (head.next == null) {
+                this.last = null;
+            }
+            head.next = null;
+            atomicFetchAndAdd(&this.count, -1);
+        }
+        this.guard.release();
+        return c;
+    }
+
+    /// Wakes a thread that waits, where a task still waits to begin.
+    mut fn wakeOne(): void {
+        // looked at first without the guard: mostly nothing waits to begin, or no thread waits
+        if (atomicLoad(&this.count) == 0 || !this.anyIdle()) {
+            return;
+        }
+        this.guard.acquire();
+        let waiter = this.idleOne();
+        this.guard.release();
+        if (let s = waiter) {
+            s.nudge();
+        }
+    }
+
+    /// Returns whether a thread of the pool waits, as far as can be told without the guard.
+    fn anyIdle(): bool {
+        var at = this.threads;
+        while (let s = at) {
+            if (atomicLoad(&s.idle)) {
+                return true;
+            }
+            at = s.nextOfPool;
+        }
+        return false;
+    }
+
+    /// Takes the first thread that waits, if one does, for the caller to wake; under the guard.
+    mut fn idleOne(): ?Scheduler {
+        var at = this.threads;
+        while (let s = at) {
+            if (atomicLoad(&s.idle)) {
+                atomicStore(&s.idle, false);
+                return s;
+            }
+            at = s.nextOfPool;
+        }
+        return null;
+    }
+
+    /// Records that the thread of `s` is about to wait; false where it must not: a task waits to
+    /// begin, or the pool is closed and the thread may end. In its last turns it waits as any
+    /// thread does, for what is left on it.
+    mut fn rest(s: Scheduler): bool {
+        this.guard.acquire();
+        let may = this.count == 0 && (s.ending || !(this.closed && s.taken == 0));
+        atomicStore(&s.idle, may);
+        this.guard.release();
+        return may;
+    }
+
+    /// Records that the thread of `s` waits no more.
+    mut fn woke(s: Scheduler): void {
+        atomicStore(&s.idle, false);
+    }
+
+    /// Refuses every task from here on, and wakes the threads to end.
+    mut fn close(): void {
+        this.guard.acquire();
+        atomicStore(&this.closed, true);
+        var at = this.threads;
+        while (let s = at) {
+            s.nudge();
+            at = s.nextOfPool;
+        }
+        this.guard.release();
+    }
+
+    /// Returns whether the thread of `s` may end: the pool is closed, no task waits to begin, and
+    /// none this thread took is left.
+    mut fn over(s: Scheduler): bool {
+        return atomicLoad(&this.closed) && atomicLoad(&this.count) == 0 && s.taken == 0;
     }
 }
 

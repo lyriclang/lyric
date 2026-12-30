@@ -1,0 +1,1 @@
+- `Pool.shared()` is the program's pool, and `parallelMap` takes `on:` to run on another.

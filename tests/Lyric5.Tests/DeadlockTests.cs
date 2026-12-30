@@ -219,7 +219,7 @@ public class DeadlockTests
             fn main(): void {
                 spawnDetached(() => {
                     defer println("never");
-                    try sleep(Duration.ofSecs(30));
+                    try sleep(Duration.ofSeconds(30));
                 });
                 println("main ends");
             }
