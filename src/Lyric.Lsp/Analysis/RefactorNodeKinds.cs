@@ -75,7 +75,7 @@ public static class RefactorNodeKinds
             typeof(QuoteExpr), typeof(SpliceExpr), typeof(MacroCallExpr), typeof(ErrorExpr), typeof(ErrorStmt),
             typeof(ErrorPattern), typeof(ErrorDecl), typeof(Module), typeof(ModulePath), typeof(AttributeNode),
             typeof(ImportDecl), typeof(ImportSelective), typeof(ImportLeaf), typeof(ImportSubgroup),
-            typeof(ImportAlias), typeof(GenericParam), typeof(Param), typeof(ThrowsClause), typeof(FunctionDecl),
+            typeof(ImportAlias), typeof(GenericParam), typeof(Param), typeof(ThrowsClause), typeof(KeepsClause), typeof(FunctionDecl),
             typeof(ExternSpec), typeof(ExternBlock), typeof(StaticBindingDecl), typeof(FieldDecl), typeof(StructDecl),
             typeof(ClassDecl), typeof(EnumDecl), typeof(EnumVariant), typeof(InterfaceDecl), typeof(ExtendDecl),
             typeof(AssociatedTypeDecl), typeof(GlobalBindingDecl), typeof(TypeAliasDecl),

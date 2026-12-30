@@ -110,6 +110,85 @@ public class FixTests
         Assert.DoesNotContain("warning", after);
     }
 
+    /// <summary>Several compilations, one count: what is over the limit is said once, a finding two
+    /// programs share counted once.</summary>
+    [Fact]
+    public void Several_programs_say_one_count_of_what_is_not_shown()
+    {
+        static string Wrong(string prefix, int count) =>
+            string.Concat(Enumerable.Range(0, count).Select(i => $"pub fn {prefix}{i}(): int {{\n    return true;\n}}\n\n"));
+        var root = Package(("lyric.toml", AppManifest + "\n[[bin]]\nname = \"one\"\nentry = \"src/one.lyr\"\n\n[[bin]]\nname = \"two\"\nentry = \"src/two.lyr\"\n"),
+            ("src/shared.lyr", Wrong("s", 3)),
+            ("src/one.lyr", "import app.shared { s0 };\n\nfn main(): void {\n    let _ = s0();\n}\n\n" + Wrong("a", 2)),
+            ("src/two.lyr", "import app.shared { s0 };\n\nfn main(): void {\n    let _ = s0();\n}\n\n" + Wrong("b", 4)));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--max-errors", "2", "--color", "never");
+        Assert.Equal(1, exit);
+        Assert.Equal(2, Occurrences(error, "error[LYR-"));
+        Assert.Equal(1, Occurrences(error, "not shown"));
+        Assert.Contains("note: 7 more errors not shown; '--max-errors 0' shows all", error);
+        Assert.Contains("--max-errors <n>", RunRaw("help", "fix").Out);
+    }
+
+    /// <summary>Three programs and a module they share, each file with an import it does not use.</summary>
+    private static string ThreePrograms(string twice = "")
+    {
+        var use = "import app.shared { two };\nimport app.extra { extra };\n\nfn main(): void {\n    let _ = two();\n}\n";
+        return Package(("lyric.toml", TwoBins + "\n[[bin]]\nname = \"three\"\nentry = \"src/three.lyr\"\n"),
+            ("src/extra.lyr", "pub fn extra(): int {\n    return 0;\n}\n"),
+            ("src/shared.lyr", "import app.extra { extra };\n\npub fn two(): int {\n    return 2;\n}\n"),
+            ("src/one.lyr", use + twice), ("src/two.lyr", use), ("src/three.lyr", use));
+    }
+
+    /// <summary>A pass reads the programs in one compilation, as <c>check</c> does, not one by
+    /// one.</summary>
+    [Fact]
+    public void A_pass_reads_the_programs_of_a_package_once()
+    {
+        var root = ThreePrograms();
+        var programs = Lyric5.Build.Project.ProgramsOf(root, offline: true, locked: false)!.ToList();
+        int joint = 0, apart = 0;
+        var checks = Lyric5.Build.Pipeline.ChecksOf(programs)
+            .Select(Func<Lyric.Compiler.CompileResult> (check) => () => { apart++; return check(); }).ToList();
+        var exit = Lyric5.Build.FixRun.Run(checks, path => path.StartsWith(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase),
+            root, dryRun: false, TextWriter.Null, TextWriter.Null,
+            () => { joint++; return Lyric5.Build.Pipeline.ReadTogether(programs); });
+        Assert.Equal(0, exit);
+        // one pass that changes, one that finds nothing
+        Assert.Equal((2, 0), (joint, apart));
+        foreach (var file in new[] { "shared", "one", "two", "three" })
+            Assert.Equal(file == "shared" ? 0 : 1, Occurrences(File.ReadAllText(Path.Combine(root, "src", file + ".lyr")), "import "));
+    }
+
+    /// <summary>An error of one program keeps one compilation from linting any: what the others'
+    /// lints would change is changed all the same.</summary>
+    [Fact]
+    public void A_lint_of_one_program_is_fixed_beside_an_error_of_another()
+    {
+        var root = ThreePrograms("\npub fn wrong(): int {\n    return true;\n}\n");
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 1, error);
+        Assert.DoesNotContain("import app.extra", File.ReadAllText(Path.Combine(root, "src", "two.lyr")));
+        Assert.DoesNotContain("import app.extra", File.ReadAllText(Path.Combine(root, "src", "three.lyr")));
+    }
+
+    /// <summary>Which module an offered import names comes from what is loaded: it is asked of each
+    /// program.</summary>
+    [Fact]
+    public void An_offered_import_is_read_program_by_program()
+    {
+        var uses = "import app.shared { go };\n\nfn main(): void {\n    let _ = go();\n}\n";
+        var root = Package(("lyric.toml", TwoBins),
+            ("src/thing.lyr", "pub struct Thing {}\n"),
+            ("src/more.lyr", "import app.thing { Thing };\n\nextend Thing {\n    pub fn size(): int {\n        return 1;\n    }\n}\n"),
+            ("src/shared.lyr", "import app.thing { Thing };\n\npub fn go(): int {\n    return Thing {}.size();\n}\n"),
+            ("src/one.lyr", "import app.more;\n" + uses), ("src/two.lyr", uses));
+        var programs = Lyric5.Build.Project.ProgramsOf(root, offline: true, locked: false)!.ToList();
+        Assert.Null(Lyric5.Build.Pipeline.ReadTogether(programs));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Equal(1, Occurrences(File.ReadAllText(Path.Combine(root, "src", "shared.lyr")), "import app.more;"));
+    }
+
     [Fact]
     public void A_repair_that_needs_a_reader_is_left_alone_by_fix()
     {

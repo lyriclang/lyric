@@ -292,6 +292,10 @@ internal static class Verbs
         output.WriteLine();
         output.WriteLine("options:");
         foreach (var option in verb.Options) Line(output, option.Written, option.Help);
+        // a verb that reports findings names the limit its closing note points at; every verb takes it
+        if (verb.Lints || verb.Json)
+            foreach (var option in Global.Where(o => o.Name == "--max-errors"))
+                Line(output, option.Written, option.Help);
     }
 
     /// <summary>The table of spec 14 §5, as Markdown: a row a verb, its options in the order of the table.</summary>

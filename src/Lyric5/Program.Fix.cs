@@ -37,6 +37,8 @@ public static partial class Program
         // the package as it stands, for '--edition' from the first edition: what already fails
         // there is not to be migrated
         List<Func<Lyric.Compiler.CompileResult>> asWritten = [];
+        Func<Lyric.Compiler.CompileResult?>? writtenTogether = null;
+        Func<Lyric.Compiler.CompileResult?>? together = null;
         Func<string, bool> ours;
         string root;
         try
@@ -64,8 +66,13 @@ public static partial class Program
                 }
                 var programs = package.Select(p => p with { LintArgs = lints, AsEdition = nextEdition }).ToList();
                 checks = [.. Pipeline.ChecksOf(programs)];
+                together = () => Pipeline.ReadTogether(programs);
                 if (nextEdition is not null && programs[0].Manifest!.Edition == Lyric.Resolver.Editions.Five)
-                    asWritten = [.. Pipeline.ChecksOf([.. programs.Select(p => p with { AsEdition = null })])];
+                    {
+                    List<Project> written = [.. programs.Select(p => p with { AsEdition = null })];
+                    asWritten = [.. Pipeline.ChecksOf(written)];
+                    writtenTogether = () => Pipeline.ReadTogether(written);
+                }
                 var manifest = programs[0].Manifest!;
                 ours = path => Under(manifest.SourceRoot, path, comparison);
                 root = manifest.Root;
@@ -84,11 +91,11 @@ public static partial class Program
             ours = path => Under(library.Manifest.SourceRoot, path, comparison);
             root = library.Manifest.Root;
         }
-        if (nextEdition is null) return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error);
+        if (nextEdition is null) return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error, together);
 
-        foreach (var check in asWritten)
+        var joint = writtenTogether?.Invoke();
+        foreach (var result in joint is null ? asWritten.Select(check => check()) : [joint])
         {
-            var result = check();
             if (!result.Diagnostics.Diagnostics.Any(d => d.Severity == Lyric.Core.Severity.Error)) continue;
             result.Render(Console.Error);
             Console.Error.WriteLine("       Nothing changed: the package does not build in its own edition; fix that first");
@@ -99,7 +106,7 @@ public static partial class Program
         // the reader's to decide
         var source = Path.Combine(root, "src");
         var before = KeepsWritten(source);
-        var exit = FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error,
+        var exit = FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error, together,
             (code, change) => change.Text == "mut " && code is "LYR-SEM0019" or "LYR-SEM0247" or "LYR-SEM0156"
                               || change.Text is "keep " or " keep this" or "keep this " && code is "LYR-SEM0246");
         var after = KeepsWritten(source);
