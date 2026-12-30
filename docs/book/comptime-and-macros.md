@@ -252,7 +252,7 @@ interface Shape {
 }
 
 class Square :: Shape {
-    pub fn sides(): int {
+    fn sides(): int {
         return 4;
     }
 }
