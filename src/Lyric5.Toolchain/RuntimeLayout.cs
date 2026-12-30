@@ -67,7 +67,7 @@ public static class RuntimeLayout
         return defines;
     }
 
-    public static IReadOnlyList<CUnit> Units(string root, Target target, Collector gc)
+    public static IReadOnlyList<CUnit> Units(string root, CCompilerKind compiler, Target target, Collector gc)
     {
         // Where the toolchain lies is no part of what it builds.
         var map = $"-ffile-prefix-map={Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))}=lyric";
@@ -113,10 +113,28 @@ public static class RuntimeLayout
         foreach (var source in Directory.EnumerateFiles(own, "*.c").Order(StringComparer.Ordinal))
         {
             if (Path.GetFileName(source) == leftOut) continue;
+            if (Path.GetFileName(source) == MemoryFunctions)
+            {
+                // Its flags come after the profile's: never turned back into calls of themselves,
+                // optimized in a debug build too, and machine code even under LTO, so that the
+                // linker has the symbols before it asks zig's compiler_rt.
+                if (compiler == CCompilerKind.Zig && NeedsMemoryFunctions(target))
+                    units.Add(new CUnit(source, [], includes, Instrument: false,
+                        ExtraFlags: ["-Wall", "-Wextra", "-fno-builtin", "-O2", "-fno-lto", map]));
+                continue;
+            }
             units.Add(new CUnit(source, runtimeDefines, includes, ExtraFlags: ["-Wall", "-Wextra", map]));
         }
         return units;
     }
+
+    /// <summary>The runtime's own <c>memset</c> and <c>memcmp</c>.</summary>
+    public const string MemoryFunctions = "mem.c";
+
+    /// <summary>Where zig links its compiler_rt's <c>memset</c> and <c>memcmp</c>, which work byte by
+    /// byte: Windows and musl. With glibc and on macOS the system's are linked.</summary>
+    public static bool NeedsMemoryFunctions(Target target) =>
+        target.Os == TargetOs.Windows || target.Triple.EndsWith("-musl", StringComparison.Ordinal);
 
     public static IReadOnlyList<string> SharedLinkage(Target target) => target.Os == TargetOs.Windows
         ? ["-DLYR_BUILDING_RUNTIME_SHARED"]
@@ -136,7 +154,7 @@ public static class RuntimeLayout
     /// </summary>
     public static string BuildArchive(CBuild build, string root, string outputDir)
     {
-        var objects = build.Compile(Units(root, build.Target, build.Profile.Gc));
+        var objects = build.Compile(Units(root, build.Compiler.Kind, build.Target, build.Profile.Gc));
         return build.Archive(objects, Path.Combine(outputDir, build.Target.Triple, build.Profile.Name, "liblyr.a"));
     }
 
@@ -148,7 +166,7 @@ public static class RuntimeLayout
     {
         var rtProfile = build.Profile with { Runtime = RuntimeLinkage.Static, Linkage = SharedLinkage(build.Target) };
         var sharedBuild = new CBuild(build.Compiler, build.Target, rtProfile, Path.GetDirectoryName(build.Archive(Array.Empty<string>(), Path.Combine(outputDir, build.Target.Triple, build.Profile.Name, "tmp.a")))!);
-        var objects = sharedBuild.Compile(Units(root, build.Target, rtProfile.Gc));
+        var objects = sharedBuild.Compile(Units(root, build.Compiler.Kind, build.Target, rtProfile.Gc));
         var output = Path.Combine(outputDir, build.Target.Triple, rtProfile.Name, SharedLibraryName(build.Target));
         return sharedBuild.LinkShared(objects, output);
     }
