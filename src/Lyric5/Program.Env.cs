@@ -59,14 +59,14 @@ public static partial class Program
         var ccEnv = Environment.GetEnvironmentVariable("LYRIC_CC");
         var chosenCc = !string.IsNullOrWhiteSpace(ccOverride) ? ccOverride : ccEnv;
         var home = LyricHome.Root;
-        var compiler = CCompiler.Locate(chosenCc, home);
+        var compiler = CCompiler.Locate(chosenCc, home, out var unstarted);
         var installed = CCompiler.InstalledZig(home);
         string Where(CCompiler found) => installed is not null && found.Path == installed.Path ? "installed" : "PATH";
         var ccOrigin = !string.IsNullOrWhiteSpace(ccOverride) ? "command line"
             : ccEnv is { Length: > 0 } ? "LYRIC_CC"
             : compiler is null ? "default"
             : Where(compiler);
-        settings.Add(new("cc", compiler?.ToString() ?? "none found", ccOrigin));
+        settings.Add(new("cc", compiler?.ToString() ?? unstarted?.Message ?? "none found", ccOrigin));
         var zig = installed ?? CCompiler.Locate(CCompilerKind.Zig);
         settings.Add(new("zig", zig?.ToString() ?? $"none found (lyric toolchain install zig installs {LyricHome.ZigVersion})", zig is null ? "default" : Where(zig)));
         var cache = Environment.GetEnvironmentVariable("LYRIC_CACHE");

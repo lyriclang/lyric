@@ -62,6 +62,8 @@ internal sealed partial class WarningAnalyzer
             if (node is NamedType { Path: [var single] }) named.Add(single);
             // as a value it is used too: 'D.new()' names the type parameter 'D'
             if (node is IdentifierExpr { Name: var value }) named.Add(value);
+            // and as a length: 'int[M]', which holds a name and no type
+            if (node is ArrayType { LengthName.Path: [var length, ..] }) named.Add(length);
             foreach (var child in AstChildren.Of(node))
                 if (child is not GenericParam) Collect(child);
         }
