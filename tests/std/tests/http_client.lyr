@@ -124,6 +124,10 @@ fn serve(listener: TcpListener): void throws Error {
         let id = conns;
         let _ = spawn(() => {
             defer ended.n = ended.n + 1;
+            // closed on every way out, also where a read throws
+            defer {
+                try conn.close();
+            }
             while (let (head, body) = try readRequest(conn)) {
                 let line = head.splitOnce("\r\n")!.0.toString();
                 let parts = line.splitN(' ', 3).toArray();
@@ -183,7 +187,6 @@ fn serve(listener: TcpListener): void throws Error {
                     break;
                 }
             }
-            try conn.close();
         });
     }
 }
