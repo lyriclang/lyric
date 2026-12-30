@@ -217,6 +217,21 @@ public class FixEditionTests
         Assert.DoesNotContain("Pass 2", error);
     }
 
+    // an unused import is no matter of the edition: it stays, and the run says where to take it out
+    [Fact]
+    public void A_migration_leaves_other_safe_changes_to_a_plain_fix()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr",
+            "import std.io { println };\n\npub fn put(xs: Slice<int>): void { xs[0] = 1; }\nfn main(): void { }\n"));
+
+        var (exit, output, error) = RunRaw("fix", "--edition", "-C", dir, "--color", "never");
+
+        Assert.True(exit == 0, output + error);
+        Assert.Contains("import std.io { println };", Text(dir, "src/main.lyr"));
+        Assert.Contains("Slice<mut int>", Text(dir, "src/main.lyr"));
+        Assert.Contains("1 other finding has a safe change: 'lyric fix' makes it", error);
+    }
+
     [Fact]
     public void Plain_fix_writes_no_keep()
     {

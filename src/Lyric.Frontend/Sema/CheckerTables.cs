@@ -55,6 +55,7 @@ public static class CheckerTables
         new("TypeChecker", "_argumentMarks", TableClass.Cache, false, "the address marks that are arguments of a call, filled when the call is met and read while its arguments are checked; nodes of the code being checked."),
         new("TypeChecker", "_operatorTarget", TableClass.Cache, false, "hand-off from desugar to the immediately following CheckExpr(meant); keys are freshly created nodes (belong …"),
         new("TypeChecker", "_typedReceiver", TableClass.Cache, false, "same hand-off pattern as _operatorTarget; fresh nodes."),
+        new("TypeChecker", "_givenTypeArgument", TableClass.Cache, false, "hand-off from a desugar to the CheckExpr of the call it wrote; fresh nodes."),
         new("TypeChecker", "_calleePosition", TableClass.Cache, false, "per-node mark set immediately before CheckExpr(callee) and consulted during that …"),
         new("TypeChecker", "_callOfCallee", TableClass.Cache, false, "lookup context for the current call; read only while the callee is being …"),
         new("TypeChecker", "_askable", TableClass.Cache, false, "lexically scoped stack-like state."),

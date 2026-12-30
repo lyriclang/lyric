@@ -365,8 +365,10 @@ public static class Pipeline
             {
                 var fileName = Path.GetFileName(path);
                 var isInst = fileName.StartsWith("inst-", StringComparison.Ordinal);
+                // std's own flags stand behind the program's, so its level wins
+                var std = fileName.StartsWith("mod-std-", StringComparison.Ordinal) || fileName.StartsWith("inst-std-", StringComparison.Ordinal);
                 return new CUnit(path, [], isInst ? [runtimeInclude] : [runtimeInclude, hdrDir],
-                    ExtraFlags: [.. profile.ProgramFlags, .. paths])
+                    ExtraFlags: [.. profile.ProgramFlags, .. paths, .. std ? profile.StdFlags : []])
                 {
                     Shown = isInst
                         ? $"{project.BinaryName} (a generic instance)"
@@ -528,12 +530,20 @@ public static class Pipeline
                 if (piece.Kind == CEmitter.PieceKind.Header)
                 {
                     hdrDir = Path.Combine(cacheDir, "hdr", Key(Placeless(project, piece.Text)));
-                    WriteOnce(Path.Combine(hdrDir, "prog.h"), piece.Text);
+                    BuildStatus.Emitted("the program header", WriteOnce(Path.Combine(hdrDir, "prog.h"), piece.Text));
                     continue;
                 }
                 var prefix = piece.Kind switch { CEmitter.PieceKind.Entry => "entry", CEmitter.PieceKind.Module => "mod", _ => "inst" };
+                // the name says whose code it is: the unit list is all a build that is up to date reads
+                if (piece.Std) prefix += "-std";
                 var path = Path.Combine(cacheDir, "units", $"{prefix}-{Key(Placeless(project, piece.Text))}.c");
-                WriteOnce(path, piece.Text);
+                var fresh = WriteOnce(path, piece.Text);
+                BuildStatus.Emitted(piece.Kind switch
+                {
+                    CEmitter.PieceKind.Entry => "the entry unit",
+                    CEmitter.PieceKind.Module => $"module {piece.Name}",
+                    _ => $"a generic instance ({piece.Name})",
+                }, fresh);
                 if (piece.Kind == CEmitter.PieceKind.Entry) entryPath = path;
                 else if (piece.Kind == CEmitter.PieceKind.Module) modules.Add((piece with { Text = "" }, path));
                 else instances.Add(path);
@@ -1075,9 +1085,20 @@ public static class Pipeline
         return (0, ModulesOf(package, profile, target));
     }
 
+    /// <summary>The build scripts of the project's packages, as <c>check</c> runs them before it
+    /// reads a program: for what they write into <c>gen/</c>. The exit code where one stopped it,
+    /// else null. <c>fix</c> runs them once, before its first pass.</summary>
+    public static int? RunBuildScripts(Project project, BuildProfile profile, string version, TextWriter error)
+    {
+        if (CCompiler.Locate() is not { } compiler) return null;
+        using var held = OutLock.Take(project.OutDir, error);
+        var (ran, directives) = BuildScripts.Run(project, Target.Host, profile, compiler, version, error);
+        return directives is null ? ran : null;
+    }
+
     /// <summary>The project that stands for a package as a whole: no program's entry, its modules
     /// all of them.</summary>
-    private static Project PackageItself(Manifest manifest, PackageGraph graph, LintArgs? lints) =>
+    public static Project PackageItself(Manifest manifest, PackageGraph graph, LintArgs? lints) =>
         new(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"), manifest.Name, manifest.Name,
             manifest.Root, manifest)
         {
@@ -1119,15 +1140,16 @@ public static class Pipeline
     }
 
     /// <summary>A content-named file is written once: a second writer of the same path writes
-    /// the same bytes, and the first to move wins.</summary>
-    private static void WriteOnce(string path, string text)
+    /// the same bytes, and the first to move wins. True when this call wrote it.</summary>
+    private static bool WriteOnce(string path, string text)
     {
-        if (File.Exists(path)) return;
+        if (File.Exists(path)) return false;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var partial = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         File.WriteAllText(partial, text);
         try { File.Move(partial, path, overwrite: false); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException && File.Exists(path)) { File.Delete(partial); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && File.Exists(path)) { File.Delete(partial); return false; }
+        return true;
     }
 
     /// <summary>A file's content as a key: what an embedded file was when the program read it.</summary>

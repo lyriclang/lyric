@@ -39,11 +39,6 @@ on:
         required: false
         type: boolean
         default: false
-    outputs:
-      kind:
-        description: green, red, or none where a job never got a runner (the check is to be tried again); empty where nothing was checked.
-        value: ${{ jobs.mark.outputs.kind }}
-
 jobs:
   check:
     name: macOS jobs of ${{ inputs.name }}
@@ -62,8 +57,6 @@ jobs:
     needs: check
     if: ${{ always() && !inputs.skip_check }}
     runs-on: ubuntu-latest
-    outputs:
-      kind: ${{ steps.verdict.outputs.kind }}
     permissions:
       contents: read
       actions: read

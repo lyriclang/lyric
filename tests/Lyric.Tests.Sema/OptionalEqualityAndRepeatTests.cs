@@ -105,4 +105,19 @@ public class OptionalEqualityAndRepeatTests
     [Fact]
     public void An_array_of_arrays_repeats_through_the_elements_clone() =>
         Allowed("fn f(): int { let xss = [[1, 2]] * 2; return xss.length(); }");
+
+    // --- a value that is itself a shape (03 §3.4) --------------------------------------------
+
+    [Fact]
+    public void Nested_optionals_compare() =>
+        Allowed("fn f(a: ??int, b: ??int, c: ?int): bool { return a == b && a != c && c == a; }");
+
+    [Fact]
+    public void Optionals_of_a_tuple_and_of_an_array_compare() =>
+        Allowed("fn f(a: ?(int, int), b: ?(int, int), x: ?int[], y: ?int[]): bool { return a == b && x != y; }");
+
+    [Fact]
+    public void A_nested_optional_without_equatable_below_does_not_compare() =>
+        Assert.Contains("'?NoEq' carries no 'Equatable'",
+            Rejected("fn f(a: ??NoEq, b: ??NoEq): bool { return a == b; }", "LYR-SEM0059"));
 }

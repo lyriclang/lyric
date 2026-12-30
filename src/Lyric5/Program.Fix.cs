@@ -42,6 +42,10 @@ public static partial class Program
         Func<string, bool> ours;
         string root;
         string[] sourceRoots = [];
+        // as check does, and once: what a build script writes into gen/ is there for every pass
+        int? Scripts(Project project) => ProfileOf([], [], project.Manifest) is not { } profile
+            ? 2
+            : Pipeline.RunBuildScripts(project, profile, DisplayVersion(), Console.Error);
         try
         {
             if (file is not null)
@@ -53,9 +57,12 @@ public static partial class Program
                     return 2;
                 }
                 var project = Project.ForFile(file, offline, locked: false) with { LintArgs = lints };
+                if (Scripts(project) is { } stopped) return stopped;
                 checks = [() => Pipeline.Check(project)];
                 var manifest = project.Manifest;
-                ours = path => string.Equals(path, file, comparison) || manifest is not null && Under(manifest.SourceRoot, path, comparison);
+                // what a script writes is its own, also where it is the file named
+                ours = path => (manifest is null || !Under(manifest.GenRoot, path, comparison))
+                    && (string.Equals(path, file, comparison) || manifest is not null && Under(manifest.SourceRoot, path, comparison));
                 root = manifest?.Root ?? Path.GetDirectoryName(file)!;
             }
             else
@@ -65,6 +72,7 @@ public static partial class Program
                     Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric fix <file.lyr> fixes one file alone");
                     return 2;
                 }
+                if (Scripts(package[0] with { LintArgs = lints }) is { } stopped) return stopped;
                 var programs = package.Select(p => p with { LintArgs = lints }).ToList();
                 var manifest = programs[0].Manifest!;
                 if (nextEdition is not null || HasTests(manifest.Root))
@@ -87,6 +95,7 @@ public static partial class Program
         catch (LibraryException library)
         {
             var manifest = library.Manifest;
+            if (Scripts(Pipeline.PackageItself(library.Manifest, library.Graph, lints)) is { } stopped) return stopped;
             if (nextEdition is not null || HasTests(manifest.Root))
                 whole = Project.TestsOf(baseDirectory, offline)! with { LintArgs = lints, AsEdition = nextEdition };
             else checks = [() => Pipeline.Check(library, lints)];
@@ -123,7 +132,10 @@ public static partial class Program
         // the reader's to decide
         var before = KeepsWritten(sourceRoots);
         var exit = FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error, together,
-            (code, change) => change.Text == "mut " && code is "LYR-SEM0019" or "LYR-SEM0247" or "LYR-SEM0156"
+            // what the edition asks for and nothing else: the rest stays for a run of 'fix' alone,
+            // so that the migration reads as one
+            (code, change) => change.Text == "mut " && code is "LYR-SEM0019" or "LYR-SEM0156"
+                              || code is "LYR-SEM0247" && (change.Text == "mut " || change.Applicability == Lyric.Core.Applicability.Safe)
                               || change.Text is "keep " or " keep this" or "keep this " && code is "LYR-SEM0246");
         var after = KeepsWritten(sourceRoots);
         if (after.All > before.All)

@@ -555,12 +555,150 @@ public class PointerTests
     [InlineData("extern \"C\" fn take(p: *mut int32): void;\nconst xs: int32[] = [1i32];\nfn f(): void { take(xs); }", "LYR-SEM0156]: 'int32[]' is handed to a '*mut'")]
     [InlineData("extern \"C\" fn take(p: *mut int32): void;\nconst xs: int32[] = [1i32];\nfn f(): void { take(xs[0..]); }", "LYR-SEM0156]: 'Slice<int32>' is handed to a '*mut'")]
     [InlineData("extern \"C\" fn take(p: *mut int32): void;\nstruct H { var a: int32[] }\nconst held: H = H { a = [1i32] };\nfn f(): void { take(held.a); }", "LYR-SEM0156]: 'int32[]' is handed to a '*mut'")]
+    [InlineData("struct N { text: string }\nstruct D { inner: (int, ?N) }\nfn f(p: *D): void { unsafe { let v = p[0]; } }", "LYR-SEM0099]: '[…]' of '*D' reaches into a 'D', which raw memory does not hold — its 'inner.1.text' is a 'string'")]
+    [InlineData("enum E { None, Some(int[]) }\nfn f(p: *mut E): void { unsafe { p.write(E.None); } }", "LYR-SEM0099]: 'Ptr.write' moves a 'E', which raw memory does not hold — its 'Some.0' is a 'int[]'")]
     public void What_a_pointer_may_not_do_is_refused(string declarations, string why)
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));
         var (exit, _, error) = Run("build", "-C", dir, "--emit", "ir");
         Assert.Equal(1, exit);
         Assert.Contains("error[" + why, error);
+    }
+
+    /// <summary>Raw memory holds every value that refers to nothing the collector manages, in the
+    /// compiler's own layout: an enum with a payload, a struct, a tuple and an optional in one,
+    /// read, written, indexed, stepped to and handed through a type parameter, each
+    /// <c>sizeOf</c> apart.</summary>
+    [Theory]
+    [InlineData("debug")]
+    [InlineData("release")]
+    public void Raw_memory_holds_what_refers_to_nothing_managed(string profile)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.core { sizeOf };
+            import std.ffi { alloc, free };
+            import std.io { println };
+
+            enum Kind { Idle, Busy(int), Named { code: uint8, size: uint16 } }
+            struct Plain { var a: uint8, var b: uint16 }
+            struct State { var kind: Kind, mark: ?uint16, pair: (int8, float), buf: uint8[3], inner: Plain }
+
+            fn put<T>(p: *mut T, v: T): void {
+                unsafe { p[0] = v; }
+            }
+
+            fn show(s: State): void {
+                let kind = match (s.kind) {
+                    Kind.Idle => "idle",
+                    Kind.Busy(n) => f"busy {n}",
+                    Kind.Named { code, size } => f"named {code} {size}",
+                };
+                println(f"{kind} {s.mark ?? 0} {s.pair.0} {s.buf[2]} {s.inner.a} {s.inner.b}");
+            }
+
+            fn main(): void {
+                let xs = [Plain { a = 1, b = 2 }, Plain { a = 3, b = 4 }, Plain { a = 5, b = 6 }];
+                let p: *mut Plain = xs.asPtr();
+                unsafe {
+                    p[1].b = 40;
+                    p.offset(2).write(Plain { a = 7, b = 8 });
+                    println(f"{p[1].a} {p[1].b} {p.offset(2).read().a} {xs[2].b}");
+                }
+                let states: State[] = [
+                    State { kind = Kind.Idle, mark = null, pair = (1, 1.5), buf = [1, 2, 3], inner = Plain { a = 1, b = 1 } },
+                    State { kind = Kind.Busy(9), mark = 7, pair = (2, 2.5), buf = [4, 5, 6], inner = Plain { a = 2, b = 2 } },
+                ];
+                let sp: *mut State = states.asPtr();
+                unsafe {
+                    show(sp[1]);
+                    put(sp, sp.offset(1).read());
+                    show(states[0]);
+                    println(f"{sp.offset(1).address() - sp.address() == sizeOf<State>() as uint}");
+                    let own = alloc<State>(2);
+                    own[1] = states[1];
+                    own[0].kind = Kind.Named { code = 3, size = 500 };
+                    show(own[0]);
+                    show(own[1]);
+                    free(own);
+                }
+            }
+            """));
+        var (exit, _, error) = profile == "release" ? Run("build", "-C", dir, "--release") : Run("build", "-C", dir);
+        Assert.True(exit == 0, error);
+        var host = Lyric5.Toolchain.Target.Host;
+        var ran = Lyric5.Toolchain.ProcessRunner.Run(
+            Path.Combine(dir, "out", profile, host.Triple, "app" + host.ExecutableSuffix), [], TimeSpan.FromMinutes(1));
+        Assert.True(ran.ExitCode == 0, ran.Stderr);
+        Assert.Equal("3 40 7 8\nbusy 9 7 2 6 2 2\nbusy 9 7 2 6 2 2\ntrue\nnamed 3 500 0 0 0 0 0\nbusy 9 7 2 6 2 2\n",
+            ran.Stdout.Replace("\r\n", "\n"));
+    }
+
+    /// <summary>A pointer that crosses into C and points at what C does not hold was taken
+    /// before pointees were asked: it is warned of, wherever it crosses, and builds.</summary>
+    [Theory]
+    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: *mut P): void;", "a 'P'")]
+    [InlineData("import std.ffi { Ptr };\nstruct P { a: int }\nextern \"C\" fn take(p: Ptr<P>): void;", "a 'P'")]
+    [InlineData("import std.ffi { Ptr };\nstruct P { a: int }\n@Layout(C)\nstruct H { p: Ptr<P> }", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: ?*P): void;", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn take(p: *mut *mut P): void;", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn give(): *P;", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn each(f: extern \"C\" fn(*mut P) -> void): void;", "a 'P'")]
+    [InlineData("struct P { a: int }\n@Layout(C)\nstruct H { next: ?*mut P }", "a 'P'")]
+    [InlineData("struct P { a: int }\nextern \"C\" fn log(n: int, ...): void;\nfn f(p: *P): void { unsafe { log(1, p); } }", "a 'P'")]
+    [InlineData("pub struct P { a: int }\n@Export(\"app_take\")\npub fn take(p: *P): void {}", "a 'P'")]
+    [InlineData("extern \"C\" fn take(p: *(int, int)): void;", "a '(int, int)'")]
+    public void A_pointer_at_what_c_does_not_hold_is_warned_where_it_crosses(string declarations, string at)
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", declarations + "\n\nfn main(): void {\n}\n"));
+        var (exit, _, error) = Run("build", "-C", dir, "--emit", "ir");
+        Assert.True(exit == 0, error);
+        Assert.Contains("warning[LYR-SEM0214]: C reads " + at + " behind this pointer", error);
+        Assert.Contains("cast<void>()", error);
+        // once each, however often the type is resolved
+        Assert.Equal(1, error.Split("warning[LYR-SEM0214]").Length - 1);
+    }
+
+    /// <summary>From edition 5.4 it is refused; a struct without a
+    /// field stays a handle.</summary>
+    [Fact]
+    public void From_edition_5_4_a_pointer_at_what_c_does_not_hold_is_an_error()
+    {
+        var dir = Package(("lyric.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"5.4\"\n"),
+            ("src/main.lyr", "struct P { a: int }\nstruct Window {}\nextern \"C\" fn take(p: *mut P): void;\n"
+                + "extern \"C\" fn open(p: *mut Window): void;\n\nfn main(): void {\n}\n"));
+        var (exit, _, error) = Run("check", "-C", dir, "--color", "never");
+        Assert.True(exit == 1, error);
+        Assert.Contains("error[LYR-SEM0214]: C reads a 'P' behind this pointer", error);
+        Assert.Equal(1, error.Split("LYR-SEM0214]").Length - 1);
+        Assert.DoesNotContain("An edition after 5", error);
+    }
+
+    /// <summary>What C reads behind a pointer it may read: an <c>@Layout(C)</c> struct, an
+    /// <c>@Layout</c> enum, a pointer to either, and nothing in particular.</summary>
+    [Fact]
+    public void A_pointer_to_what_c_holds_crosses_into_c()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            @Layout(C)
+            struct Node { next: ?*mut Node, value: int }
+            @Layout(uint8)
+            enum Colour { Red, Green }
+            struct Window {}
+            extern "C" {
+                type Handle;
+                fn window(p: *mut Window): ?*Window;
+                fn node(p: *mut Node): void;
+                fn nodes(p: **Node): void;
+                fn colour(p: *mut Colour): void;
+                fn handle(p: *mut *mut Handle): void;
+                fn bytes(p: *mut void): void;
+            }
+
+            fn main(): void {}
+            """));
+        var (exit, _, error) = Run("build", "-C", dir, "--emit", "ir");
+        Assert.True(exit == 0, error);
+        Assert.DoesNotContain("LYR-SEM0214", error);
     }
 
     /// <summary>The header of a library writes a pointer that only reads as <c>const</c>, and a

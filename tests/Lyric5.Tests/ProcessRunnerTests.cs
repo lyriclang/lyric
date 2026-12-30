@@ -51,7 +51,10 @@ public class ProcessRunnerTests
         Assert.Contains("before it was killed:", message);
         Assert.Matches(new Regex(@"process \d+, age \d"), message);
         Assert.Matches(new Regex(@"CPU time \d"), message);
-        Assert.Matches(new Regex(@"\d+ threads\n  thread \d+: "), message);
+        // macOS need not let a process read another's threads; the description says so there
+        Assert.True(Regex.IsMatch(message, @"\d+ threads\n  thread \d+: ")
+            || OperatingSystem.IsMacOS() && message.Contains("threads not known: this system does not list another process's threads",
+                StringComparison.Ordinal), message);
         Assert.Matches(new Regex(@"read so far: stdout [1-9]\d* bytes, stderr 0 bytes"), message);
         Assert.Matches(new Regex(@"thread pool: \d+ threads, \d+ of \d+ free, \d+ work items queued"), message);
         Assert.Contains("--- stdout, its last lines:\nstarted", message);

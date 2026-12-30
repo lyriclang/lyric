@@ -27,7 +27,7 @@ public static class FixRun
     /// <param name="together">The front end on all of them at once, or null where that would not say
     /// what they say (<see cref="Pipeline.ReadTogether"/>).</param>
     public static int Run(IReadOnlyList<Func<CompileResult>> checks, Func<string, bool> ours, string root, bool dryRun,
-        TextWriter output, TextWriter error, Func<CompileResult?>? together = null, Func<string, Replacement, bool>? alsoTake = null)
+        TextWriter output, TextWriter error, Func<CompileResult?>? together = null, Func<string, Replacement, bool>? only = null)
     {
         var events = Lyric.Core.Rendering.RenderStyle.Current.Events;
         var changed = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -42,7 +42,7 @@ public static class FixRun
             results = [];
             var joint = together?.Invoke() is { } whole ? Slim(whole) : null;
             results = joint is null ? [.. checks.Select(check => Slim(check()))] : [joint];
-            var fixes = SafeFixes(results, ours, alsoTake);
+            var fixes = SafeFixes(results, ours, only);
             // where errors stand in one compilation, no program in it was linted: before the run
             // ends on them, and before a dry run shows its one pass, each is asked by itself
             if (joint is { Diagnostics.HasErrors: true } && (fixes.Count == 0 || dryRun))
@@ -50,13 +50,13 @@ public static class FixRun
                 results = [];
                 joint = null;
                 results = [.. checks.Select(check => Slim(check()))];
-                fixes = SafeFixes(results, ours, alsoTake);
+                fixes = SafeFixes(results, ours, only);
             }
-            if (alsoTake is not null && fixes.Count > 0 && pass == MigrationPasses)
+            if (only is not null && fixes.Count > 0 && pass == MigrationPasses)
                 error.WriteLine($"lyric fix: stopped after {MigrationPasses} passes with changes still to make; run it again");
-            if (fixes.Count == 0 || pass == (alsoTake is null ? Passes : MigrationPasses) || refused) break;
+            if (fixes.Count == 0 || pass == (only is null ? Passes : MigrationPasses) || refused) break;
             // a long run says where it stands
-            if (alsoTake is not null && !dryRun && events is null)
+            if (only is not null && !dryRun && events is null)
             {
                 var changes = fixes.Sum(f => f.Value.Count);
                 error.WriteLine($"       Pass {pass + 1}: {changes} {(changes == 1 ? "change" : "changes")} in {fixes.Count} {(fixes.Count == 1 ? "file" : "files")}");
@@ -105,6 +105,9 @@ public static class FixRun
             result.Diagnostics.Suppress(d => !left.Contains(d));
             clean &= result.Ok;
         }
+        // what a migration leaves alone, said once: it is for a run of its own
+        if (only is not null && events is null && SafeFixes(results, ours, null).Sum(f => f.Value.Count(item => !only(item.Code, item.Fix))) is > 0 and var others)
+            error.WriteLine($"       {others} other {(others == 1 ? "finding has" : "findings have")} a safe change: 'lyric fix' makes {(others == 1 ? "it" : "them")}");
         // one command, one count of what is over the limit
         DiagnosticEngine.WithOneCount(error, () =>
         {
@@ -140,7 +143,7 @@ public static class FixRun
     /// compilation numbers its files itself, so within one file a change is its place and its
     /// text.</summary>
     private static Dictionary<string, List<(Replacement Fix, string Code, int Line, int Column)>> SafeFixes(
-        List<CompileResult> results, Func<string, bool> ours, Func<string, Replacement, bool>? alsoTake)
+        List<CompileResult> results, Func<string, bool> ours, Func<string, Replacement, bool>? only)
     {
         var byPath = new Dictionary<string, List<(Replacement Fix, string Code, int Line, int Column)>>(StringComparer.Ordinal);
         foreach (var result in results)
@@ -148,7 +151,7 @@ public static class FixRun
                 foreach (var note in diagnostic.Notes ?? [])
                 {
                     if (note.Fix is not { } fix || !fix.Span.File.IsValid
-                        || fix.Applicability != Applicability.Safe && alsoTake?.Invoke(diagnostic.Code, fix) != true) continue;
+                        || !(only?.Invoke(diagnostic.Code, fix) ?? fix.Applicability == Applicability.Safe)) continue;
                     if (result.Sources.OriginOf(fix.Span.File) is not null) continue;
                     var path = Path.GetFullPath(result.Sources.GetPath(fix.Span.File));
                     if (!ours(path)) continue;

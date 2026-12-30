@@ -1,0 +1,1 @@
+- **`--timings` of a build says what the C cost:** after the phases it gives the time no phase names (`other`) and the whole (`total`), and a line of the units of C — how many the build made, how many had text the cache had not seen, how many objects were compiled — with the modules whose unit changed.
