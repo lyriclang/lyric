@@ -58,9 +58,9 @@ public class ExpectedTypeThroughComptimeTests
     [Fact]
     public void Without_an_expected_type_the_value_keeps_its_own()
     {
-        // 'z' is an 'int' as before: beside an 'int8' arm the block's literal does not narrow it
+        // beside an 'int8' arm the block's literal does not narrow: it stays an 'int', and the arms differ
         var errors = Errors(
             "fn g(c: bool, small: int8): void { let z = if (c) { small } else { 1 }; let y: int8 = z; let _ = y; }");
-        Assert.Equal("LYR-SEM0001", Assert.Single(errors).Code);
+        Assert.Equal("LYR-SEM0016", Assert.Single(errors).Code);
     }
 }

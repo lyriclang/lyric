@@ -56,7 +56,7 @@ pub struct GcStats {
     pub liveBytes: int,
 }
 
-// The runtime's LyrGcNumbers (runtime/src/gc_stats.c), field for field.
+// The runtime's LyrGcNumbers (runtime/include/lyr/gc.h), field for field.
 @Layout(C)
 struct GcNumbers {
     collections: int,

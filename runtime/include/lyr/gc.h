@@ -354,6 +354,16 @@ enum {
 };
 LYR_RT_API int64_t lyr_gc_stat(int64_t which);
 
+/* std.gc's GcNumbers (stdlib5/std/gc.lyr), field for field. */
+typedef struct {
+    int64_t collections, young, full;
+    int64_t pause_total_ns, pause_max_ns, pause_p50_ns, pause_p99_ns;
+    int64_t heap_bytes, live_bytes;
+} LyrGcNumbers;
+
+/* The numbers std.gc's stats() gives (gc_stats.c). */
+LYR_RT_API LyrGcNumbers lyr_gc_numbers(void);
+
 /* A young collection now (from the roots and the dirty cards — a coroutine's among them),
  * then the callbacks; a full one where the collector has no generations (Boehm). For the pace of
  * the coroutine stacks (coro.c), tests and measurement. And the young ones among
