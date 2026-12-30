@@ -41,7 +41,7 @@ public sealed partial class CEmitter
 
     /// <summary>Part of every build cache key: a change in emission is a change in the C, and the
     /// cache must not hand out the old C for it. Bump it with the emission.</summary>
-    public const string Version = "r1j";
+    public const string Version = "r1k";
 
     private readonly IrModule _module;
     private readonly SourceManager _sources;
@@ -256,7 +256,12 @@ public sealed partial class CEmitter
     /// is the module's for a module's unit and the instance's for an instance's;
     /// <see cref="Order"/> is a module unit's place among the module units (<see cref="UnitSet.Modules"/>),
     /// which are not written in that order.</summary>
-    public sealed record Piece(PieceKind Kind, string? Name, string Text, (int Group, string Module, int File, int Part) Order = default);
+    public sealed record Piece(PieceKind Kind, string? Name, string Text, (int Group, string Module, int File, int Part) Order = default)
+    {
+        /// <summary>The unit holds the standard library's code alone: its modules, and the instances
+        /// of what it declares, whatever their type arguments. A debug build optimizes it.</summary>
+        public bool Std { get; init; }
+    }
 
     /// <summary>The order the module units stand in, whatever order they were written in.</summary>
     public static readonly IComparer<(int Group, string Module, int File, int Part)> ModuleOrder =
@@ -356,7 +361,10 @@ public sealed partial class CEmitter
                 var emitter = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, filesParts[k]) { Internals = internals };
                 if (k == 0) modName = emitter.ModuleUnitName(new FileId(file));
                 var shown = filesParts.Count == 1 ? modName : $"{modName}, part {k + 1} of {filesParts.Count}";
-                yield return new Piece(PieceKind.Module, shown, emitter.ModuleUnitText(headerInclude), (0, modName, file, k));
+                yield return new Piece(PieceKind.Module, shown, emitter.ModuleUnitText(headerInclude), (0, modName, file, k))
+                {
+                    Std = InStdlib(sources, stdlibRoot, new FileId(file)),
+                };
             }
         }
 
@@ -372,20 +380,25 @@ public sealed partial class CEmitter
 
         var instanceNames = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var stdInstances = StdInstances(module, sources, stdlibRoot);
         const int InstanceBucketThreshold = 32;
         const int InstanceBucketCount = 32;
         if (instanceNames.Count <= InstanceBucketThreshold)
         {
             foreach (var instance in instanceNames)
                 yield return new Piece(PieceKind.Instance, instance,
-                    new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized) { Internals = internals }.Text());
+                    new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized) { Internals = internals }.Text())
+                {
+                    Std = stdInstances.Contains(instance),
+                };
             yield break;
         }
 
-        var buckets = new HashSet<string>?[InstanceBucketCount];
+        // std's instances and the program's never share a unit: their C flags may differ
+        var buckets = new HashSet<string>?[2 * InstanceBucketCount];
         foreach (var name in instanceNames)
         {
-            var bucket = InstanceBucket(name, InstanceBucketCount);
+            var bucket = InstanceBucket(name, InstanceBucketCount) + (stdInstances.Contains(name) ? InstanceBucketCount : 0);
             buckets[bucket] ??= new HashSet<string>(StringComparer.Ordinal);
             buckets[bucket]!.Add(name);
         }
@@ -394,16 +407,22 @@ public sealed partial class CEmitter
             .Where(f => f.Instance is not null)
             .GroupBy(f => f.Instance!, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Sum(f => f.Weight), StringComparer.Ordinal);
-        for (var b = 0; b < InstanceBucketCount; b++)
+        for (var b = 0; b < buckets.Length; b++)
         {
             if (buckets[b] is not { } bucket) continue;
+            var std = b >= InstanceBucketCount;
+            var number = (b % InstanceBucketCount).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
             var cut = InstanceParts(bucket, weightOf, partBudget);
             for (var k = 0; k < cut.Count; k++)
             {
-                var name = cut.Count == 1 ? $"bucket-{b:D2}" : $"bucket-{b:D2}.{k + 1}";
+                var kind = std ? "std-bucket" : "bucket";
+                var name = cut.Count == 1 ? $"{kind}-{number}" : $"{kind}-{number}.{k + 1}";
                 var label = $"{name} ({cut[k].Count} instances)";
                 yield return new Piece(PieceKind.Instance, name,
-                    new CEmitter(module, sources, stdlibRoot, cut[k], label, overflowChecks, optimized) { Internals = internals }.Text());
+                    new CEmitter(module, sources, stdlibRoot, cut[k], label, overflowChecks, optimized) { Internals = internals }.Text())
+                {
+                    Std = std,
+                };
             }
         }
     }
@@ -467,6 +486,34 @@ public sealed partial class CEmitter
             held += weight;
         }
         return parts;
+    }
+
+    /// <summary>The instances whose code is the standard library's: every function of theirs that
+    /// names a source names one of std's. An instance holding any code of the program or of a
+    /// package stays the program's.</summary>
+    private static HashSet<string> StdInstances(IrModule module, SourceManager sources, string? stdlibRoot)
+    {
+        var std = new HashSet<string>(StringComparer.Ordinal);
+        var other = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var function in module.Functions)
+        {
+            if (InstanceOf(function.Name) is not { } instance || FirstFileId(function) is not { IsValid: true } file) continue;
+            while (sources.OriginOf(file) is { At.File.IsValid: true } o) file = o.At.File;
+            (InStdlib(sources, stdlibRoot, file) ? std : other).Add(instance);
+        }
+        std.ExceptWith(other);
+        return std;
+    }
+
+    /// <summary>Whether a source is the standard library's: it lies under its root.</summary>
+    private static bool InStdlib(SourceManager sources, string? stdlibRoot, FileId file)
+    {
+        if (stdlibRoot is null) return false;
+        var root = Path.GetFullPath(stdlibRoot).TrimEnd('/', '\\');
+        var path = sources.GetPath(file);
+        var full = Path.IsPathRooted(path) ? Path.GetFullPath(path) : path;
+        return full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+               || full.StartsWith(root + '/', StringComparison.Ordinal);
     }
 
     private static bool IsGlobals(IrFunction f) =>
