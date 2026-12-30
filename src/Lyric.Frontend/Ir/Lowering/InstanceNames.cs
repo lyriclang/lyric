@@ -31,6 +31,11 @@ internal static class InstanceNames
     public static string Entry(TypeSymbol definition, IReadOnlyList<LyrType> arguments, Compilation? compilation) =>
         $"{definition.Name}<{string.Join(", ", arguments.Select(a => Of(a, compilation)))}>";
 
+    /// <summary>The text that tells a type from every other: <see cref="Of"/> without the labels
+    /// of tuples, which are no part of a type.</summary>
+    public static string Identity(LyrType type, Compilation? compilation) =>
+        compilation is null ? TypeFacts.Identity(type, symbol => symbol.Name) : TypeFacts.Identity(type, Qualified);
+
     private static string Qualified(TypeSymbol symbol) =>
         symbol.Home is { } home ? $"{home.FullName}.{symbol.Name}" : symbol.Name;
 }

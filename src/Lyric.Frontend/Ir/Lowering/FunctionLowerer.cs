@@ -7600,7 +7600,7 @@ internal sealed partial class FunctionLowerer
     /// <summary>The question to std.meta a call asks — a function of its without a body — or none.</summary>
     private FunctionSymbol? MetaQueryOf(CallExpr call) =>
         (_types.RefOf(call.Callee) is ImportBindingSymbol { Target: var target } ? target : _types.RefOf(call.Callee))
-            is FunctionSymbol { Declaration: FunctionDecl { Body: null }, Name: "fields" or "members" or "attribute" or "variantAttribute" or "memberAttribute" or "parameterAttribute" or "typeAttribute" or "variants" or "conformances" or "hasConformance" or "typeName" or "isStruct" or "isClass" or "isEnum" or "isInterface" } query
+            is FunctionSymbol { Declaration: FunctionDecl { Body: null }, Name: "fields" or "members" or "attribute" or "variantAttribute" or "memberAttribute" or "parameterAttribute" or "typeAttribute" or "variants" or "conformances" or "hasConformance" or "typeName" or "qualifiedTypeName" or "isStruct" or "isClass" or "isEnum" or "isInterface" } query
         && query.Home is { FullName: "std.meta" or "std.core" }
             ? query
             : null;
@@ -7630,6 +7630,8 @@ internal sealed partial class FunctionLowerer
             "members" => new ArrayConst([.. (call.TypeArguments is [NamedType { Path: ["Self"] }, ..] && TypeFacts.KindOf(about) == TypeSymbolKind.Interface
                 ? [] : _types.MetaMembers?.Invoke(about, from) ?? []).Select(MemberInfoConst)]),
             "typeName" => new StringConst(TypeFacts.Display(about)),
+            // every declared type with its module, as an instance is keyed: two types, two texts
+            "qualifiedTypeName" => new StringConst(InstanceNames.Identity(about, _typeTable.Compilation)),
             "isStruct" => new BoolConst(TypeFacts.KindOf(about) == TypeSymbolKind.Struct),
             "isClass" => new BoolConst(TypeFacts.KindOf(about) == TypeSymbolKind.Class),
             "isEnum" => new BoolConst(TypeFacts.KindOf(about) == TypeSymbolKind.Enum),

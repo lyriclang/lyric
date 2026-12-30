@@ -13,6 +13,16 @@
  * outside validate first (lyr_utf8_valid). */
 LYR_RT_API LyrStr *lyr_str_from_bytes(const void *bytes, int64_t len);
 
+/* The name of the type behind an interface value: its table's first word is the descriptor, a
+ * value type's box's, `box<…>` around the type's name. */
+static inline LyrStr *lyr_type_name(const void *vt) {
+    const char *name = (*(const LyrDesc *const *)vt)->name;
+    size_t len = strlen(name);
+    if (len > 5 && strncmp(name, "box<", 4) == 0 && name[len - 1] == '>') return lyr_str_from_bytes(name + 4, (int64_t)len - 5);
+    return lyr_str_from_bytes(name, (int64_t)len);
+}
+#define LYR_TYPE_NAME(value) lyr_type_name((value).vt)
+
 /* A copy of a NUL-terminated C string. */
 LYR_RT_API LyrStr *lyr_str_from_cstr(const char *text);
 

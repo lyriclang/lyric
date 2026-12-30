@@ -405,7 +405,7 @@ internal sealed partial class InstanceTable
             asked = $"'{Shorten(_pending[outer].Name)}' is asked for here, and ";
         }
         ThroughCMemory.Add((moved, span, new UnsupportedConstructException("LYR-SEM0099",
-            $"{asked}'{operation}' moves a '{TypeFacts.Display(moved)}' through C's memory, and its value holds a "
+            $"{asked}'{operation}' moves a '{TypeFacts.Display(moved)}' through raw memory, and its value holds a "
             + "reference: the collector does not look there, and frees what it refers to", at)));
     }
 
