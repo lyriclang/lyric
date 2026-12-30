@@ -39,6 +39,7 @@ public class SanitizerTests
         { "hello", ["one", "two"], 7 },
         { "roots", [], 0 },
         { "weak", [], 0 },
+        { "weak_objects", [], 0 },
         { "stack_unaligned", [], 0 },
         { "threads", [], 0 },
         { "panic_checks", ["ok"], 0 },
@@ -77,6 +78,7 @@ public class SanitizerTests
         { "coro_storm", [], 0 },
         { "poll_basic", [], 0 },
         { "weak", [], 0 },
+        { "weak_objects", [], 0 },
         { "gc_smoke", [], 0 },
         // A coroutine is a fiber to TSan; the collections between the switches order them.
         { "coro_basic", [], 0 },

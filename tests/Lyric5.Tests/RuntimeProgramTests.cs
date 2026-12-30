@@ -23,6 +23,7 @@ public class RuntimeProgramTests
             data.Add("hello", profile, 7, "Hello, Lyric!\nargs: 2\n", ["one", "two"]);
             data.Add("roots", profile, 0, "roots ok\n", []);
             data.Add("weak", profile, 0, "weak ok\n", []);
+            data.Add("weak_objects", profile, 0, "weak objects ok\n", []);
             data.Add("stack_unaligned", profile, 0, "unaligned ok\n", []);
             data.Add("stack_numbers", profile, 0, "stack numbers ok\n", []);
             data.Add("threads", profile, 0, "threads ok\n", []);
@@ -67,6 +68,7 @@ public class RuntimeProgramTests
             data.Add("alloc_shapes", profile, 0, "shapes ok\n", []);
             data.Add("roots", profile, 0, "roots ok\n", []);
             data.Add("weak", profile, 0, "weak ok\n", []);
+            data.Add("weak_objects", profile, 0, "weak objects ok\n", []);
             // not stack_unaligned: Boehm reads a stack at word boundaries only, as it was built
             data.Add("threads", profile, 0, "threads ok\n", []);
             data.Add("coro_gc", profile, 0, "coro gc ok\n", []);
