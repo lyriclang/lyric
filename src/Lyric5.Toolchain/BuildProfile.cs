@@ -129,10 +129,6 @@ public sealed record BuildProfile(string Name, Profile Base, int Opt, bool Debug
 
     /// <summary>The sanitizer's instrumentation, the base's.</summary>
     public IReadOnlyList<string> Instrumentation => Base.Instrumentation();
-
-    /// <summary>What the program's own units add: fast-math is the program's, never the runtime's,
-    /// whose formatting of a float stays exact.</summary>
-    public IReadOnlyList<string> ProgramFlags => FastMath ? ["-ffast-math", "-ffp-contract=fast"] : [];
 }
 
 /// <summary>Whether compiled Lyric code links the runtime statically or dynamically.</summary>

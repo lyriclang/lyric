@@ -219,8 +219,8 @@ wrap=4 sat=255 checked=0
 ### `min`, `max` and `fma` on floats
 
 `std.math`'s `min` and `max`, and the iterators' `min()` and `max()`, give the same result for
-floats in any order: NaN when either value is NaN, and `-0.0` counts as less than `0.0`. A build
-with `fastMath` does not promise this.
+floats in any order: NaN when either value is NaN, and `-0.0` counts as less than `0.0`. This holds
+in every build.
 
 A NaN passes through `min` and `max`, so neither replaces one with a default. Code that needs that
 tests for it first, with `isNan`:
@@ -245,6 +245,55 @@ fn main(): void {
 `fma(a, b, c)` is `a * b + c` with a single rounding, the same on every target. Where the processor
 the program is built for has no fused multiply-add instruction — the default on x86-64 — it is
 computed in software and is many times slower than writing `a * b + c`.
+
+### `@Float`: how float arithmetic may be computed
+
+Float arithmetic is computed as it is written: `a + b + c` is `(a + b) + c`, `a * b + c` rounds
+twice, and the same program gives the same bits on every Tier 1 target. A function whose numbers may
+be computed otherwise says so:
+
+```lyric
+@Float { .reassociate, .fuse }
+fn dot(a: float[], b: float[]): float {
+    var sum = 0.0;
+    for (i in 0..a.length()) {
+        sum += a[i] * b[i];
+    }
+    return sum;
+}
+```
+
+| Permission | What may happen |
+|---|---|
+| `.reassociate` | a chain of operations is grouped and ordered anew; a loop that sums can take several elements at a time |
+| `.fuse` | a multiplication and the addition of its result become one operation that rounds once |
+| `.reciprocal` | a division becomes a multiplication with the divisor's reciprocal |
+
+The permissions cover what is **written in the function**, its lambdas with it, the operators on
+`std.simd`'s vectors too. A function it calls computes as that one permits, and what it returns is
+not rewritten. So a fast reduction of your own carries `@Float` on your function; calling one of
+`std`'s under it changes nothing inside `std`.
+
+No permission assumes there is no NaN and no infinity, and none ignores the sign of a zero, so
+`isNan` and `min` answer as they always do. A permission permits and requires nothing: a C compiler
+other than the one Lyric brings may compute exactly, and `comptime` always does.
+
+`.fuse` alone does not speed up a sum in a loop, since each step still waits for the one before; the
+compiler warns (`fuse-without-reassociate`).
+
+A profile with `fastMath = true` gives every function of your package the three permissions.
+`@Float { .exact }` keeps one out, for a function whose result has to be the same everywhere:
+
+```lyric
+@Float { .exact }
+fn checksum(xs: float[]): float {
+    var sum = 0.0;
+    for (x in xs) {
+        sum += x;
+    }
+    return sum;
+}
+```
 
 ### Pure constant folding and symmetric literal adaptation
 

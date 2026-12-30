@@ -579,7 +579,11 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
 
     private Value Attribute(AttributeNode a, IrType t) =>
         Struct(t, ("path", Strings(a.Path)), ("fields", FieldInits(a.Positional is { } pos
-            ? [new StructInitField("", pos, pos.Span) { NameSpan = pos.Span }] : a.Fields)), ("span", Sp(a.Span)));
+            ? [new StructInitField("", pos, pos.Span) { NameSpan = pos.Span }]
+            // the list form's names stand as fields, '.fuse = true': no field is written so
+            : a.Cases is { } cases
+                ? [.. cases.Select(c => new StructInitField("." + c, new BoolLiteralExpr(true, a.Span), a.Span) { NameSpan = a.Span })]
+                : a.Fields)), ("span", Sp(a.Span)));
 
     private Value Generic(GenericParam g, IrType t) =>
         Struct(t, ("name", Label(g.Name, g.NameSpan)), ("constraints", Types(g.Constraints)), ("default", OptType(g.Default)));
@@ -1122,8 +1126,12 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
     private AttributeNode[] AttributesOf(Value v, IrType t) => Many(v, t, (a, at) =>
     {
         var fields = FieldInitsOf(FieldOf(a, at, "fields"), FieldTypeOf(at, "fields"));
-        return new AttributeNode(StringsOf(FieldOf(a, at, "path")), [.. fields.Where(f => f.Name.Length > 0)], NoSpan)
-            { PathSpan = NoSpan, NameSpan = NoSpan, Positional = fields.FirstOrDefault(f => f.Name.Length == 0)?.Value };
+        string[] cases = [.. fields.Where(f => f.Name.StartsWith('.')).Select(f => f.Name[1..])];
+        return new AttributeNode(StringsOf(FieldOf(a, at, "path")), [.. fields.Where(f => f.Name.Length > 0 && f.Name[0] != '.')], NoSpan)
+            {
+                PathSpan = NoSpan, NameSpan = NoSpan, Positional = fields.FirstOrDefault(f => f.Name.Length == 0)?.Value,
+                Cases = cases.Length > 0 ? cases : null,
+            };
     });
 
     private GenericParam[] GenericsOf(Value v, IrType t) => Many(v, t, (g, gt) =>

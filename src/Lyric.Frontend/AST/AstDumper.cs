@@ -245,6 +245,7 @@ public static class AstDumper
                 Line(sb, indent, $"Attribute {string.Join('.', n.Path)}", n.Span);
                 foreach (var f in n.Fields) Write(f, indent + 1, sb);
                 if (n.Positional is not null) Write(n.Positional, indent + 1, sb);
+                if (n.Cases is not null) sb.Append(' ', (indent + 1) * 2).Append("Cases ").AppendLine(string.Join(", ", n.Cases));
                 break;
             case ImportDecl n:
                 Line(sb, indent, $"Import {string.Join('.', n.Path)}{(n.IsPublic ? " pub" : "")}", n.Span);

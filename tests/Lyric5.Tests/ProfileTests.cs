@@ -31,7 +31,6 @@ public class ProfileTests
         Assert.Equal(["-O2", "-g", "-fno-strict-aliasing", "-DNDEBUG"], Own(Profile.Release).Codegen);
         Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-UNDEBUG", "-fno-omit-frame-pointer"], Own(Profile.Asan).Codegen);
         Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-UNDEBUG", "-fno-omit-frame-pointer"], Own(Profile.Tsan).Codegen);
-        Assert.Empty(BuildProfile.Of(Profile.Release).ProgramFlags);
         Assert.Equal(["-O2", "-g", "-fno-strict-aliasing", "-DNDEBUG", "-DLYR_GC_BOEHM"], (BuildProfile.Of(Profile.Release) with { Gc = Collector.Boehm }).Codegen);
     }
 
@@ -40,7 +39,6 @@ public class ProfileTests
     {
         var release = BuildProfile.Of(Profile.Release) with { Opt = 3, DebugInfo = false, Lto = true, FastMath = true, Gc = Collector.Immix };
         Assert.Equal(["-O3", "-g0", "-fno-strict-aliasing", "-DNDEBUG", "-flto=thin"], release.Codegen);
-        Assert.Equal(["-ffast-math", "-ffp-contract=fast"], release.ProgramFlags);
     }
 
     /// <summary>The field <c>gc</c>: the own collector unless a profile asks for Boehm;

@@ -195,10 +195,23 @@ public sealed partial class Parser
 
         var fields = new List<StructInitField>();
         Expr? positional = null;
+        List<string>? cases = null;
         var end = pathEnd;
         if (_buffer.Check(TokenKind.LBrace))
         {
             _buffer.Advance();
+            // '{ .name, … }' is a list of names; '{ name = value, … }' the fields
+            if (_buffer.Check(TokenKind.Dot))
+            {
+                cases = [];
+                while (_buffer.Match(TokenKind.Dot))
+                {
+                    var caseTok = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
+                        $"expected a name after '.', got {Shown(_buffer.Current)}");
+                    cases.Add(_sm.Slice(caseTok.Span).ToString());
+                    if (!_buffer.Match(TokenKind.Comma)) break;
+                }
+            }
             while (!_buffer.Check(TokenKind.RBrace) && !_buffer.AtEnd)
             {
                 var nameTok = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
@@ -236,7 +249,7 @@ public sealed partial class Parser
         }
 
         return new AttributeNode(path.ToArray(), fields.ToArray(), Span.Union(first.Span, end))
-            { PathSpan = Span.Union(first.Span, pathEnd), NameSpan = nameSpan, Positional = positional };
+            { PathSpan = Span.Union(first.Span, pathEnd), NameSpan = nameSpan, Positional = positional, Cases = cases?.ToArray() };
     }
 
     /// <summary>A <c>module</c> header ahead: the word, or in Lyric 5 the name <c>module</c> before a

@@ -116,11 +116,11 @@ public static class ModuleLowerer
     public static IrModule? Lower(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine de, bool? verify = null, bool optimize = true, bool libraryRoots = false,
         IrPasses passes = IrPasses.All, ComptimeTable? comptime = null, LoweringTimings? timings = null,
-        int maxInstances = InstanceTable.DefaultMaxInstances)
+        int maxInstances = InstanceTable.DefaultMaxInstances, Func<ModuleSymbol, bool>? fastMath = null)
     {
         try
         {
-            return LowerCore(compilation, binding, types, de, verify, optimize, libraryRoots, passes, comptime, timings, maxInstances);
+            return LowerCore(compilation, binding, types, de, verify, optimize, libraryRoots, passes, comptime, timings, maxInstances, fastMath);
         }
         finally
         {
@@ -130,7 +130,8 @@ public static class ModuleLowerer
 
     private static IrModule? LowerCore(Compilation compilation, BindingResult binding, TypeResult types,
         DiagnosticEngine de, bool? verify, bool optimize, bool libraryRoots,
-        IrPasses passes, ComptimeTable? comptime, LoweringTimings? timings, int maxInstances)
+        IrPasses passes, ComptimeTable? comptime, LoweringTimings? timings, int maxInstances,
+        Func<ModuleSymbol, bool>? fastMath)
     {
         // Receiver == null means a free function or a 'static fn'. Otherwise the type whose instance is
         // passed as parameter 0.
@@ -139,6 +140,7 @@ public static class ModuleLowerer
         var ids = new Dictionary<FunctionSymbol, FunctionId>(ReferenceEqualityComparer.Instance);
         var imports = new ImportTable();
         var typeTable = new TypeTable(binding) { Compilation = compilation, Types = types, Comptime = comptime };
+        typeTable.Floats = FloatPermissions.Of(compilation, types, fastMath);
         var globals = new GlobalTable();
         var exportRoots = new List<FunctionId>();
         FunctionId? entry = null;

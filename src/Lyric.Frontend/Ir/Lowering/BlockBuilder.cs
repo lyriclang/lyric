@@ -51,11 +51,16 @@ internal sealed class BlockBuilder
     /// body's spans to the call's, so a panic in a body set in place names the call's line.</summary>
     public Func<Span, Span>? MapSpan { get; set; }
 
+    /// <summary>Gives an arithmetic operation the float permissions of its place in the source.</summary>
+    public Func<IrOp, IrOp>? Permit { get; set; }
+
     public void Emit(IrOp op)
     {
         if (IsSealed)
             throw new InternalCompilationException(
                 $"lowering: cannot emit into sealed block {_current.Id}");
+        // before the span is moved to a call's: the permissions are the text's
+        if (Permit is { } permit) op = permit(op);
         if (MapSpan is { } map) op = op with { Span = map(op.Span) };
         _current.Insts.Add(op);
     }

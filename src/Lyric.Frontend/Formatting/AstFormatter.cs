@@ -508,6 +508,8 @@ public sealed class AstFormatter
         var name = Doc.From(string.Join(".", attribute.Path));
         if (attribute.Positional is { } positional)
             return Doc.Of(name, Doc.From("("), ExprDoc(positional, Assign), Doc.From(")"));
+        if (attribute.Cases is { } cases)
+            return Doc.Of(name, Doc.From(" { " + string.Join(", ", cases.Select(c => "." + c)) + " }"));
         if (attribute.Fields.Length == 0) return name;
 
         return Doc.GroupOf(name, Doc.From(" {"),

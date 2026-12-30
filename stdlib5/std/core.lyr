@@ -2607,6 +2607,13 @@ fn rotateBitsLeft<T>(x: T, n: int): T;
 ///
 /// Its constants, its bits, its order, NaN and the infinities are members; what one computes
 /// with a number lives in `std.math`.
+///
+/// The name also stands as an instruction to the compiler on a function:
+/// `@Float { .reassociate, .fuse, .reciprocal }` permits the float arithmetic written in the
+/// function, and in its lambdas, to be regrouped, to fuse a multiplication with the addition of
+/// its result, and to divide by multiplying with the reciprocal; `@Float { .exact }` takes a
+/// function out of the profile's `fastMath`. No permission assumes there is no NaN and no
+/// infinity, and a function that is called computes as it permits itself.
 pub interface Float :: [Signed] {
     /// The distance from `1.0` to the next value above it.
     static let epsilon: Self;

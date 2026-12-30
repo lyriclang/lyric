@@ -301,7 +301,7 @@ public static class SourceCompiler
         // the binary.
         var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
             optimize: options.Optimize, libraryRoots: false, passes: options.Passes,
-            comptime: comptime, timings: timings);
+            comptime: comptime, timings: timings, fastMath: options.FastMathScope);
         var lowered = lowering.Elapsed;
         if (ir is not null) report?.UpdateDetail(FunctionCount(ir));
         report?.EndPhase(lowered - timings.Verification);
@@ -944,7 +944,8 @@ public static class SourceCompiler
 
             report?.BeginPhase(Phase.Lower);
             var ir = ModuleLowerer.Lower(compilation, binding, types, diagnostics,
-                optimize: options.Optimize, libraryRoots: options.LibraryRoots, passes: options.Passes, comptime: comptime);
+                optimize: options.Optimize, libraryRoots: options.LibraryRoots, passes: options.Passes, comptime: comptime,
+                fastMath: options.FastMathScope);
             report?.EndPhase();
             times.Mark(PhaseClock.Lower);
             if (ir is null)
@@ -1261,6 +1262,17 @@ public sealed record CompilerOptions
     /// <summary>Whether integer overflow panics, the profile's <c>overflowChecks</c>: at
     /// compile time as in the binary, so <c>comptime f()</c> is <c>f()</c>.</summary>
     public bool OverflowChecks { get; init; } = true;
+
+    /// <summary>The profile's <c>fastMath</c>: the float permissions of every function of the
+    /// package being built that writes no <c>@Float</c> of its own.</summary>
+    public bool FastMath { get; init; }
+
+    /// <summary>Whether a module belongs to the package <see cref="FastMath"/> speaks of: not to
+    /// std, not to a dependency.</summary>
+    internal Func<ModuleSymbol, bool>? FastMathScope => FastMath
+        ? module => Compilation.PackageOf(module) is var package && package != "std"
+            && (package == RootPackage || PackageRoots?.ContainsKey(package) != true)
+        : null;
 
     /// <summary>The steps one <c>comptime</c> site may take.</summary>
     public long ComptimeBudget { get; init; } = ComptimeEvaluator.DefaultBudget;

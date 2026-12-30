@@ -12470,3 +12470,79 @@ fn main(): void {
 }
 '''
 
+
+[LYR-SEM0246]
+title = "'@Float' written wrong"
+severity = "error"
+area = "11-metaprogramming"
+summary = "`@Float` takes a list of permissions, on a function that has a body."
+explanation = '''
+`@Float { .reassociate, .fuse, .reciprocal }` permits what it names, each once, and at least one of
+them; `@Float { .exact }` stands alone and takes a function out of the profile's `fastMath`. It sits
+on a function or a method with a body, since it speaks of the arithmetic written there. No other
+attribute is written as a list of names.
+'''
+wrong = '''
+@Float { .exact, .fuse }
+fn f(x: float): float {
+    return x;
+}
+
+fn main(): void {
+    let _ = f(1.0);
+}
+'''
+right = '''
+@Float { .fuse }
+fn f(x: float): float {
+    return x;
+}
+
+fn main(): void {
+    let _ = f(1.0);
+}
+'''
+
+[LYR-SEM0247]
+title = "a fused sum that may not reassociate"
+severity = "warning"
+lint = "fuse-without-reassociate"
+group = "style"
+level = "warn"
+area = "11-metaprogramming"
+summary = "A function permits `.fuse` without `.reassociate` and sums a product in a loop."
+explanation = '''
+`s += a * b` in a loop is a chain in which each addition waits for the one before. Fusing makes each
+link a single operation and leaves the chain as long as it was, so the loop is no faster for it and
+may be slower. `.reassociate` is what lets the sum be taken several terms at a time.
+
+Add `.reassociate`, where the order of the sum may change, or take `.fuse` away.
+'''
+wrong = '''
+@Float { .fuse }
+fn dot(a: float[], b: float[]): float {
+    var sum = 0.0;
+    for (i in 0..a.length()) {
+        sum += a[i] * b[i];
+    }
+    return sum;
+}
+
+fn main(): void {
+    let _ = dot([1.0], [2.0]);
+}
+'''
+right = '''
+@Float { .reassociate, .fuse }
+fn dot(a: float[], b: float[]): float {
+    var sum = 0.0;
+    for (i in 0..a.length()) {
+        sum += a[i] * b[i];
+    }
+    return sum;
+}
+
+fn main(): void {
+    let _ = dot([1.0], [2.0]);
+}
+'''

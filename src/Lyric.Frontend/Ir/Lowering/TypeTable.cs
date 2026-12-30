@@ -23,6 +23,9 @@ namespace Lyric.Ir.Lowering;
 /// </summary>
 internal sealed partial class TypeTable
 {
+    /// <summary>The float permissions of the program; null where nothing permits anything.</summary>
+    public FloatPermissions? Floats { get; set; }
+
     private readonly Dictionary<TypeSymbol, TypeId> _assigned = new(ReferenceEqualityComparer.Instance);
     private readonly List<IrTypeDef> _defs = new();
     private readonly Dictionary<TypeSymbol, UnsupportedConstructException> _failed =

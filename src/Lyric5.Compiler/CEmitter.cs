@@ -2730,6 +2730,7 @@ public sealed partial class CEmitter
         var prologue = _fn.Length;
 
         var storageSlots = CoalesceStorage(function);
+        if (FindRegroupable(function)) _fn.AppendLine("    LYR_FP_BARRIER");
         var wordEnumReads = function.Blocks.SelectMany(b => b.Insts).OfType<EnumAs>()
             .Where(a => _variants.TryGetValue(a.Variant.Value, out var vi)
                         && IsWordEnum(vi.Enum)
@@ -2948,6 +2949,8 @@ public sealed partial class CEmitter
         Const { Value: ArrayConst array, Shared: true } c => SharedArray(c, array),
         Const { Value: ArrayConst array } c => StaticArray(c, array),
         Const c => $"{Temp(c.Dest)} = {Constant(c.Value, c.Type)};",
+        BinOp b when PermitsOf(b) is var held and not FloatPermits.None => Permitted(held, $"{Temp(b.Dest)} = {Binary(b)};"),
+        UnOp u when PermitsOf(u) is var held and not FloatPermits.None => Permitted(held, $"{Temp(u.Dest)} = {Unary(u)};"),
         BinOp b => $"{Temp(b.Dest)} = {Binary(b)};",
         UnOp u => $"{Temp(u.Dest)} = {Unary(u)};",
         Lyric.Ir.Convert v => $"{Temp(v.Dest)} = {Conversion(v)};",
@@ -2986,6 +2989,7 @@ public sealed partial class CEmitter
         RootObject r => $"{Temp(r.Dest)} = (uint64_t)(uintptr_t)lyr_root_new({Temp(r.Value)});",
         RootedObject r => $"{Temp(r.Dest)} = ({CType(r.Type)})lyr_ffi_rooted((uint64_t){Temp(r.Root)}, &{DescriptorName(r.Type.Type)});",
         CClosureCallback c => $"{Temp(c.Dest)} = (void *)&{ClosureTrampolineName(c)};",
+        CallImport { Float: not FloatPermits.None } call => Permitted(call.Float, Assign(call.Dest, RuntimeCall(call))),
         CallImport call => Assign(call.Dest, RuntimeCall(call)),
         NewObject { Result: IrRefType r } n => $"{Temp(n.Dest)} = ({CType(r)})lyr_alloc(&{DescriptorName(r.Type)});",
         NewObject n => $"{Storage(n.Dest)} = ({CType(n.Result)}){{0}}; {Temp(n.Dest)} = &{Storage(n.Dest)};",
@@ -3165,6 +3169,11 @@ public sealed partial class CEmitter
     private string[] RuntimeArguments(CallImport call)
     {
         var arguments = call.Args.Select(Value).ToArray();
+        if (call.Float.HasFlag(FloatPermits.Reassociate))
+            for (var i = 0; i < arguments.Length; i++)
+                if (TypeOf(call.Args[i]) is IrInlineArrayType { Element: var element } && IsFloat(element)
+                    && !_regroupable[call.Args[i].Value])
+                    arguments[i] = $"LYR_FX_VEC({arguments[i]})";
         return Intrinsics.TakesShape(_module.Imports[call.Target.Value].Name)
             ? [$"({CType(TypeOf(call.Dest!.Value))}){{0}}", .. arguments]
             : arguments;
@@ -3591,6 +3600,10 @@ public sealed partial class CEmitter
         var type = b.Type;
         // A float knows no overflow (IEEE has its infinities and NaN) and no division fault: the
         // plain C operator, and the library's remainder, which C does not spell as '%'.
+        if (IsFloat(type) && b.Kind is IrBinKind.Add or IrBinKind.Sub or IrBinKind.Mul or IrBinKind.Div)
+        {
+            (lhs, rhs) = (FloatOperand(b.Lhs, b.Float), FloatOperand(b.Rhs, b.Float));
+        }
         if (IsFloat(type) && b.Kind is IrBinKind.Add or IrBinKind.Sub or IrBinKind.Mul or IrBinKind.Div or IrBinKind.Rem)
             return b.Kind switch
             {
@@ -3645,7 +3658,7 @@ public sealed partial class CEmitter
         {
             // -MIN does not fit: the same check as a subtraction from zero. A float negates its
             // sign bit, -0.0 included, which a subtraction from zero would not give.
-            IrUnKind.Neg when IsFloat(u.Type) => $"(-{operand})",
+            IrUnKind.Neg when IsFloat(u.Type) => $"(-{FloatOperand(u.Operand, u.Float)})",
             IrUnKind.Neg when !_overflowChecks => $"LYR_WRAP_SUB({type}, {Shape(u.Type).Unsigned}, ({type})0, {operand})",
             IrUnKind.Neg => $"LYR_CHECKED_SUB(({type})0, {operand})",
             IrUnKind.Not => $"(uint8_t)!{operand}",

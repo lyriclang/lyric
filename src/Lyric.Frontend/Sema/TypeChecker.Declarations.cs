@@ -41,7 +41,7 @@ public sealed partial class TypeChecker
                     StaticBindingDecl => AttributeSite.StaticLet,
                     _ => AttributeSite.Field,
                 },
-                targetIsGeneric: ts.Generics.Length > 0, ts.Members, "a member");
+                targetIsGeneric: ts.Generics.Length > 0, ts.Members, "a member", m as FunctionDecl);
 
             // Typed and checked with the module's bindings (ComputeGlobals).
             if (m is StaticBindingDecl) continue;
@@ -355,7 +355,7 @@ public sealed partial class TypeChecker
         foreach (var fn in e.Methods)
         {
             CheckAttributes(fn.Attributes, AttributeSite.Method,
-                targetIsGeneric: ts.Generics.Length > 0, ts.Members, "a member");
+                targetIsGeneric: ts.Generics.Length > 0, ts.Members, "a member", fn);
             CheckFunction(fn, ts.Members, thisType);
         }
         // Typed and checked with the module's bindings, as a struct's are; their attributes here.
@@ -478,7 +478,7 @@ public sealed partial class TypeChecker
         foreach (var fn in block.Decl.Methods)
         {
             CheckAttributes(fn.Attributes, AttributeSite.Method,
-                targetIsGeneric: false, block.MethodScope, "a member");
+                targetIsGeneric: false, block.MethodScope, "a member", fn);
             CheckFunction(fn, block.MethodScope, thisType);
         }
     }
@@ -516,7 +516,7 @@ public sealed partial class TypeChecker
                 CheckBlockConformance(block);
                 foreach (var fn in block.Decl.Methods)
                 {
-                    CheckAttributes(fn.Attributes, AttributeSite.Method, targetIsGeneric: false, block.MethodScope, "a member");
+                    CheckAttributes(fn.Attributes, AttributeSite.Method, targetIsGeneric: false, block.MethodScope, "a member", fn);
                     CheckFunction(fn, block.MethodScope, BlockTargetType(block));
                 }
                 continue;
@@ -529,7 +529,7 @@ public sealed partial class TypeChecker
                 CheckBlockConformance(block);
                 foreach (var fn in block.Decl.Methods)
                 {
-                    CheckAttributes(fn.Attributes, AttributeSite.Method, targetIsGeneric: false, block.MethodScope, "a member");
+                    CheckAttributes(fn.Attributes, AttributeSite.Method, targetIsGeneric: false, block.MethodScope, "a member", fn);
                     CheckFunction(fn, block.MethodScope, BlockTargetType(block));
                 }
                 continue;
@@ -1148,7 +1148,7 @@ public sealed partial class TypeChecker
     /// <returns>The attributes' types, each once: what a declaration's own rules ask after
     /// (<see cref="CheckTest"/>).</returns>
     private List<TypeSymbol> CheckAttributes(AttributeNode[] attributes, AttributeSite site,
-        bool targetIsGeneric, SymbolTable scope, string targetDescription)
+        bool targetIsGeneric, SymbolTable scope, string targetDescription, FunctionDecl? function = null)
     {
         // Duplicates by resolved symbol, not by written path: two spellings of one type are still
         // one metadata row too many.
@@ -1165,6 +1165,8 @@ public sealed partial class TypeChecker
             }
             else
                 seen.Add(ts);
+            if (function is not null && attribute.Cases is { } cases && ReferenceEquals(ts, _coreMembers?.LookupLocal("Float")))
+                CheckFloatFunction(attribute, cases, function);
         }
         // two hints that say opposite things, which the C compiler would refuse
         if (_coreMembers is { } core
@@ -1173,6 +1175,50 @@ public sealed partial class TypeChecker
             _de.Report("LYR-SEM0177", Severity.Error, noInline.PathSpan,
                 "'@NoInline' contradicts the '@AlwaysInline' beside it — a function takes one of the two hints");
         return seen;
+    }
+
+    private static readonly string[] FloatPermissionNames = ["reassociate", "fuse", "reciprocal"];
+
+    /// <summary><c>@Float</c> takes its permissions, each once, or <c>.exact</c> alone, on a
+    /// function or a method.</summary>
+    private void CheckFloatForm(AttributeNode attribute, AttributeSite site)
+    {
+        string? fault = null;
+        if (site is not (AttributeSite.Function or AttributeSite.Method))
+            fault = "sits on a function or a method";
+        else if (attribute.Cases is not { Length: > 0 } cases || attribute.Fields.Length > 0)
+            fault = "takes a list of names: '@Float { .reassociate, .fuse, .reciprocal }' or '@Float { .exact }'";
+        else if (cases.FirstOrDefault(c => c != "exact" && !FloatPermissionNames.Contains(c)) is { } unknown)
+            fault = $"has no permission '.{unknown}': '.reassociate', '.fuse', '.reciprocal' and '.exact' are all";
+        else if (cases.Distinct().Count() != cases.Length)
+            fault = "names each permission once";
+        else if (cases.Length > 1 && cases.Contains("exact"))
+            fault = "takes '.exact' alone: it is the absence of the permissions";
+        if (fault is not null)
+            _de.Report("LYR-SEM0246", Severity.Error, attribute.Span, $"'@Float' {fault}");
+        _result.BindRef(attribute, (TypeSymbol)_coreMembers!.LookupLocal("Float")!);
+    }
+
+    private void CheckFloatFunction(AttributeNode attribute, string[] cases, FunctionDecl function)
+    {
+        if (function.Body is null)
+        {
+            _de.Report("LYR-SEM0246", Severity.Error, attribute.Span,
+                "'@Float' speaks of the arithmetic written in a function, and this one has no body");
+            return;
+        }
+        if (cases.Contains("fuse") && !cases.Contains("reassociate") && SumsProductsInALoop(function.Body, inLoop: false))
+            _de.Report("LYR-SEM0247", Severity.Warning, attribute.Span,
+                "'.fuse' without '.reassociate' leaves the sum in this function's loop a chain: it is no faster for it");
+    }
+
+    private static bool SumsProductsInALoop(Node node, bool inLoop)
+    {
+        if (inLoop && node is AssignExpr { Operator: BinaryOp.Add or BinaryOp.Sub, Value: var value }
+            && value is BinaryExpr { Operator: BinaryOp.Mul })
+            return true;
+        var loop = inLoop || node is WhileStmt or DoWhileStmt or ForInStmt;
+        return AstChildren.Of(node).Any(child => SumsProductsInALoop(child, loop));
     }
 
     private bool IsStackableLintAttribute(TypeSymbol ts) =>
@@ -1244,6 +1290,16 @@ public sealed partial class TypeChecker
             foreach (var f in attribute.Fields) CheckExpr(f.Value, scope);
             return null;
         }
+        // '@Float' is the interface 'std.core.Float' by its name: an instruction to the compiler
+        // written as a list of names, on a function with a body.
+        if (sym is TypeSymbol floats && ReferenceEquals(floats, _coreMembers?.LookupLocal("Float")))
+        {
+            CheckFloatForm(attribute, site);
+            return floats;
+        }
+        if (attribute.Cases is not null)
+            _de.Report("LYR-SEM0246", Severity.Error, attribute.Span,
+                $"'@{string.Join('.', attribute.Path)}' is not written as a list of names; '@Float' alone is");
         if (sym is not TypeSymbol { Kind: TypeSymbolKind.Struct } ts)
         {
             _de.Report("LYR-SEM0065", Severity.Error, attribute.PathSpan,

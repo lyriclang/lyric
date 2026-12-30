@@ -131,6 +131,7 @@ public static class Pipeline
             // 'comptime' computes as the binary would, each site within the root
             // manifest's budget
             OverflowChecks = profile?.OverflowChecks ?? true,
+            FastMath = profile?.FastMath ?? false,
             ComptimeBudget = project.Manifest?.ComptimeBudget ?? Lyric.Ir.Interp.ComptimeEvaluator.DefaultBudget,
             // '@callerFile' names a source as the binary's backtrace does
             PlaceNames = Places(project),
@@ -356,8 +357,14 @@ public static class Pipeline
                 LinkLimit = project.Manifest?.LinkTimeout ?? CBuild.DefaultLimit,
             };
             var runtimeRoot = RuntimeArchive.SourceRoot()!;
-            // The program's units carry what the profile asks of the program alone (fast-math), and
-            // every unit names its paths by the packages' names, not by where they lie.
+            // gcc takes no permission: it computes what was permitted to differ exactly, and says so
+            // once, not at each function.
+            if (request.Compiler.Kind == CCompilerKind.Gcc
+                && sources.Any(path => File.ReadLines(path).Any(line => line.Contains("{ LYR_FP_", StringComparison.Ordinal))))
+                error.WriteLine("note: gcc computes every float operation exactly; '@Float' and 'fastMath' permit, "
+                    + "and clang (zig) takes what they permit");
+            // Every unit is compiled exact — what 'fastMath' and '@Float' permit stands in the C
+            // itself, operation by operation — and names its paths by the packages' names, not by where they lie.
             var paths = PathMaps(project, runtimeRoot);
             var runtimeInclude = RuntimeLayout.IncludeDir(runtimeRoot);
             var units = sources.Select(path =>
@@ -367,7 +374,7 @@ public static class Pipeline
                 // std's own flags stand behind the program's, so its level wins
                 var std = fileName.StartsWith("mod-std-", StringComparison.Ordinal) || fileName.StartsWith("inst-std-", StringComparison.Ordinal);
                 return new CUnit(path, [], isInst ? [runtimeInclude] : [runtimeInclude, hdrDir],
-                    ExtraFlags: [.. profile.ProgramFlags, .. paths, .. std ? profile.StdFlags : []])
+                    ExtraFlags: [.. paths, .. std ? profile.StdFlags : []])
                 {
                     Shown = isInst
                         ? $"{project.BinaryName} (a generic instance)"
