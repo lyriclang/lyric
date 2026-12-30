@@ -39,6 +39,15 @@ public static partial class Program
         int? Scripts(Project project) => ProfileOf([], [], project.Manifest) is not { } profile
             ? 2
             : Pipeline.RunBuildScripts(project, profile, DisplayVersion(), Console.Error);
+        // a package with tests is read as 'lyric test' reads it, every module under src/ and tests/ in
+        // one compilation, so that the tests are not left behind
+        Func<Lyric.Compiler.CompileResult>? WithTests(string directory)
+        {
+            var tests = Path.Combine(directory, "tests");
+            if (!Directory.Exists(tests) || !Directory.EnumerateFiles(tests, "*.lyr", SearchOption.AllDirectories).Any()) return null;
+            var unit = Project.TestsOf(baseDirectory, offline)! with { LintArgs = lints };
+            return () => TestRun.Check(unit);
+        }
         try
         {
             if (file is not null)
@@ -67,10 +76,14 @@ public static partial class Program
                 }
                 if (Scripts(package[0] with { LintArgs = lints }) is { } stopped) return stopped;
                 var programs = package.Select(p => p with { LintArgs = lints }).ToList();
-                checks = [.. Pipeline.ChecksOf(programs)];
-                together = () => Pipeline.ReadTogether(programs);
                 var manifest = programs[0].Manifest!;
-                ours = path => Under(manifest.SourceRoot, path, comparison);
+                if (WithTests(manifest.Root) is { } tested) checks = [tested];
+                else
+                {
+                    checks = [.. Pipeline.ChecksOf(programs)];
+                    together = () => Pipeline.ReadTogether(programs);
+                }
+                ours = path => Under(manifest.SourceRoot, path, comparison) || Under(Path.Combine(manifest.Root, "tests"), path, comparison);
                 root = manifest.Root;
             }
         }
@@ -81,9 +94,10 @@ public static partial class Program
         }
         catch (LibraryException library)
         {
-            checks = [() => Pipeline.Check(library, lints)];
+            checks = [WithTests(library.Manifest.Root) ?? (() => Pipeline.Check(library, lints))];
             if (Scripts(Pipeline.PackageItself(library.Manifest, library.Graph, lints)) is { } stopped) return stopped;
-            ours = path => Under(library.Manifest.SourceRoot, path, comparison);
+            ours = path => Under(library.Manifest.SourceRoot, path, comparison)
+                || Under(Path.Combine(library.Manifest.Root, "tests"), path, comparison);
             root = library.Manifest.Root;
         }
         return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error, together);

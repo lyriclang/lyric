@@ -425,6 +425,15 @@ public static partial class TestRun
         return found;
     }
 
+    /// <summary>The front end on <see cref="PackageUnit"/>, nothing rendered: what <c>lyric fix</c>
+    /// reads where the package has tests, so that they are fixed with the rest.</summary>
+    public static CompileResult Check(Project project)
+    {
+        var (files, options) = PackageUnit(project);
+        return SourceCompiler.CheckProject(files.Select(f => ScriptSource.FromDisk(f.File, f.Module)).ToList(),
+            options with { Lower = false });
+    }
+
     /// <summary>
     /// The package as one compilation sees it — every module under <c>src/</c> and <c>tests/</c>,
     /// by file and module path, with the options they are checked under. What <c>lyric test</c>
