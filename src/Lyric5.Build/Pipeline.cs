@@ -364,8 +364,10 @@ public static class Pipeline
             {
                 var fileName = Path.GetFileName(path);
                 var isInst = fileName.StartsWith("inst-", StringComparison.Ordinal);
+                // std's own flags stand behind the program's, so its level wins
+                var std = fileName.StartsWith("mod-std-", StringComparison.Ordinal) || fileName.StartsWith("inst-std-", StringComparison.Ordinal);
                 return new CUnit(path, [], isInst ? [runtimeInclude] : [runtimeInclude, hdrDir],
-                    ExtraFlags: [.. profile.ProgramFlags, .. paths])
+                    ExtraFlags: [.. profile.ProgramFlags, .. paths, .. std ? profile.StdFlags : []])
                 {
                     Shown = isInst
                         ? $"{project.BinaryName} (a generic instance)"
@@ -531,6 +533,8 @@ public static class Pipeline
                     continue;
                 }
                 var prefix = piece.Kind switch { CEmitter.PieceKind.Entry => "entry", CEmitter.PieceKind.Module => "mod", _ => "inst" };
+                // the name says whose code it is: the unit list is all a build that is up to date reads
+                if (piece.Std) prefix += "-std";
                 var path = Path.Combine(cacheDir, "units", $"{prefix}-{Key(Placeless(project, piece.Text))}.c");
                 WriteOnce(path, piece.Text);
                 if (piece.Kind == CEmitter.PieceKind.Entry) entryPath = path;
