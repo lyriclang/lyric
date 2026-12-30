@@ -1,3 +1,6 @@
+using Lyric.Compiler;
+using Lyric.Core;
+using Lyric5.Build;
 using static Lyric5.Tests.PackageFixture;
 
 namespace Lyric5.Tests;
@@ -82,6 +85,48 @@ public class FixTests
             File.ReadAllText(Path.Combine(root, "src", "main.lyr")).Replace("\r\n", "\n"));
         var (again, _, said) = RunRaw("check", "-C", root, "--color", "never");
         Assert.True(again == 0, said);
+    }
+
+    /// <summary>A package with programs and a library: what 'check' reads of it — every module
+    /// under src/, the library's beside the programs' —, 'fix' reads too.</summary>
+    [Fact]
+    public void Fix_changes_what_check_reports_in_a_library_beside_the_programs()
+    {
+        const string extra = "pub fn onlyTheLibrary(): int {\n    var n = 2;\n    return n;\n}\n";
+        var root = Package(("lyric.toml", AppManifest + "\n[[bin]]\nname = \"one\"\nentry = \"src/one.lyr\"\n"),
+            ("src/one.lyr", "fn main(): void {}\n"), ("src/lib.lyr", "pub import app.extra { onlyTheLibrary };\n"),
+            ("src/extra.lyr", extra));
+        var (_, _, said) = RunRaw("check", "-C", root, "--color", "never");
+        Assert.Contains("warning[LYR-SEM0075]", said);
+
+        var (dry, diff, _) = RunRaw("fix", "-C", root, "--dry-run", "--color", "never");
+        Assert.Equal(0, dry);
+        Assert.Contains("+    let n = 2;\n", diff);
+
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Equal(extra.Replace("var n", "let n"), File.ReadAllText(Path.Combine(root, "src", "extra.lyr")));
+        var (_, _, after) = RunRaw("check", "-C", root, "--color", "never");
+        Assert.DoesNotContain("warning", after);
+    }
+
+    /// <summary>Several compilations, one count: what is over the limit is said once, a finding two
+    /// programs share counted once.</summary>
+    [Fact]
+    public void Several_programs_say_one_count_of_what_is_not_shown()
+    {
+        static string Wrong(string prefix, int count) =>
+            string.Concat(Enumerable.Range(0, count).Select(i => $"pub fn {prefix}{i}(): int {{\n    return true;\n}}\n\n"));
+        var root = Package(("lyric.toml", AppManifest + "\n[[bin]]\nname = \"one\"\nentry = \"src/one.lyr\"\n\n[[bin]]\nname = \"two\"\nentry = \"src/two.lyr\"\n"),
+            ("src/shared.lyr", Wrong("s", 3)),
+            ("src/one.lyr", "import app.shared { s0 };\n\nfn main(): void {\n    let _ = s0();\n}\n\n" + Wrong("a", 2)),
+            ("src/two.lyr", "import app.shared { s0 };\n\nfn main(): void {\n    let _ = s0();\n}\n\n" + Wrong("b", 4)));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--max-errors", "2", "--color", "never");
+        Assert.Equal(1, exit);
+        Assert.Equal(2, Occurrences(error, "error[LYR-"));
+        Assert.Equal(1, Occurrences(error, "not shown"));
+        Assert.Contains("note: 7 more errors not shown; '--max-errors 0' shows all", error);
+        Assert.Contains("--max-errors <n>", RunRaw("help", "fix").Out);
     }
 
     [Fact]
@@ -271,5 +316,109 @@ public class FixTests
         Assert.Contains("let b = Point { x = 3, y = 4 };", fixedSrc);
         Assert.DoesNotContain("= help: '_1'", error);
         Assert.Equal(0, RunRaw("check", "-C", root).Exit);
+    }
+
+    private const string TwoBins = AppManifest
+        + "\n[[bin]]\nname = \"one\"\nentry = \"src/one.lyr\"\n\n[[bin]]\nname = \"two\"\nentry = \"src/two.lyr\"\n";
+
+    /// <summary>Two programs that load the same modules, or one of them a module more before: the
+    /// files carry other numbers in each compilation then.</summary>
+    private static string TwoPrograms(string module, string import, bool sameModules, params (string Path, string Text)[] files)
+    {
+        var use = $"import app.{module} {{ {import} }};\n";
+        var call = $"fn main(): void {{\n    let _ = {import}();\n}}\n";
+        return Package([("lyric.toml", TwoBins), ("src/extra.lyr", "pub fn extra(): int {\n    return 0;\n}\n"),
+            ("src/one.lyr", use + "\n" + call),
+            ("src/two.lyr", (sameModules ? "" : "import app.extra { extra };\n") + use + "\n"
+                + (sameModules ? call : $"fn main(): void {{\n    let _ = extra();\n    let _ = {import}();\n}}\n")),
+            .. files]);
+    }
+
+    private static int Occurrences(string text, string part) => text.Split(part).Length - 1;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_change_two_programs_ask_for_is_made_once(bool sameModules)
+    {
+        const string kern = "import app.semi { one };\n\npub fn count(): int {\n    var n = one();\n"
+            + "    for (c in \"ab\") {\n        let _ = c;\n        n++;\n    }\n    return n;\n}\n";
+        const string semi = "pub fn one(): int {\n    let n = 1\n    return n;\n}\n";
+        var root = TwoPrograms("kern", "count", sameModules, ("src/kern.lyr", kern), ("src/semi.lyr", semi));
+
+        var (_, diff, _) = RunRaw("fix", "-C", root, "--dry-run", "--color", "never");
+        Assert.Equal(1, Occurrences(diff, "+    for (c in \"ab\".chars()) {\n"));
+        Assert.Equal(1, Occurrences(diff, "+    let n = 1;\n"));
+        Assert.DoesNotContain(".chars().chars()", diff);
+        Assert.DoesNotContain(";;", diff);
+
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Equal(kern.Replace("\"ab\")", "\"ab\".chars())"), File.ReadAllText(Path.Combine(root, "src", "kern.lyr")));
+        Assert.Equal(semi.Replace("let n = 1\n", "let n = 1;\n"), File.ReadAllText(Path.Combine(root, "src", "semi.lyr")));
+    }
+
+    /// <summary>Two imports missing, both written after the same line.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Two_changes_at_one_place_that_two_programs_ask_for_both_arrive_once(bool sameModules)
+    {
+        const string shared = "import app.tags { tags };\n\npub fn both(): string {\n    let _ = tags();\n"
+            + "    return \"a\".shout() + \"a\".whisper();\n}\n";
+        var root = TwoPrograms("shared", "both", sameModules, ("src/shared.lyr", shared),
+            ("src/loud.lyr", Loud),
+            ("src/soft.lyr", "pub extend string {\n    pub fn whisper(): string {\n        return this + \".\";\n    }\n}\n\npub fn hush(): int {\n    return 2;\n}\n"),
+            ("src/tags.lyr", "import app.loud { tag };\nimport app.soft { hush };\n\npub fn tags(): int {\n    return tag() + hush();\n}\n"));
+
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        var written = File.ReadAllText(Path.Combine(root, "src", "shared.lyr"));
+        Assert.Equal(1, Occurrences(written, "import app.loud;\n"));
+        Assert.Equal(1, Occurrences(written, "import app.soft;\n"));
+        var (again, _, said) = RunRaw("check", "-C", root, "--color", "never");
+        Assert.True(again == 0, said);
+    }
+
+    /// <summary>An insertion where a replacement begins: each made where it was asked.</summary>
+    [Fact]
+    public void An_insertion_stays_outside_a_replacement_that_begins_at_its_place()
+    {
+        var file = new Lyric.Core.SourceManager().AddVirtual("t.lyr", "var x = 1;");
+        var changed = Lyric.Core.SourceEdits.Apply("var x = 1;", [
+            new Lyric.Core.Replacement(new Lyric.Core.Span(file, 0, 0), "pub ", Lyric.Core.Applicability.Safe),
+            new Lyric.Core.Replacement(new Lyric.Core.Span(file, 0, 3), "let", Lyric.Core.Applicability.Safe),
+        ]);
+        Assert.Equal("pub let x = 1;", changed);
+    }
+
+    /// <summary>Whatever a finding offers: a file that would not parse afterwards is left as it
+    /// was, the command says so and stops.</summary>
+    [Fact]
+    public void A_change_that_would_not_parse_is_not_written()
+    {
+        const string program = "fn main(): void {\n    let _ = 1;\n}\n";
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", program));
+        var main = Path.Combine(root, "src", "main.lyr");
+        CompileResult Broken()
+        {
+            var sources = new SourceManager();
+            var file = sources.AddFromDisk(main);
+            var findings = new DiagnosticEngine(sources);
+            var at = program.IndexOf(';');
+            findings.Report("LYR-SEM0075", Severity.Warning, new Span(file, at, at), "made up",
+                [DiagnosticNote.Suggest("break it", new Replacement(new Span(file, at, at), " (", Applicability.Safe))]);
+            return new CompileResult(sources, findings, null);
+        }
+
+        foreach (var dryRun in new[] { true, false })
+        {
+            var (output, error) = (new StringWriter(), new StringWriter());
+            var exit = FixRun.Run([Broken], _ => true, root, dryRun, output, error);
+            Assert.Equal(1, exit);
+            Assert.Equal(program, File.ReadAllText(main));
+            Assert.Contains("src/main.lyr is left as it was", error.ToString());
+            Assert.Equal("", output.ToString());
+        }
     }
 }
