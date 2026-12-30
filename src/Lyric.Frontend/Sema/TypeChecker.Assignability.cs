@@ -186,7 +186,15 @@ public sealed partial class TypeChecker
     {
         while (to is Optional optional) to = optional.Inner; // T to ?T: the literal takes T
 
-        if (to is not PrimitiveType target || !LiteralAdaptsTo(expr, target)) return;
+        if (to is not PrimitiveType target) return;
+        if (WrittenValue(expr) is var written && !ReferenceEquals(written, expr))
+        {
+            if (!LiteralAdaptsTo(written, target)) return;
+            AdaptLiteralType(written, target);
+            for (var outer = expr; !ReferenceEquals(outer, written); outer = Behind(outer)) _result.SetType(outer, target);
+            return;
+        }
+        if (!LiteralAdaptsTo(expr, target)) return;
 
         void RetypePureTree(Expr node)
         {
@@ -398,7 +406,7 @@ public sealed partial class TypeChecker
             ViewOfInline(expr, inlineArray, expr.Span);
             return true;
         }
-        if (coercionSite && to is PrimitiveType pt && LiteralAdaptsTo(expr, pt)) return true; // literal fit
+        if (coercionSite && to is PrimitiveType pt && LiteralAdaptsTo(WrittenValue(expr), pt)) return true; // literal fit
         if (coercionSite && TypeFacts.Widens(from, to)) return true;                           // int8 to int, T1c
         if (coercionSite && PointerTypes.Widens(from, to)) return true;                         // *mut T to *T, any to *void
         if (ImplementsInterface(from, to)) return true;   // T to I when T :: [I]
@@ -670,6 +678,23 @@ public sealed partial class TypeChecker
                && parameter.Param.Constraints.Any(c =>
                    NodeReaches(c, _currentModule?.Members ?? _comp.Builtins, target, to, EmptySubst, parameter));
     }
+
+    /// <summary>The expression a value is written as at a coercion site: behind 'comptime' and at
+    /// the end of a value block, so an unsuffixed literal there takes the type the position expects
+    /// as one written in its place does (03 §1.2). Asked only where a type is expected — beside
+    /// another operand or arm such a value keeps the type it has on its own.</summary>
+    private static Expr WrittenValue(Expr expr)
+    {
+        while (!ReferenceEquals(Behind(expr), expr)) expr = Behind(expr);
+        return expr;
+    }
+
+    private static Expr Behind(Expr expr) => expr switch
+    {
+        ComptimeExpr site => site.Inner,
+        BlockExpr { Block.Tail: { } tail } => tail.Expr,
+        _ => expr,
+    };
 
     private bool LiteralAdaptsTo(Expr expr, PrimitiveType target)
     {
