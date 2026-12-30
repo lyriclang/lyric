@@ -70,6 +70,34 @@ public class TimingsTests
         Assert.Contains(timings[0].GetProperty("modules").EnumerateArray(), m => m.GetProperty("module").GetString() == "app.util");
     }
 
+    /// <summary>A build says how much C it wrote, how much of it was new, and whose: a change of one
+    /// body in one module makes one unit of text the cache had not seen, and a build that finds
+    /// everything up to date writes none.</summary>
+    [Fact]
+    public void Build_with_timings_names_the_units_whose_text_changed()
+    {
+        // the argument count is not known at the build: nothing folds the call away
+        const string Reached = "import std.os { args };\nimport app.util { twice };\nfn main(): void {\n    let _ = twice(args().length());\n}\n";
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", Reached), ("src/util.lyr", Util));
+        var (first, _, firstError) = RunRaw("build", "-C", root, "--timings");
+        Assert.Equal(0, first);
+        Assert.Matches(@"\n  units: [1-9]\d* of C, [1-9]\d* with text not seen before; ", firstError);
+        Assert.Contains("new: module util", firstError);
+        Assert.Contains("\n  total ", firstError);
+        Assert.Contains("\n  other ", firstError);
+
+        // a body the program reaches changes: its module's unit alone has text the cache had not seen
+        File.WriteAllText(Path.Combine(root, "src", "util.lyr"), Util.Replace("n * 2", "n * 3"));
+        var (changed, _, changedError) = RunRaw("build", "-C", root, "--timings");
+        Assert.Equal(0, changed);
+        Assert.Equal(["    new: module util"], changedError.Split('\n').Where(l => l.StartsWith("    new: ")).Select(l => l.TrimEnd('\r')));
+
+        // nothing changes: nothing is written that was not there
+        var (same, _, sameError) = RunRaw("build", "-C", root, "--timings");
+        Assert.Equal(0, same);
+        Assert.DoesNotContain("new: ", sameError);
+    }
+
     /// <summary>The time of the modules is part of the time of their phase: what a module took to
     /// parse is inside what loading and parsing took, what it took to check inside the check.</summary>
     [Fact]
