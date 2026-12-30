@@ -110,6 +110,8 @@ public class MemoryFunctionsTests
     [InlineData("--release")]
     [InlineData("--release", "--lto")]
     [InlineData("--profile", "debug")]
+    [InlineData("--target-cpu", "baseline")]
+    [InlineData("--release", "--target-cpu", "native")]
     public void A_Lyric_program_on_Windows_is_linked_with_them(params string[] options)
     {
         if (!OperatingSystem.IsWindows() || CCompiler.Locate() is not { Kind: CCompilerKind.Zig }) return;
