@@ -4317,6 +4317,18 @@ internal sealed partial class FunctionLowerer
     private void LowerPattern(Pattern pattern, TempId value, IrType valueType, Func<BlockId> onFail,
         bool assumeMatch)
     {
+        // A pattern that asks about a value goes down to it through every level — '3' over a
+        // '??int'; a name takes exactly one. The last level is each case's own.
+        if (pattern is not (BindingPattern or WildcardPattern or ErrorPattern or OrPattern
+            or LiteralPattern { Literal: NullLiteralExpr }))
+        {
+            while (valueType is IrOptionalType { Inner: IrOptionalType below } above)
+            {
+                value = UnwrapPresent(value, above, onFail, assumeMatch, pattern.Span);
+                valueType = below;
+            }
+        }
+
         switch (pattern)
         {
             case WildcardPattern or ErrorPattern:
@@ -4329,8 +4341,9 @@ internal sealed partial class FunctionLowerer
                 // When a binding takes the rest of a '?T' at the top of a match (or an if-let), the
                 // sema gives the name the NARROWED type 'T': the value has to be present, and here
                 // that is a test. Nested inside a payload the sema binds '?T' as it is, and the
-                // slot type says so — then nothing is unwrapped.
-                if (valueType is IrOptionalType optional && slotType is not IrOptionalType)
+                // slot type says so — then nothing is unwrapped. The LEVELS say which: 'T' may be
+                // an optional itself, in a generic body bound to '?int' or written '??int'.
+                if (valueType is IrOptionalType optional && OptionalDepth(slotType) < OptionalDepth(valueType))
                     value = UnwrapPresent(value, optional, onFail, assumeMatch, binding.Span);
 
                 BindLocal(binding, local, value, slotType, binding.Span);
@@ -5259,9 +5272,10 @@ internal sealed partial class FunctionLowerer
 
             // When the METHOD itself already yields an optional ('fn empty(): ?int'), its result is already
             // the result type: the sema collapsed '??int' to '?int'. Wrapping a second time would create a
-            // level the language does not have.
+            // level the language does not have. A method that yields a 'T' gives '?T' whatever 'T' is
+            // bound to, so the levels decide and not the method's type being an optional.
             var stored = value;
-            if (returned is not IrOptionalType)
+            if (OptionalDepth(returned) < OptionalDepth(result))
             {
                 stored = _slots.NewTemp(result);
                 _b.Emit(new OptSome(stored, value, result.Inner, expr.Span));
@@ -5326,7 +5340,7 @@ internal sealed partial class FunctionLowerer
         }
         else
         {
-            var (type, field, loaded) = ResolveFieldOn(target.Inner, expr);
+            var (type, field, loaded) = ResolveFieldOn(expr);
             fieldType = loaded;
             value = _slots.NewTemp(fieldType);
             _b.Emit(new LoadField(value, unwrapped, type, field, fieldType, expr.Span));
@@ -5334,9 +5348,9 @@ internal sealed partial class FunctionLowerer
 
         // When the FIELD itself is optional ('w: ?int'), its value is already the result type: the sema
         // collapsed '??int' to '?int'. Wrapping a second time would create a level the language does not
-        // have.
+        // have. A field of type 'T' gives '?T' whatever 'T' is bound to, so the levels decide.
         var stored = value;
-        if (fieldType is not IrOptionalType)
+        if (OptionalDepth(fieldType) < OptionalDepth(resultType))
         {
             stored = _slots.NewTemp(resultType);
             _b.Emit(new OptSome(stored, value, result.Inner, expr.Span));
@@ -5357,20 +5371,52 @@ internal sealed partial class FunctionLowerer
         return dest;
     }
 
-    /// <summary>The field index and type on the unwrapped carrier. Separate from
+    /// <summary>The field of <c>a?.b</c> in the layout of what <c>a</c> holds. Separate from
     /// <c>ResolveFieldAccess</c>, because there the carrier expression itself is lowered; here it is
     /// already unwrapped.</summary>
-    private (TypeId Type, FieldId Field, IrType FieldType) ResolveFieldOn(IrType carrier,
-        MemberExpr expr)
-    {
-        if (_types.TypeOf(expr.Target) is not Optional option
-            || TypeFacts.SymbolOf(option.Inner) is not { } named)
-            throw NotSupported($"'?.{expr.Member}' on " +
-                               $"'{TypeFacts.Display(_types.TypeOf(expr.Target))}'", expr.Span);
+    private (TypeId Type, FieldId Field, IrType FieldType) ResolveFieldOn(MemberExpr expr) =>
+        SubstituteType(_types.TypeOf(expr.Target)) is Sema.Optional option
+            ? FieldIn(option.Inner, expr)
+            : throw NotSupported($"'?.{expr.Member}' on " +
+                                 $"'{TypeFacts.Display(_types.TypeOf(expr.Target))}'", expr.Span);
 
-        var type = _typeTable.Intern(named);
-        var field = _typeTable.FieldOf(named, expr.Member, expr.Span);
-        return (type, field, _typeTable.Defs[type.Value].FieldTypes[field.Value]);
+    /// <summary>The layout of a receiver and the field <paramref name="expr"/> names in it. An
+    /// instance of a generic type ('Box&lt;int&gt;') decides the layout rather than the definition —
+    /// 'Box&lt;int&gt;' and 'Box&lt;string&gt;' have different field types at the same position.</summary>
+    private (TypeId Type, FieldId Field, IrType FieldType) FieldIn(LyrType target, MemberExpr expr)
+    {
+        // A tuple's element, by position or by the label the sema resolved: the
+        // layout's fields are the positions.
+        if (target is Sema.TupleOf tuple)
+        {
+            var position = tuple.Labels is { } labels ? Array.IndexOf(labels, expr.Member) : -1;
+            if (position < 0) position = int.Parse(expr.Member, System.Globalization.CultureInfo.InvariantCulture);
+            var tupleType = (IrStructType)LowerType(tuple, expr.Span);
+            var tupleLayout = _typeTable.Defs[tupleType.Type.Value];
+            return (tupleType.Type, new FieldId(position), tupleLayout.FieldTypes[position]);
+        }
+
+        var declaring = target switch
+        {
+            NamedRef { Symbol.Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct } n => n.Symbol,
+            GenericInstance { Definition.Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct } g
+                => g.Definition,
+            _ => throw NotSupported($"member access '.{expr.Member}' on " +
+                                    $"'{TypeFacts.Display(target)}'", expr.Span),
+        };
+
+        var type = target is GenericInstance instance
+            ? _typeTable.Intern(instance.Definition, instance.Arguments)
+            : _typeTable.Intern(declaring);
+
+        // Index and field type both come from the layout of THIS instance. Going through the symbol
+        // would not work: 'Box' alone has no layout, only 'Box<int>' has one.
+        var layout = _typeTable.Defs[type.Value];
+        var index = Array.IndexOf(layout.FieldNames, expr.Member);
+        if (index < 0)
+            throw NotSupported($"'{declaring.Name}' has no field '{expr.Member}'", expr.Span);
+
+        return (type, new FieldId(index), layout.FieldTypes[index]);
     }
 
     // ------------------------------------------------------------------ arrays
@@ -6070,44 +6116,10 @@ internal sealed partial class FunctionLowerer
     {
         if (_types.IsPointeeField(expr)) return ResolvePointeeField(expr);
 
-        // The receiver may be an instance of a generic type ('Box<int>'). It then decides the layout
-        // rather than the definition — 'Box<int>' and 'Box<string>' have different field types at the
-        // same position.
         var target = SubstituteType(_types.TypeOf(expr.Target));
-
-        // A tuple's element, by position or by the label the sema resolved: the
-        // layout's fields are the positions.
-        if (target is Sema.TupleOf tuple)
-        {
-            var position = tuple.Labels is { } labels ? Array.IndexOf(labels, expr.Member) : -1;
-            if (position < 0) position = int.Parse(expr.Member, System.Globalization.CultureInfo.InvariantCulture);
-            var tupleType = (IrStructType)LowerType(tuple, expr.Span);
-            var tupleLayout = _typeTable.Defs[tupleType.Type.Value];
-            return (LowerExpr(expr.Target), tupleType.Type, new FieldId(position), tupleLayout.FieldTypes[position]);
-        }
-
-        var declaring = target switch
-        {
-            NamedRef { Symbol.Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct } n => n.Symbol,
-            GenericInstance { Definition.Kind: TypeSymbolKind.Class or TypeSymbolKind.Struct } g
-                => g.Definition,
-            _ => throw NotSupported($"member access '.{expr.Member}' on " +
-                                    $"'{TypeFacts.Display(target)}'", expr.Span),
-        };
-
-        var obj = LowerExpr(expr.Target);
-        var type = target is GenericInstance instance
-            ? _typeTable.Intern(instance.Definition, instance.Arguments)
-            : _typeTable.Intern(declaring);
-
-        // Index and field type both come from the layout of THIS instance. Going through the symbol
-        // would not work: 'Box' alone has no layout, only 'Box<int>' has one.
-        var layout = _typeTable.Defs[type.Value];
-        var index = Array.IndexOf(layout.FieldNames, expr.Member);
-        if (index < 0)
-            throw NotSupported($"'{declaring.Name}' has no field '{expr.Member}'", expr.Span);
-
-        return (obj, type, new FieldId(index), layout.FieldTypes[index]);
+        var obj = LowerExpr(expr.Target); // first: the receiver's types come before its layout's
+        var (type, field, fieldType) = FieldIn(target, expr);
+        return (obj, type, field, fieldType);
     }
 
     private TempId LowerCast(CastExpr expr)

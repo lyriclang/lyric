@@ -179,4 +179,49 @@ public class OptionalLevelsTests
                 return 0;
             }
             """, "LYR-SEM0019");
+
+    // ------------------------------------------------------------------ patterns take one level
+
+    [Fact]
+    public void A_name_in_a_pattern_takes_one_level_off() =>
+        Allowed("""
+            fn f(x: ??int): int {
+                if (let v = x) { return v ?? -1; }
+                while (let v = x) { let w: ?int = v; return w ?? -2; }
+                let v = x else { return -3; };
+                let w: ?int = v;
+                return w ?? -4;
+            }
+            fn main(): int { return f(5); }
+            """);
+
+    [Fact]
+    public void A_name_in_a_pattern_does_not_reach_the_value_of_a_nested_optional()
+    {
+        var message = Rejected("""
+            fn f(x: ??int): int {
+                if (let v = x) { return v; }
+                return 0;
+            }
+            fn main(): int { return f(5); }
+            """, "LYR-SEM0001");
+        Assert.Contains("'?int'", message);
+    }
+
+    [Fact]
+    public void Null_and_a_name_cover_a_nested_optional() =>
+        Allowed("""
+            fn f(x: ??int): int { return match (x) { null => 0, v => v ?? 1, }; }
+            fn main(): int { return f(5); }
+            """);
+
+    [Fact]
+    public void Null_and_a_value_leave_a_nested_optional_open()
+    {
+        var message = Rejected("""
+            fn f(x: ??int): int { return match (x) { null => 0, 5 => 1, }; }
+            fn main(): int { return f(5); }
+            """, "LYR-SEM0050");
+        Assert.DoesNotContain("'null'", message);
+    }
 }
