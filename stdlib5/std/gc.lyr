@@ -139,7 +139,7 @@ pub fn setHeapLimit(bytes: int): void {
 /// Each collection looks at the weak references made since the last one, a full one at all of
 /// them: a program with very many live ones pays for them there.
 ///
-/// A `Weak<T>` crosses to another task where `T` does.
+/// [get] may be called from any thread.
 ///
 /// # Examples
 ///
