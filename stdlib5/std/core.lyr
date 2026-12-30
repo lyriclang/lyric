@@ -6616,7 +6616,7 @@ pub fn typeId<T>(): TypeId {
 }
 
 /// Returns the identity of the type of `value`: behind an interface that of the value in it,
-/// otherwise that of its static type. An optional is unpacked first (`LYR-SEM0246`).
+/// otherwise that of its static type. An optional is unpacked first (`LYR-SEM0249`).
 ///
 /// To act on what a value is, `is` and `match` are the way; this is for finding the entry a
 /// [TypeId] was filed under.
