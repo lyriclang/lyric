@@ -301,10 +301,13 @@ public static class ProcessRunner
         {
             process.Refresh();
             var threads = process.Threads.Cast<ProcessThread>().ToList();
+            // a running process has one at least: a system that gives none does not let them be read
+            if (threads.Count == 0) return UnlistedThreads;
             var lines = new StringBuilder($"{threads.Count} threads");
             foreach (var thread in threads.Take(32))
             {
-                lines.Append($"\n  thread {thread.Id}: {Known(() => thread.ThreadState.ToString())}");
+                // unsigned: where a thread is named by an address, the low half may have the sign bit
+                lines.Append($"\n  thread {unchecked((uint)thread.Id)}: {Known(() => thread.ThreadState.ToString())}");
                 if (Known(() => thread.ThreadState.ToString()) == nameof(System.Diagnostics.ThreadState.Wait))
                     lines.Append($" ({Known(() => thread.WaitReason.ToString())})");
                 lines.Append($", CPU {Known(() => $"{thread.TotalProcessorTime.TotalSeconds:0.00} s")}");
@@ -320,6 +323,8 @@ public static class ProcessRunner
         });
         return report.ToString();
     }
+
+    private const string UnlistedThreads = "threads not known: this system does not list another process's threads";
 
     private static string Known(Func<string> value)
     {
