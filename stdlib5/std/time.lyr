@@ -74,7 +74,9 @@ pub struct Duration :: Equatable
     & Add
     & Sub
     & Mul<int>
-    & Div<int> & Plain {
+    & Div<int>
+    & Plain
+{
     ns: int,
 
     pub static fn ofNanos(n: int): Duration {
@@ -321,7 +323,9 @@ pub struct Instant :: Equatable
     & Hashable
     & Add<Duration>
     & Display
-    & Parse & Plain {
+    & Parse
+    & Plain
+{
     ns: int,
 
     /// Returns the current moment on the system's wall clock, which the system may set back; to

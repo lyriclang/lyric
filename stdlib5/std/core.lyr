@@ -146,8 +146,11 @@ pub struct RangeFull :: [Plain] { }
 
 /// A range is `Plain` where its bounds are.
 extend<T :: [Plain]> Range<T> :: [Plain] { }
+
 extend<T :: [Plain]> RangeInclusive<T> :: [Plain] { }
+
 extend<T :: [Plain]> RangeFrom<T> :: [Plain] { }
+
 extend<T :: [Plain]> RangeTo<T> :: [Plain] { }
 
 /// Creates an array of `n` elements, the element at `i` the value of `f(i)`.
