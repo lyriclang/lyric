@@ -38,6 +38,7 @@ public class FloatPermitTests
     }
 
     private const string Sum = """
+        import std.core { blackBox };
         import std.io { println };
 
         @NoInline
@@ -84,11 +85,15 @@ public class FloatPermitTests
     public void A_reciprocal_is_taken_where_it_is_permitted()
     {
         const string source = """
+            import std.core { blackBox };
             import std.io { println };
 
+            // two calls: the C compiler would make one division of the two, the exact one
+            @NoInline
             @Float { .reciprocal }
             fn permitted(x: float32): float32 { return x / 3.0; }
 
+            @NoInline
             fn exact(x: float32): float32 { return x / 3.0; }
 
             fn main(): void {
@@ -101,7 +106,7 @@ public class FloatPermitTests
             }
             """;
         Assert.Equal("true", Run(App(source)));
-        Assert.Equal("false", Run(App(source.Replace("@Float { .reciprocal }\n", ""))));
+        Assert.Equal("false", Run(App(source.Replace("@Float { .reciprocal }", ""))));
     }
 
     /// <summary>Fusing needs an instruction for it: arm64 has one, x86-64 from the level v3.</summary>
@@ -112,6 +117,7 @@ public class FloatPermitTests
         if (x86 && !(Fma.IsSupported && Avx2.IsSupported && Bmi2.IsSupported)) return;
         string[] flags = x86 ? ["--target-cpu", "x86-64-v3"] : [];
         const string source = """
+            import std.core { blackBox };
             import std.io { println };
 
             @Float { .fuse }
@@ -131,9 +137,9 @@ public class FloatPermitTests
     /// of memory. Also with the two functions in two C units that link-time optimization joins.
     /// </summary>
     [Theory]
-    [InlineData(new string[0])]
-    [InlineData(new[] { "--lto" })]
-    public void A_permission_leaves_the_arithmetic_behind_a_value_exact(string[] flags)
+    [InlineData("")]
+    [InlineData("--lto")]
+    public void A_permission_leaves_the_arithmetic_behind_a_value_exact(string flag)
     {
         const string other = """
             pub fn seven(x: float32): float32 { return x * 7.0; }
@@ -167,7 +173,7 @@ public class FloatPermitTests
                 println(f"{differ}");
             }
             """;
-        Assert.Equal("0", Run(App(source, "", ("src/other.lyr", other)), flags));
+        Assert.Equal("0", Run(App(source, "", ("src/other.lyr", other)), flag.Length > 0 ? [flag] : []));
     }
 
     /// <summary>No permission assumes there is no NaN and no infinity or ignores the sign of a zero,
@@ -176,6 +182,7 @@ public class FloatPermitTests
     public void Nan_infinity_and_signed_zero_stay()
     {
         const string source = """
+            import std.core { blackBox };
             import std.io { println };
 
             @Float { .reassociate, .fuse, .reciprocal }
@@ -198,6 +205,7 @@ public class FloatPermitTests
     public void Without_a_permission_the_c_says_nothing_of_it()
     {
         const string source = """
+            import std.core { blackBox };
             import std.simd { Vec };
 
             fn lanes(a: Vec<float32, 4>): float32 { return (a * a + a).sum(); }
@@ -225,6 +233,7 @@ public class FloatPermitTests
             ("lib/src/lib.lyr", "pub fn theirs(a: float, b: float): float { return a * b; }\n"),
             ("app/lyric.toml", AppManifest + "\n[dependencies]\nlib = { path = \"../lib\" }\n"),
             ("app/src/main.lyr", """
+                import std.core { blackBox };
                 import lib { theirs };
 
                 fn mine(a: float, b: float): float { return a + b; }
@@ -274,11 +283,31 @@ public class FloatPermitTests
         Assert.Equal(warns, rendered.ToString().Contains("LYR-SEM0247"));
     }
 
+    /// <summary>gcc computes exactly, which a permission allows, and the build says so once.</summary>
+    [Fact]
+    public void Gcc_says_once_that_it_computes_exactly()
+    {
+        if (Lyric5.Toolchain.CCompiler.Locate(Lyric5.Toolchain.CCompilerKind.Gcc) is null) return;
+        var dir = App("""
+            @Float { .reassociate }
+            fn one(a: float): float { return a + 1.0; }
+
+            @Float { .fuse }
+            fn two(a: float): float { return a * a + 1.0; }
+
+            fn main(): void { let _ = one(1.0) + two(1.0); }
+            """);
+        var (exit, output, error) = PackageFixture.Run("build", "-C", dir, "--cc", "gcc", "-j", "2");
+        Assert.True(exit == 0, error + output);
+        Assert.Equal(1, error.Split("gcc computes every float operation exactly").Length - 1);
+    }
+
     /// <summary>A lambda's arithmetic is the function's it is written in.</summary>
     [Fact]
     public void A_lambda_has_its_functions_permissions()
     {
         const string source = """
+            import std.core { blackBox };
             @Float { .reassociate }
             fn later(k: float): fn() -> float {
                 return () => k + 0.2;
@@ -294,6 +323,7 @@ public class FloatPermitTests
     public void A_macro_keeps_the_permissions()
     {
         var dir = App("""
+            import std.core { blackBox };
             import app.m { Same };
 
             @Same

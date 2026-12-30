@@ -357,6 +357,12 @@ public static class Pipeline
                 LinkLimit = project.Manifest?.LinkTimeout ?? CBuild.DefaultLimit,
             };
             var runtimeRoot = RuntimeArchive.SourceRoot()!;
+            // gcc takes no permission: it computes what was permitted to differ exactly, and says so
+            // once, not at each function.
+            if (request.Compiler.Kind == CCompilerKind.Gcc
+                && sources.Any(path => File.ReadLines(path).Any(line => line.Contains("{ LYR_FP_", StringComparison.Ordinal))))
+                error.WriteLine("note: gcc computes every float operation exactly; '@Float' and 'fastMath' permit, "
+                    + "and clang (zig) takes what they permit");
             // Every unit is compiled exact — what 'fastMath' and '@Float' permit stands in the C
             // itself, operation by operation — and names its paths by the packages' names, not by where they lie.
             var paths = PathMaps(project, runtimeRoot);
