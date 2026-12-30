@@ -74,6 +74,7 @@ static void run_callbacks(void) {
     draining = 1;
     atomic_store_explicit(&callbacks_pending, 0, memory_order_relaxed);
     GC_invoke_finalizers();
+    lyr_gc_say_unclosed();
     draining = 0;
 }
 
@@ -213,6 +214,41 @@ size_t lyr_gc_count_refs_in_range(uintptr_t start, uintptr_t end,
     return 0;
 }
 void lyr_unregister_stack(void *low, void *high) { GC_remove_roots(low, high); }
+
+/* --- weak objects and objects to be closed --------------------------------------------------- */
+
+/* A Weak<T> has no reference its descriptor names, so it was allocated as one the collector does
+ * not scan; its target's field is a disappearing link. */
+void lyr_gc_watch_weak(void *weak) {
+    void **target = (void **)weak + 1;
+    if (GC_general_register_disappearing_link(target, *target) == GC_NO_MEMORY) {
+        lyr_panic(LYR_RT_OUT_OF_MEMORY, "out of memory allocating a weak reference");
+    }
+}
+
+/* The own collector counts them for its tests. */
+uint64_t lyr_gc_weaks_examined(void) { return 0; }
+
+static void *read_target(void *weak) { return ((void **)weak)[1]; }
+
+/* Under the allocation lock: Boehm clears the links with the world running. */
+void *lyr_gc_weak_target(const void *weak) {
+    return GC_call_with_alloc_lock(read_target, (void *)weak);
+}
+
+static void GC_CALLBACK died_open(void *object, void *data) {
+    (void)data;
+    lyr_gc_note_unclosed(((const LyrObj *)object)->desc->name);
+    atomic_store_explicit(&callbacks_pending, 1, memory_order_relaxed);
+}
+
+void lyr_gc_watch_close(void *object) {
+    GC_register_finalizer_no_order(object, died_open, NULL, NULL, NULL);
+}
+
+void lyr_gc_closed(void *object) {
+    GC_register_finalizer_no_order(object, 0, NULL, NULL, NULL);
+}
 
 /* --- weak references ------------------------------------------------------------------------- */
 

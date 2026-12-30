@@ -364,6 +364,17 @@ public sealed class Natives(Interpreter interpreter)
         // the same each run, which an address is not.
         ["std.core.identityOf"] = (a, _, _) => Value.Int(_identities.GetValue(a[0].Ref!, _ => new StrongBox<long>(_nextIdentity++)).Value!),
 
+        // What the run time's collector watches. Code at compile time has no collection to watch for:
+        // nothing is warned of, and a weak object keeps what it names.
+        ["std.core.watchCloseable"] = (_, _, _) => default,
+        ["std.core.closedCloseable"] = (_, _, _) => default,
+        ["std.gc.watchWeak"] = (_, _, _) => default,
+        ["std.gc.weakTarget"] = (a, _, _) =>
+        {
+            var held = (OptObj)((ClassObj)a[0].Ref!).Fields[0].Ref!;
+            return Value.Of(new OptObj(held.Has, held.Inner));
+        },
+
         // --- a file of the package, the one thing compile time reads
         ["std.core.embed"] = (a, _, _) =>
         {

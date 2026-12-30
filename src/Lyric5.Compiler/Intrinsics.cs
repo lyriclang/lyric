@@ -40,6 +40,11 @@ public static class Intrinsics
         // 'Identity'; a float's bits of either width and IEEE's total order as a key.
         ["std.core.asTypeOf"] = "LYR_CONVERT",
         ["std.core.identityOf"] = "LYR_IDENTITY",
+        // The watch of Closeable objects and std.gc's weak ones (lyr/gc.h).
+        ["std.core.watchCloseable"] = "LYR_GC_WATCH_CLOSE",
+        ["std.core.closedCloseable"] = "LYR_GC_CLOSED",
+        ["std.gc.watchWeak"] = "LYR_GC_WATCH_WEAK",
+        ["std.gc.weakTarget"] = "LYR_GC_WEAK_TARGET",
         ["std.core.floatBits"] = "LYR_FLOAT_BITS",
         ["std.core.floatFromBits"] = "LYR_FLOAT_FROM_BITS",
         ["std.core.totalOrderKey"] = "LYR_TOTAL_ORDER_KEY",

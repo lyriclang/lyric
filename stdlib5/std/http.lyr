@@ -26,7 +26,7 @@
 //! }
 //! ```
 import std.collections { List, Map };
-import std.core { StringBuilder, viewBytes, Closeable, ParseError };
+import std.core { StringBuilder, viewBytes, Closeable, ParseError, closedCloseable };
 import std.io { Reader, Writer, IoError, ByteBuffer };
 import std.net { TcpStream, TcpListener, SocketAddr, IpAddr, resolve };
 import std.task { Cancelled, TimedOut, withTimeout, spawn };
@@ -1102,6 +1102,8 @@ pub class Client {
         return (host, port, f"{scheme}://{host}:{port}");
     }
 
+    // The connections the client opens are its own to end, and a program cannot close one: the
+    // debug profile's warning about objects nothing closed does not speak of them.
     fn connect(host: string, port: int): Stream throws [IoError, Cancelled] {
         if (let make = this.options.transport) {
             return try make(host, port);
@@ -1125,6 +1127,7 @@ pub class Client {
         // a request is a small write, and its answer comes back before the next: Nagle's waiting
         // would hold each one for the peer's delayed ACK, some 40 ms a request
         try stream.setNoDelay(true);
+        closedCloseable(stream);
         return stream;
     }
 

@@ -9,9 +9,11 @@
  * that holds the pause at their rank, never above the longest: within 1/64 (1.6 %) of that pause.
  * The count, the total, the maximum and the log2 histogram are exact. */
 #include "lyr/gc.h"
+#include "lyr/init.h"
 #include "internal.h"
 
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 enum {
@@ -93,6 +95,75 @@ void lyr_gc_stats(LyrGcStats *out) {
     give_guard();
     out->heap_bytes = lyr_gc_heap_size();
     out->live_bytes = lyr_gc_live_bytes();
+}
+
+/* std.gc's GcNumbers (stdlib5/std/gc.lyr), field for field. */
+typedef struct {
+    int64_t collections, young, full;
+    int64_t pause_total_ns, pause_max_ns, pause_p50_ns, pause_p99_ns;
+    int64_t heap_bytes, live_bytes;
+} LyrGcNumbers;
+
+/* The numbers std.gc's stats() gives: the counts and the pauses are read in one go, under the
+ * guard a pause is recorded with. Collects nothing and allocates nothing. */
+LYR_RT_API LyrGcNumbers lyr_gc_numbers(void) {
+    LyrGcStats stats;
+    lyr_gc_stats(&stats);
+    return (LyrGcNumbers){
+        (int64_t)stats.collections, (int64_t)stats.young, (int64_t)stats.full,
+        (int64_t)stats.pause_total_ns, (int64_t)stats.pause_max_ns,
+        (int64_t)stats.pause_p50_ns, (int64_t)stats.pause_p99_ns,
+        (int64_t)stats.heap_bytes, (int64_t)stats.live_bytes,
+    };
+}
+
+/* The types the unclosed objects not said yet are of. A program with more of them at once than
+ * the table holds gets the rest counted in one line. */
+enum { UNCLOSED = 32 };
+static struct { const char *type; size_t count; } unclosed[UNCLOSED];
+static size_t unclosed_types, unclosed_more;
+static atomic_int unclosed_pending;
+
+void lyr_gc_note_unclosed(const char *type) {
+    take_guard();
+    size_t i = 0;
+    while (i < unclosed_types && strcmp(unclosed[i].type, type) != 0) i++;
+    if (i < unclosed_types) unclosed[i].count++;
+    else if (i < UNCLOSED) {
+        unclosed[i].type = type;
+        unclosed[i].count = 1;
+        unclosed_types++;
+    } else unclosed_more++;
+    atomic_store_explicit(&unclosed_pending, 1, memory_order_relaxed);
+    give_guard();
+}
+
+static void say(size_t count, const char *type) {
+    char line[512];
+    int n = count == 1
+        ? snprintf(line, sizeof line, "warning: an object of %s was collected without close()\n", type)
+        : snprintf(line, sizeof line, "warning: %zu objects of %s were collected without close()\n", count, type);
+    if (n > 0) lyr_write_stderr(line, (size_t)n < sizeof line ? (size_t)n : sizeof line - 1);
+}
+
+void lyr_gc_say_unclosed(void) {
+    if (!atomic_load_explicit(&unclosed_pending, memory_order_relaxed)) return;
+    for (;;) {
+        take_guard();
+        if (unclosed_types == 0) {
+            size_t more = unclosed_more;
+            unclosed_more = 0;
+            atomic_store_explicit(&unclosed_pending, 0, memory_order_relaxed);
+            give_guard();
+            if (more > 0) say(more, "other types");
+            return;
+        }
+        unclosed_types--;
+        const char *type = unclosed[unclosed_types].type;
+        size_t count = unclosed[unclosed_types].count;
+        give_guard();
+        say(count, type);
+    }
 }
 
 int64_t lyr_gc_stat(int64_t which) {

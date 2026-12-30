@@ -303,6 +303,29 @@ LYR_RT_API void lyr_unregister_stack(void *low, void *high);
  * nothing moves. std.core hashes an `Identity` by it. */
 #define LYR_IDENTITY(object) ((int64_t)(uintptr_t)(object))
 
+/* std.gc's Weak<T>: the object's one field, right behind its header, is its target, which its
+ * descriptor does not name as a reference. Watching it has the collector clear the field once the
+ * target is dead; the field is read through lyr_gc_weak_target alone. */
+LYR_RT_API void lyr_gc_watch_weak(void *weak);
+LYR_RT_API void *lyr_gc_weak_target(const void *weak);
+/* The weak objects a collection has looked at since the start: 0 under Boehm. */
+LYR_RT_API uint64_t lyr_gc_weaks_examined(void);
+#define LYR_GC_WATCH_WEAK(weak) lyr_gc_watch_weak((void *)(weak))
+#define LYR_GC_WEAK_TARGET(weak) lyr_gc_weak_target((const void *)(weak))
+
+/* The debug profile's warning: an object of a Closeable class is watched from its making until
+ * its close() is entered; one the collector finds dead before that is said on the error stream.
+ * In a release build the compiled program calls neither. */
+LYR_RT_API void lyr_gc_watch_close(void *object);
+LYR_RT_API void lyr_gc_closed(void *object);
+#ifdef NDEBUG
+#  define LYR_GC_WATCH_CLOSE(object) ((void)(object))
+#  define LYR_GC_CLOSED(object) ((void)(object))
+#else
+#  define LYR_GC_WATCH_CLOSE(object) lyr_gc_watch_close((void *)(object))
+#  define LYR_GC_CLOSED(object) lyr_gc_closed((void *)(object))
+#endif
+
 /* Weak references with a callback after death, in the Cleaner form: the callback never
  * sees the object, only its context, so it cannot bring the object back. Callbacks run on the
  * allocating thread at the next allocation or explicit collection after the object died. */
@@ -326,6 +349,11 @@ LYR_RT_API size_t lyr_gc_heap_size(void);
 
 /* Number of collections since start. */
 LYR_RT_API size_t lyr_gc_collections(void);
+
+/* Keeps the collector's heap below `bytes`; 0: no limit. It counts from now: what the heap already
+ * holds stays, and the next memory asked of the heap is given after a full collection or not at all
+ * (LYR-RT0005). */
+LYR_RT_API void lyr_gc_set_heap_limit(size_t bytes);
 
 /* The collector's numbers — internal until the header is public to hosts:
  * the collections, young and full; every pause's length, from the stop's request to the
