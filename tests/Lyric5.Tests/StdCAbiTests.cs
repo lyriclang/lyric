@@ -20,8 +20,22 @@ public partial class StdCAbiTests
     [GeneratedRegex(@"^#define \w+ (lyr_\w+)$", RegexOptions.Multiline)]
     private static partial Regex MuslName();
 
+    [GeneratedRegex(@"^(?:pub |internal )?struct (\w+) \{\r?\n(.*?)^\}", RegexOptions.Multiline | RegexOptions.Singleline)]
+    private static partial Regex Struct();
+
+    [GeneratedRegex(@"^\s*(?:pub )?(?:var )?\w+: (\w+),", RegexOptions.Multiline)]
+    private static partial Regex Field();
+
+    /// <summary>The bytes of a struct of 64-bit fields, which has no padding; <c>null</c> where a field
+    /// is another: such a struct is not checked.</summary>
+    private static string? StructWidth(string body)
+    {
+        var fields = Field().Matches(body);
+        return fields.Count > 0 && fields.All(f => Width(f.Groups[1].Value) == "8") ? $"{fields.Count * 8}" : null;
+    }
+
     /// <summary>The bytes of a Lyric result as C holds it; <c>null</c> where none is checked —
-    /// nothing comes back, or a struct, which C returns as its own.</summary>
+    /// nothing comes back. A struct, which C returns as its own, is [StructWidth]'s.</summary>
     private static string? Width(string type) => type.Trim() switch
     {
         "void" or "never" => null,
@@ -56,15 +70,21 @@ public partial class StdCAbiTests
         var unit = new StringBuilder("#include \"lyr/lyr.h\"\n#include <math.h>\n\n");
         var checkedCount = 0;
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "stdlib5"), "*.lyr", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-            foreach (Match m in Declaration().Matches(File.ReadAllText(file)))
+        {
+            var text = File.ReadAllText(file);
+            var structs = Struct().Matches(text).ToDictionary(s => s.Groups[1].Value, s => s.Groups[2].Value);
+            foreach (Match m in Declaration().Matches(text))
             {
                 var (name, parameters, result, symbol) = (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value);
                 // musl's functions under the runtime's prefix are declared in its own directory only
-                if (musl.Contains(symbol) || Width(result.Length == 0 ? "void" : result) is not { } width) continue;
+                var type = result.Length == 0 ? "void" : result.Trim();
+                var width = structs.TryGetValue(type, out var body) ? StructWidth(body) : Width(type);
+                if (musl.Contains(symbol) || width is null) continue;
                 var zeros = string.Join(", ", Enumerable.Repeat("0", Arity(parameters)));
                 unit.Append($"_Static_assert(sizeof({symbol}({zeros})) == {width}, \"{symbol}: {Path.GetFileName(file)}'s {name} returns {result.Trim()}\");\n");
                 checkedCount++;
             }
+        }
         // every converted module holds such functions: far more than a handful are checked
         Assert.True(checkedCount > 100, $"only {checkedCount} functions checked");
 

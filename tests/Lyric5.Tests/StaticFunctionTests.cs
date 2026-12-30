@@ -59,22 +59,22 @@ public class StaticFunctionTests
     }
 
     [Fact]
-    public void The_header_names_what_other_units_reach_and_no_more()
+    public void The_header_names_no_function_and_each_unit_declares_what_its_own_text_names()
     {
         var result = Lowered();
         var units = CEmitter.EmitUnits(result.Ir!, result.Sources, TestCompiler.Stdlib);
 
-        Assert.DoesNotContain("lyr__app_main_helper", units.HeaderText);
-        Assert.DoesNotContain("lyr__app_main_label", units.HeaderText);
-        // the initializer lives in the entry unit and calls it
-        Assert.Contains("lyr__app_main_compute", units.HeaderText);
-        Assert.Contains("lyr__app_main_main", units.HeaderText);
-        Assert.Contains("lyr__app_main_Thing_name", units.HeaderText);
-        // a generic instance lives in a unit of its own and is called from the module's
-        Assert.Matches(@"lyr__app_main_twice\w*\(", units.HeaderText);
+        // a signature that changes must not change the header every unit reads
+        Assert.DoesNotContain("lyr__app_main_", units.HeaderText);
+        Assert.DoesNotContain("/* prototypes", units.HeaderText);
 
         var module = Assert.Single(units.Modules, m => m.Text.Contains("lyr__app_main_helper(")).Text;
         Assert.Contains("static int64_t lyr__app_main_helper(", module);
         Assert.DoesNotMatch(@"static [^\n(]*lyr__app_main_compute\(", module);
+
+        // the initializer lives in the entry unit and calls compute, which another unit defines: the entry unit declares it
+        Assert.Matches(@"(?m)^[^\n{]*lyr__app_main_compute\([^\n{]*\);$", units.EntryText);
+        // a generic instance lives in a unit of its own and the module's unit names it
+        Assert.Matches(@"(?m)^[^\n{]*lyr__app_main_twice\w*\([^\n{]*\);$", module);
     }
 }

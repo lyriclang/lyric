@@ -6,7 +6,7 @@ fn work(): Instant throws {
 }
 
 fn main(): int {
-    let d = ((Duration.ofSecs(2) + Duration.ofMinutes(1)) - Duration.ofMillis(5));
+    let d = ((Duration.ofSeconds(2) + Duration.ofMinutes(1)) - Duration.ofMillis(5));
     let a = Instant.now();
     let b = (a + d);
     let t = b.since(a).millis() + d.secs();

@@ -1126,7 +1126,8 @@ public sealed partial class TypeChecker
             met = false;
             _de.Report(new Diagnostic("LYR-SEM0028", Severity.Error, span,
                 $"type '{TypeFacts.Display(arg)}' does not satisfy constraint "
-                + $"'{TypeFacts.Display(wanted)}' on '{param.Name}'")
+                + $"'{TypeFacts.Display(wanted)}' on '{param.Name}'"
+                + (ReferenceEquals(iface, _plain) && RawFault(arg, declared: true) is { } why ? $": {why}" : ""))
             {
                 Labels = c.Span.File.IsValid ? [new LabeledSpan(c.Span, $"constraint on '{param.Name}' declared here")] : null,
             });
@@ -1148,6 +1149,7 @@ public sealed partial class TypeChecker
     {
         StackGuard.Check("checking a constraint");
         if (IsAtomicReference(arg, iface)) return true;
+        if (ReferenceEquals(iface, _plain)) return IsPlain(arg);
         // An associated type a constraint fixes is its answer in the instance asked for too (05 §8
         // rule 5): 'FromIterator<I.Item>' under 'I :: [Iterator<Item = T>]' is 'FromIterator<T>'.
         if (MentionsAssoc(wanted) && ReduceFixed(wanted) is var reduced && !LyrType.Equal(reduced, wanted))

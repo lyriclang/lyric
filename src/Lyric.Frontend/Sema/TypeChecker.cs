@@ -201,6 +201,7 @@ public sealed partial class TypeChecker
         _error = comp.FindModule(["std", "core"])?.Members.LookupLocal("Error") as TypeSymbol is { Kind: TypeSymbolKind.Interface } root ? root : null;
         _backtrace = comp.FindModule(["std", "core"])?.Members.LookupLocal("Backtrace") as TypeSymbol is { Kind: TypeSymbolKind.Struct } backtrace ? backtrace : null;
         _closeable = comp.FindModule(["std", "core"])?.Members.LookupLocal("Closeable") as TypeSymbol is { Kind: TypeSymbolKind.Interface } closeable ? closeable : null;
+        _plain = comp.FindModule(["std", "core"])?.Members.LookupLocal("Plain") as TypeSymbol is { Kind: TypeSymbolKind.Interface } plain ? plain : null;
         _identity = comp.FindModule(["std", "core"])?.Members.LookupLocal("Identity") as TypeSymbol is { Kind: TypeSymbolKind.Interface } identity ? identity : null;
         _cancelled = comp.FindModule(["std", "task"])?.Members.LookupLocal("Cancelled") as TypeSymbol is { Kind: TypeSymbolKind.Class } cancelled ? cancelled : null;
         _task = comp.FindModule(["std", "task"])?.Members.LookupLocal("Task") as TypeSymbol is { Kind: TypeSymbolKind.Class } task ? task : null;

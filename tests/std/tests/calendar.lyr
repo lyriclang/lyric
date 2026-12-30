@@ -181,7 +181,7 @@ fn aZoneIsAFixedOffsetInWholeMinutes(): void throws TimeError {
     assertEq((try Zone.fixed(Duration.ofMinutes(-330))).offset(), Duration.ofMinutes(-330));
     assertTrue(Zone.utc.offset() == Duration.ofNanos(0));
     for (bad in [
-        Duration.ofSecs(90),
+        Duration.ofSeconds(90),
         Duration.ofHours(24),
         Duration.ofHours(-24),
         Duration.ofMillis(1),

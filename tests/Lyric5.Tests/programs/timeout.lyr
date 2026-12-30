@@ -36,7 +36,7 @@ fn main(): void throws Error {
     let quiet = try withTimeout(Duration.ofMillis(200), () => 7);
     println(f"quiet {quiet}");
     let caller = spawn(() => {
-        let v = try withTimeout(Duration.ofSecs(30), () => try slow(20000));
+        let v = try withTimeout(Duration.ofSeconds(30), () => try slow(20000));
         println(f"caller got {v}");
     });
     try yieldNow();

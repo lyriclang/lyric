@@ -15,7 +15,6 @@
 #  include <unistd.h>
 #endif
 
-void lyr_gc_set_heap_limit(size_t bytes);
 
 static int started;
 static LyrConfig config;
