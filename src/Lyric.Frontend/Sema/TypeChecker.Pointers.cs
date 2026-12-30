@@ -51,9 +51,9 @@ public sealed partial class TypeChecker
             _de.Report("LYR-SEM0233", Severity.Error, span,
                 $"{operation} holds to what the compiler cannot see — that the memory is there and of its type: "
                 + "write it in an 'unsafe { … }' block");
-        if (!MentionsTypeParam(moved) && CFault(moved, CSite.Field) is { } fault)
+        if (RawFault(moved) is { } fault)
             _de.Report("LYR-SEM0099", Severity.Error, span,
-                $"{operation} reaches into a '{TypeFacts.Display(moved)}', which C does not hold — {fault}");
+                $"{operation} reaches into a '{TypeFacts.Display(moved)}', which raw memory does not hold — {fault}");
     }
 
     /// <summary>The marks that stand as a call's argument, where one without a pointer to take
@@ -91,9 +91,13 @@ public sealed partial class TypeChecker
         var operand = CheckExpr(mark.Operand, scope, open ? null : element);
         if (operand.IsError || PointerTypes.Definition(_comp, writes) is not { } definition) return LyrType.Error;
         _result.MarkAddress(mark);
-        if (!MentionsTypeParam(operand) && CFault(operand, CSite.Field) is { } fault)
+        // a pointer at 'void' says nothing of what lies there, and is how C takes bytes: what it is
+        // handed is then what C holds
+        var bytes = element is PrimitiveType { Kind: PrimitiveKind.Void };
+        if (!MentionsTypeParam(operand) && (bytes ? CFault(operand, CSite.Field) : RawFault(operand)) is { } fault)
             _de.Report("LYR-SEM0099", Severity.Error, mark.Span,
-                $"'&' gives the address of a '{TypeFacts.Display(operand)}', which C does not hold — {fault}");
+                $"'&' gives the address of a '{TypeFacts.Display(operand)}', which "
+                + $"{(bytes ? "C" : "raw memory")} does not hold — {fault}");
         // one outside a call's arguments stands in an 'unsafe' block, or the parser refused it
         if (!_argumentMarks.Contains(mark)) AddressInUnsafe(mark.Span);
         return new GenericInstance(definition, [operand]);

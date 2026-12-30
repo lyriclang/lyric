@@ -128,12 +128,12 @@ public sealed partial class TypeChecker
             case PrimitiveType:
                 return null;
             case GenericInstance g when PointerTypes.IsPointer(g.Definition):
-                return null;
+                return std ? null : PointeeFault(compilation, g);
             case NamedRef r when IsFfiType(compilation, r.Symbol, "CStr"):
                 return null;
             // an optional pointer is its address, 0 for none: one word, a field's as well
             case Optional { Inner: var inner } when IsFfiPointer(compilation, inner):
-                return null;
+                return !std && inner is GenericInstance address ? PointeeFault(compilation, address) : null;
             case Optional { Inner: FnType { IsC: true } }:
                 return null;
             case NamedRef r when IsOpaque(r):
@@ -160,6 +160,94 @@ public sealed partial class TypeChecker
                        + "which a function or a lambda that captures nothing becomes";
             default:
                 return table;
+        }
+    }
+
+    /// <summary>
+    /// Why a pointer does not cross into C for what it points at: C reads that memory by C's rules,
+    /// and only what C holds is laid out so that it may. <c>null</c> where it does. A pointer at
+    /// <c>void</c> or at a C type without content promises nothing about the memory, and a type
+    /// parameter is not yet a type.
+    /// </summary>
+    private static string? PointeeFault(Compilation compilation, GenericInstance pointer)
+    {
+        if (pointer.Arguments is not [var pointee] || MentionsTypeParam(pointee) || IsOpaque(pointee)
+            || pointee is PrimitiveType { Kind: PrimitiveKind.Void }
+            // an '@Layout' enum is C's integer, and an '@Layout(C)' interface is a C vtable
+            || pointee is NamedRef { Symbol: { Kind: TypeSymbolKind.Enum or TypeSymbolKind.Interface } named }
+            && LayoutOf(named) is not null)
+            return null;
+        return CFault(compilation, pointee, CSite.Field, std: false) is { } fault
+            ? $"it points at a '{TypeFacts.Display(pointee)}', and {fault}"
+            : null;
+    }
+
+    /// <summary>
+    /// Why raw memory does not hold a value of this type, <c>null</c> where it does. The collector
+    /// does not look into raw memory, so the one thing that may not lie there is a reference to what
+    /// it manages; the compiler's own layout is otherwise as good as C's, and only Lyric reads it.
+    /// What C reads is asked separately (<see cref="CFault(LyrType, CSite, bool)"/>).
+    /// </summary>
+    private string? RawFault(LyrType type, string path = "", HashSet<TypeSymbol>? within = null)
+    {
+        if (type.IsError || MentionsTypeParam(type) || IsFfiPointer(type)) return null;
+        var at = path.Length == 0 ? "it" : $"its '{path}'";
+        string Managed() => $"{at} is a '{TypeFacts.Display(type)}', which the collector manages";
+        string Under(string part) => path.Length == 0 ? part : $"{path}.{part}";
+        switch (type)
+        {
+            case PrimitiveType { Kind: PrimitiveKind.String }:
+                return Managed();
+            case PrimitiveType { Kind: PrimitiveKind.Void }:
+                return "'void' has no value";
+            case PrimitiveType or FnType { IsC: true }:
+                return null;
+            case NamedRef r when IsOpaque(r):
+                return $"'{r.Symbol.Name}' is a C type without content: nothing holds a value of it, "
+                       + "it has no size and no fields";
+            case Optional { Inner: var held }:
+                return RawFault(held, path, within);
+            case InlineArrayOf ia:
+                return RawFault(ia.Element, path, within);
+            case TupleOf tuple:
+                for (var i = 0; i < tuple.Elements.Length; i++)
+                    if (RawFault(tuple.Elements[i], Under($"{i}"), within) is { } fault) return fault;
+                return null;
+        }
+
+        if (TypeFacts.SymbolOf(type) is not { Kind: TypeSymbolKind.Struct or TypeSymbolKind.Enum } symbol)
+            return Managed();
+        within ??= new HashSet<TypeSymbol>(ReferenceEqualityComparer.Instance);
+        // a type that holds itself by value is refused where it is declared
+        if (!within.Add(symbol)) return null;
+        foreach (var (part, held) in NamedParts(symbol, type))
+            if (RawFault(held, Under(part), within) is { } fault) return fault;
+        within.Remove(symbol);
+        return null;
+    }
+
+    /// <summary>What a value of a struct or an enum holds, each with the name a message writes: a
+    /// field, or a variant and its field.</summary>
+    private IEnumerable<(string Name, LyrType Type)> NamedParts(TypeSymbol symbol, LyrType instance)
+    {
+        var subst = instance is GenericInstance gi ? SubstMap(gi) : EmptySubst;
+        LyrType Of(LyrType t) => instance is GenericInstance ? Substitute(t, subst) : t;
+        switch (symbol.Declaration)
+        {
+            case StructDecl:
+                foreach (var field in symbol.Members.Symbols.OfType<FieldSymbol>())
+                    yield return (field.Name, Of(FieldType(field)));
+                break;
+            case EnumDecl e:
+                foreach (var variant in e.Variants)
+                {
+                    var tuple = variant.TupleFields ?? [];
+                    for (var i = 0; i < tuple.Length; i++)
+                        yield return ($"{variant.Name}.{i}", Of(ResolveType(tuple[i], symbol.Members)));
+                    foreach (var field in variant.StructFields ?? [])
+                        yield return ($"{variant.Name}.{field.Name}", Of(ResolveType(field.Type, symbol.Members)));
+                }
+                break;
         }
     }
 

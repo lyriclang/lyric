@@ -418,10 +418,14 @@ lifetimes:
 
 - **`Ptr.of(&place)`**: takes a pointer to a mutable local `var`, a `var` struct field, or an array
   element `&xs[i]` (must not outlive the storage).
-- **`p.read()` / `p.write(v)`**: loads or stores a C-compatible `T` at `p`. `Ptr.of`, `read`, `write` and `alloc`
-  take only what C holds (`LYR-SEM0099`). In a generic function the type is checked at each instance, and there only a
-  type that holds a reference is refused — a class, a `string`, an array, or a struct, enum or tuple with one inside: the
-  collector does not look into C's memory, and would free what it refers to. The error names the call that chose the type.
+- **`p.read()` / `p.write(v)`**, **`p[i]`**: load or store a `T` at `p`. Raw memory holds any value that refers to nothing
+  the collector manages: numbers, `bool`, `char`, pointers, and structs, enums with or without a payload, tuples,
+  optionals and inline arrays of those, in the layout Lyric gives them — no `@Layout(C)` needed. A class, a `string`,
+  an array, a view, an interface value or a closure anywhere in it is refused (`LYR-SEM0099`), since the collector does
+  not look there and would free what it refers to; a generic function is checked at each instance.
+- **What C reads is another question.** A pointer handed to C — a parameter, a result, a `@Layout(C)` struct's field —
+  has to point at what C holds: `*mut Plain` of a struct without `@Layout(C)` does not cross, though Lyric reads and
+  writes through it. `cast<void>()` hands the bytes over on purpose.
 - **`p.offset(n)` / `p.cast<U>()`**: advances by `n` elements of `T`, or reinterprets as `Ptr<U>`.
 - **`p.address()` / `Ptr<T>.fromAddress(addr)`**: converts to/from a raw `uint` address (`address()`
   is safe; `fromAddress` is `unsafe`).
