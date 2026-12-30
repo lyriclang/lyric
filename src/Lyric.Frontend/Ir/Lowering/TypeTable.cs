@@ -172,14 +172,8 @@ internal sealed partial class TypeTable
         ExtensionOwnerOf(FunctionSymbol symbol)
     {
         if (Compilation is not { } comp) return null;
-        foreach (var block in comp.Extensions.Blocks)
-        {
-            if (block.Target is not { } target) continue;
-            foreach (var method in block.Methods)
-                if (ReferenceEquals(method, symbol))
-                    return (block.Module, target.Name, target, block.Decl.Target);
-        }
-        return null;
+        return comp.Extensions.BlockOf(symbol) is { Target: { } target } block
+            ? (block.Module, target.Name, target, block.Decl.Target) : null;
     }
 
     /// <summary>The block a method was declared in, or <c>null</c> for an ordinary function.</summary>
@@ -191,11 +185,10 @@ internal sealed partial class TypeTable
     {
         if (target.Members.LookupLocal(member) is GlobalSymbol own) return own;
         if (Compilation is not { } comp) return null;
-        foreach (var block in comp.Extensions.Blocks)
+        foreach (var block in comp.Extensions.On(target))
             // A generic block's too: one per instance, the read binds the block's parameters
             // (GlobalTable.FoldedOf). A type holds one constant of a name (05 §6 rule 2).
-            if (ReferenceEquals(block.Target, target)
-                && block.MethodScope.LookupLocal(member) is GlobalSymbol added)
+            if (block.MethodScope.LookupLocal(member) is GlobalSymbol added)
                 return added;
         return null;
     }
@@ -205,11 +198,8 @@ internal sealed partial class TypeTable
     public FunctionSymbol? ExtensionMethod(TypeSymbol target, string member)
     {
         if (Compilation is not { } comp) return null;
-        foreach (var block in comp.Extensions.Blocks)
-        {
-            if (!ReferenceEquals(block.Target, target)) continue;
+        foreach (var block in comp.Extensions.On(target))
             if (block.MethodScope.LookupLocal(member) is FunctionSymbol found) return found;
-        }
         return null;
     }
 
@@ -241,8 +231,7 @@ internal sealed partial class TypeTable
     {
         IEnumerable<TypeSymbol> declared = Conformance.DeclaredInterfaces(concrete, _binding);
         if (Compilation is { } comp)
-            declared = declared.Concat(comp.Extensions.Blocks
-                .Where(b => ReferenceEquals(b.Target, concrete))
+            declared = declared.Concat(comp.Extensions.On(concrete)
                 .SelectMany(b => b.Decl.Interfaces)
                 .Select(n => Conformance.InterfaceOf(n, _binding)).OfType<TypeSymbol>()
                 .SelectMany(i => Conformance.WithParents(i, _binding)));
@@ -282,12 +271,9 @@ internal sealed partial class TypeTable
             if (ReferenceEquals(Conformance.InterfaceOf(node, _binding), iface)) count++;
 
         if (Compilation is { } comp)
-            foreach (var block in comp.Extensions.Blocks)
-            {
-                if (!ReferenceEquals(block.Target, ts)) continue;
+            foreach (var block in comp.Extensions.On(ts))
                 foreach (var node in block.Decl.Interfaces)
                     if (ReferenceEquals(Conformance.InterfaceOf(node, _binding), iface)) count++;
-            }
 
         return count > 1;
     }
@@ -544,10 +530,9 @@ internal sealed partial class TypeTable
             foreach (var n in declared)
                 if (MatchNode(n) is { } found) return found;
             if (Compilation is { } comp)
-                foreach (var block in comp.Extensions.Blocks)
-                    if (ReferenceEquals(block.Target, symbol))
-                        foreach (var n in block.Decl.Interfaces)
-                            if (MatchNode(n) is { } found) return found;
+                foreach (var block in comp.Extensions.On(symbol))
+                    foreach (var n in block.Decl.Interfaces)
+                        if (MatchNode(n) is { } found) return found;
             return null;
         }
 
@@ -620,12 +605,14 @@ internal sealed partial class TypeTable
 
     /// <summary>The generic instance behind a TypeId, or <c>null</c> when the type is not generic. The
     /// impl table needs it to record the method of the instance rather than of the definition.</summary>
-    public GenericInstance? InstanceOf(TypeId id)
+    public GenericInstance? InstanceOf(TypeId id) => _instanceOf.GetValueOrDefault(id.Value);
+
+    private readonly Dictionary<int, GenericInstance> _instanceOf = [];
+
+    private void Remember(TypeSymbol symbol, TypeId id, LyrType[] arguments)
     {
-        foreach (var entry in _instanceSymbols)
-            if (entry.Id.Value == id.Value && entry.Arguments.Length > 0)
-                return new GenericInstance(entry.Symbol, entry.Arguments);
-        return null;
+        _instanceSymbols.Add((symbol, id, arguments));
+        if (arguments.Length > 0) _instanceOf.TryAdd(id.Value, new GenericInstance(symbol, arguments));
     }
 
     public bool IsInterface(TypeId id) => _defs[id.Value].IsInterface;
@@ -754,7 +741,7 @@ internal sealed partial class TypeTable
                 {
                     var id = InternInterface(symbol, instanceName);
                     _instances[key] = id;
-                    _instanceSymbols.Add((symbol, id, typeArguments.ToArray()));
+                    Remember(symbol, id, typeArguments.ToArray());
                     return id;
                 }
 
@@ -847,7 +834,7 @@ internal sealed partial class TypeTable
         // Lower(field) needs only the id, not the layout.
         var id = new TypeId(_defs.Count);
         if (registry is null) _assigned[symbol] = id;
-        else { registry[key ?? name] = id; _instanceSymbols.Add((symbol, id, instanceArguments ?? [])); }
+        else { registry[key ?? name] = id; Remember(symbol, id, instanceArguments ?? []); }
         _defs.Add(default);
 
         try
@@ -935,7 +922,7 @@ internal sealed partial class TypeTable
         // recursion comes back through the instance name rather than through the symbol.
         var id = new TypeId(_defs.Count);
         if (registry is null) _assigned[symbol] = id;
-        else { registry[key ?? name] = id; _instanceSymbols.Add((symbol, id, instanceArguments ?? [])); }
+        else { registry[key ?? name] = id; Remember(symbol, id, instanceArguments ?? []); }
         _defs.Add(default);
         _variantNames[id.Value] = decl.Variants.Select(v => v.Name).ToArray();
 
@@ -1643,7 +1630,7 @@ internal sealed partial class TypeTable
             _ => [],
         };
         return nodes
-            .Concat(Compilation.Extensions.Blocks.Where(b => ReferenceEquals(b.Target, ts)).SelectMany(b => b.Decl.Interfaces))
+            .Concat(Compilation.Extensions.On(ts).SelectMany(b => b.Decl.Interfaces))
             .SelectMany(n => Conformance.InterfaceOf(n, _binding) is { } i
                 ? Conformance.WithParents(i, _binding) : Enumerable.Empty<TypeSymbol>());
     }

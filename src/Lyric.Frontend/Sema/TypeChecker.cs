@@ -348,11 +348,21 @@ public sealed partial class TypeChecker
     /// pushed on encounter and popped when leaving their <see cref="Block"/>.</summary>
     private readonly List<ModuleSymbol> _activeLocalImports = [];
 
-    private bool Reaches(ExtensionBlock block) =>
-        _comp.Reaches(_currentModule, block, _activeLocalImports.Count > 0 ? _activeLocalImports : null);
+    private bool Reaches(ExtensionBlock block) => block.Decl.Interfaces.Length > 0 || Sees(block.Module);
 
-    private bool Reaches(ExtensionMethod method) =>
-        _comp.Reaches(_currentModule, method, _activeLocalImports.Count > 0 ? _activeLocalImports : null);
+    // whether the module being checked sees another through its own imports: the same few are asked of over and
+    // over, and each time the imports' paths are resolved. As long as this checker: an edit is checked by a new one.
+    private readonly Dictionary<(ModuleSymbol From, ModuleSymbol To), bool> _sees = [];
+
+    private bool Sees(ModuleSymbol to)
+    {
+        if (_currentModule is not { } from) return true;
+        if (_activeLocalImports.Count > 0) return _comp.Sees(from, to, localImports: _activeLocalImports);
+        if (!_sees.TryGetValue((from, to), out var sees)) _sees[(from, to)] = sees = _comp.Sees(from, to);
+        return sees;
+    }
+
+    private bool Reaches(ExtensionMethod method) => method.InConformanceBlock || Sees(method.Module);
 
     public TypeResult Check()
     {
@@ -487,7 +497,7 @@ public sealed partial class TypeChecker
                         => (c.Members.OfType<StaticBindingDecl>(), t.Members),
                     EnumDecl e when module.Members.LookupLocal(e.Name) is TypeSymbol { Generics.Length: > 0 } t
                         => (e.Statics, t.Members),
-                    ExtendDecl { Generics.Length: > 0 } x when _comp.Extensions.Blocks.FirstOrDefault(b => ReferenceEquals(b.Decl, x)) is { } block
+                    ExtendDecl { Generics.Length: > 0 } x when _comp.Extensions.Of(x) is { } block
                         => (x.Statics, block.MethodScope),
                     _ => ([], null),
                 };
@@ -518,7 +528,7 @@ public sealed partial class TypeChecker
                 case InterfaceDecl i when module.Members.LookupLocal(i.Name) is TypeSymbol iface:
                     foreach (var sb in i.Statics) CheckInterfaceStatic(sb, iface);
                     continue;
-                case ExtendDecl x when _comp.Extensions.Blocks.FirstOrDefault(b => ReferenceEquals(b.Decl, x)) is { } block:
+                case ExtendDecl x when _comp.Extensions.Of(x) is { } block:
                     foreach (var sb in x.Statics) CheckBlockStatic(sb, block);
                     continue;
             }

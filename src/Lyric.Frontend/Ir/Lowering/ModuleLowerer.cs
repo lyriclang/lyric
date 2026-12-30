@@ -1174,6 +1174,8 @@ public static class ModuleLowerer
         // Every table of such a type is built, not the one of the interface alone — the pruning keeps
         // them all, and an upcast or a type test reaches them.
         var held = typeTable.Lifted.Select(l => l.Concrete).ToHashSet();
+        var any = compilation.FindModule(["std", "core"])?.Members.LookupLocal("Any");
+        var inOrder = interfaces.OrderBy(t => t.Id.Value).ToList();
 
         foreach (var (type, typeId) in interned
                      .Where(t => t.Symbol.Kind is TypeSymbolKind.Class or TypeSymbolKind.Struct
@@ -1181,7 +1183,7 @@ public static class ModuleLowerer
                      .OrderBy(t => t.Id.Value))
         {
             CompilerPosition.Check();
-            foreach (var (iface, ifaceId) in interfaces.OrderBy(t => t.Id.Value))
+            foreach (var (iface, ifaceId) in inOrder)
             {
                 // Conformance may be declared OR come from an 'extend T :: [I]'. The vtable row is the
                 // same; which of the two established it is no longer distinguishable at runtime.
@@ -1196,7 +1198,7 @@ public static class ModuleLowerer
                     .ToList();
                 // 'Any' is conformed to by every struct, class and enum, undeclared:
                 // its row is the descriptor alone.
-                var isAny = ReferenceEquals(iface, compilation.FindModule(["std", "core"])?.Members.LookupLocal("Any"));
+                var isAny = ReferenceEquals(iface, any);
                 // A table with methods asks for their instances: one nothing dispatches through
                 // would ask for what no code calls. 'Any' and a table without a method ask for none.
                 if (!isAny && !held.Contains(typeId) && typeTable.MethodSlotsOf(ifaceId).Length > 0) continue;
@@ -1347,10 +1349,9 @@ public static class ModuleLowerer
         // names, or reaches as a parent — 'extend int :: [Display]' —, the slot's method from any
         // block on it, else the interface's default: 'showTo' left to 'Display'. And 'Any', which
         // every built-in is undeclared: its row is the descriptor alone.
-        var any = compilation.FindModule(["std", "core"])?.Members.LookupLocal("Any");
         foreach (var (builtin, _, boxId) in typeTable.BuiltinBoxes)
         {
-            var onBuiltin = compilation.Extensions.Blocks.Where(b => ReferenceEquals(b.Target, builtin)).ToList();
+            var onBuiltin = compilation.Extensions.On(builtin).ToList();
             foreach (var (iface, ifaceId) in interfaces.OrderBy(t => t.Id.Value))
             {
                 var reaches = ReferenceEquals(iface, any) || onBuiltin.Any(b => b.Decl.Interfaces.Any(node =>
@@ -1545,13 +1546,10 @@ public static class ModuleLowerer
             if (ReferenceEquals(Conformance.InterfaceOf(node, binding), iface))
                 sites.Add(new ConformanceSite(node, null));
 
-        foreach (var block in compilation.Extensions.Blocks)
-        {
-            if (!ReferenceEquals(block.Target, type)) continue;
+        foreach (var block in compilation.Extensions.On(type))
             foreach (var node in block.Decl.Interfaces)
                 if (ReferenceEquals(Conformance.InterfaceOf(node, binding), iface))
                     sites.Add(new ConformanceSite(node, block));
-        }
         return sites;
     }
 
@@ -1696,16 +1694,13 @@ public static class ModuleLowerer
         TypeSymbol iface, BindingResult binding)
     {
         var found = new List<ExtensionBlock>();
-        foreach (var block in compilation.Extensions.Blocks)
-        {
-            if (!ReferenceEquals(block.Target, type)) continue;
+        foreach (var block in compilation.Extensions.On(type))
             foreach (var node in block.Decl.Interfaces)
                 if (ReferenceEquals(Conformance.InterfaceOf(node, binding), iface))
                 {
                     found.Add(block);
                     break;
                 }
-        }
         return found;
     }
 

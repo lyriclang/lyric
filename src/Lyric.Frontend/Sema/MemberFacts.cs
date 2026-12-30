@@ -154,9 +154,8 @@ public static class MemberFacts
     {
         foreach (var iface in Conformance.DeclaredInterfaces(type, binding)) yield return iface;
 
-        foreach (var block in compilation.Extensions.Blocks)
+        foreach (var block in compilation.Extensions.On(type))
         {
-            if (!ReferenceEquals(block.Target, type)) continue;
             if (!compilation.Reaches(from, block, localImports)) continue;
 
             foreach (var node in block.Decl.Interfaces)

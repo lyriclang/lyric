@@ -39,6 +39,8 @@ public class TimingsTests
         Assert.DoesNotContain("link", phases);
         Assert.Matches(@"\n  modules checked: [1-9]\d*\n", error);
         Assert.Contains("app.util", error);
+        // the clock's whole, and the processor time beside it
+        Assert.Matches(@"\n  total +\d+\.\d\ds\n  cpu +\d+\.\d\ds\n", error);
     }
 
     [Fact]

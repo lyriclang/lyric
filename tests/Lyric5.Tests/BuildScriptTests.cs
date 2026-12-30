@@ -312,6 +312,19 @@ public class BuildScriptTests
         Assert.Contains("warning[LYR-BLD0003]: app's build.lyr: the schema is old", error);
     }
 
+    /// <summary>The scripts are the package's and not a program's: a check of several programs asks them once, and says once what they warn of.</summary>
+    [Fact]
+    public void A_check_of_several_programs_asks_the_script_once()
+    {
+        const string script = "import std.build;\n\nfn main(): void {\n    build.warn(\"the schema is old\");\n}\n";
+        const string main = "fn main(): void {\n}\n";
+        var dir = Package(("lyric.toml", AppManifest + "\n[[bin]]\nname = \"other\"\nentry = \"src/other.lyr\"\n"),
+            ("build.lyr", script), ("src/main.lyr", main), ("src/other.lyr", main));
+        var (exit, _, error) = Run("check", "-C", dir);
+        Assert.Equal(0, exit);
+        Assert.Equal(2, error.Split("the schema is old").Length);
+    }
+
     /// <summary>A path as a Lyric string literal holds it: forward slashes, which every system
     /// takes, and no backslash to escape.</summary>
     private static string Slashed(string path) => path.Replace('\\', '/');

@@ -6758,8 +6758,7 @@ internal sealed partial class FunctionLowerer
     // of that type gets its tables, needed or not.
     private bool AnswersSeveral(TypeSymbol owner, string member) =>
         _typeTable.Compilation is { } compilation
-        && compilation.Extensions.Blocks.Count(block => ReferenceEquals(block.Target, owner)
-               && block.MethodScope.LookupLocal(member) is FunctionSymbol)
+        && compilation.Extensions.On(owner).Count(block => block.MethodScope.LookupLocal(member) is FunctionSymbol)
            + (owner.Members.LookupLocal(member) is FunctionSymbol ? 1 : 0) > 1;
 
     /// <summary>The instance of <paramref name="iface"/> the receiver's constraint names, in this
@@ -6928,9 +6927,9 @@ internal sealed partial class FunctionLowerer
             || (TypeFacts.SymbolOf(concrete) ?? _typeTable.BuiltinSymbolOf(concrete)) is not { } owner)
             return null;
         LyrType? instance = null;
-        foreach (var block in compilation.Extensions.Blocks)
+        foreach (var block in compilation.Extensions.On(owner))
         {
-            if (!ReferenceEquals(block.Target, owner) || block.Generics.Length == 0
+            if (block.Generics.Length == 0
                 || block.MethodScope.LookupLocal(member.Member) is not FunctionSymbol method) continue;
             instance ??= ConstraintInstance(member, iface, member.Span);
             if (instance is null) return null;

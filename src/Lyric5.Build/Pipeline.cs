@@ -987,7 +987,8 @@ public static class Pipeline
 
         using var held = OutLock.Take(first.OutDir, error);
         if (CCompiler.Locate() is { } compiler)
-            foreach (var program in programs)
+            // the scripts are the packages', and the programs of one graph have the same: whether they are fresh is read once
+            foreach (var program in programs.DistinctBy(p => p.Graph))
             {
                 var (ran, directives) = BuildScripts.Run(program, target, profile, compiler, version, error);
                 if (directives is null) return ran;

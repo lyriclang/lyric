@@ -38,8 +38,8 @@ public sealed partial class TypeChecker
         // A blanket block's members reach the type where its constraints admit it —
         // BEHIND the type's own, as the lookup asks them: a kind of their own here, because one
         // the type has a member for is hidden, not a collision.
-        foreach (var block in _comp.Extensions.Blocks)
-            if (block.IsBlanketTarget && BlockSubstitution(block, SelfType(ts)) is not null
+        foreach (var block in _comp.Extensions.Blanket)
+            if (BlockSubstitution(block, SelfType(ts)) is not null
                 // A conformance it gives that the type declares itself is the coherence check's
                 // (SEM0133), not a second report about its methods.
                 && !block.Decl.Interfaces.Any(node => Conformance.InterfaceOf(node, _binding) is { } given

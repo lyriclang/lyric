@@ -14,16 +14,55 @@ public sealed class ExtensionRegistry
     private readonly List<ExtensionBlock> _blocks = new();
     private readonly Dictionary<TypeSymbol, List<ExtensionMethod>> _byTarget = new(ReferenceEqualityComparer.Instance);
 
-    public IReadOnlyList<ExtensionBlock> Blocks => _blocks;
+    public IReadOnlyList<ExtensionBlock> Blocks => Handed(_blocks);
+
+    // the blocks by what they stand on, each list in the order of Blocks. A list that was handed out is not changed:
+    // a block that leaves makes a new one, so a walk may take back what it stands at.
+    private readonly Dictionary<TypeSymbol, List<ExtensionBlock>> _onType = new(ReferenceEqualityComparer.Instance);
+    private List<ExtensionBlock> _blanket = [];
+    private List<ExtensionBlock> _wide = [];
+
+    /// <summary>The blocks whose <see cref="ExtensionBlock.Target"/> is this type, in the order of
+    /// <see cref="Blocks"/>. Every type writes blocks of its own, so a question about one type goes here
+    /// and not through all of them.</summary>
+    public IReadOnlyList<ExtensionBlock> On(TypeSymbol type) => _onType.TryGetValue(type, out var list) ? Handed(list) : [];
+
+    private readonly Dictionary<ExtendDecl, ExtensionBlock> _ofDecl = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The block a declaration wrote, <c>null</c> where none stands for it (any more).</summary>
+    public ExtensionBlock? Of(ExtendDecl declaration) => _ofDecl.GetValueOrDefault(declaration);
+
+    /// <summary>The blocks on their own type parameter (<see cref="ExtensionBlock.IsBlanketTarget"/>), in the
+    /// order of <see cref="Blocks"/>.</summary>
+    public IReadOnlyList<ExtensionBlock> Blanket => Handed(_blanket);
+
+    /// <summary>The blocks on no declared type: the blanket ones, those on a shape, those on a
+    /// built-in — <c>Slice</c> and <c>Coroutine</c> among them. In the order of <see cref="Blocks"/>.</summary>
+    public IReadOnlyList<ExtensionBlock> OnNoDeclaredType => Handed(_wide);
+
+    /// <summary>What a list of blocks is handed out as. Only a test sets it, to count the blocks a question
+    /// visits.</summary>
+    public Func<IReadOnlyList<ExtensionBlock>, IReadOnlyList<ExtensionBlock>>? Watch { get; set; }
+
+    private IReadOnlyList<ExtensionBlock> Handed(List<ExtensionBlock> list) => Watch is { } watch ? watch(list) : list;
 
     public void Add(ExtensionBlock block) => _blocks.Add(block);
 
     /// <summary>Takes a block back as if never declared: an implicit synthesis (the unasked
-    /// <c>Debug</c>) whose body does not check. The index is rebuilt, so no lookup finds it.</summary>
+    /// <c>Debug</c>) whose body does not check. It leaves the index too, so no lookup finds it.</summary>
     public void Withdraw(ExtensionBlock block)
     {
-        if (_blocks.Remove(block)) _withdrawn.Add(block);
-        BuildIndex();
+        if (!_blocks.Remove(block)) return;
+        _withdrawn.Add(block);
+        // only this block leaves: a large program takes back many, and to build the index anew for each is a square
+        foreach (var method in block.Methods) _blockOf.Remove(method);
+        _ofDecl.Remove(block.Decl);
+        List<ExtensionBlock> Without(List<ExtensionBlock> list) => [.. list.Where(b => !ReferenceEquals(b, block))];
+        if (block.IsBlanketTarget) _blanket = Without(_blanket);
+        if (IsWide(block)) _wide = Without(_wide);
+        if (block.Target is not { } target) return;
+        if (_onType.TryGetValue(target, out var on)) _onType[target] = Without(on);
+        if (_byTarget.TryGetValue(target, out var methods)) _byTarget[target] = [.. methods.Where(m => !ReferenceEquals(m.Block, block))];
     }
 
     // the implicit blocks taken back, which a check of their module tries again: what held them back may be gone
@@ -70,16 +109,28 @@ public sealed class ExtensionRegistry
     {
         _byTarget.Clear();
         _blockOf.Clear();
+        _onType.Clear();
+        _ofDecl.Clear();
+        _blanket = [];
+        _wide = [];
         foreach (var b in _blocks)
         {
+            _ofDecl.TryAdd(b.Decl, b);
+            if (b.IsBlanketTarget) _blanket.Add(b);
+            if (IsWide(b)) _wide.Add(b);
             foreach (var m in b.Methods) _blockOf[m] = b;
             if (b.Target is null) continue;
             if (!_byTarget.TryGetValue(b.Target, out var list))
                 _byTarget[b.Target] = list = new();
+            if (!_onType.TryGetValue(b.Target, out var on))
+                _onType[b.Target] = on = new();
+            on.Add(b);
             foreach (var m in b.Methods)
                 list.Add(new ExtensionMethod(m, b.Module, b));
         }
     }
+
+    private static bool IsWide(ExtensionBlock block) => block.Target is null or { Kind: TypeSymbolKind.Builtin };
 
     /// <summary>All extension methods registered for <paramref name="target"/>
     /// (unfiltered; the caller checks visibility).</summary>

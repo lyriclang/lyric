@@ -133,7 +133,7 @@ public sealed class SemaRules
                     // An inherent block's methods, narrowed to their target; a conformance's are
                     // its interface's.
                     case ExtendDecl { Interfaces.Length: 0 } x
-                        when _comp.Extensions.Blocks.FirstOrDefault(b => ReferenceEquals(b.Decl, x)) is { } block:
+                        when _comp.Extensions.Of(x) is { } block:
                         foreach (var m in block.Methods)
                             if (m.Declaration is FunctionDecl md)
                                 Signature(md, Narrow(m.Visibility, block.Target?.Visibility ?? Visibility.Public));

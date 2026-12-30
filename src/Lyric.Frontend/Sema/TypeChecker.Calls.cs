@@ -154,7 +154,7 @@ public sealed partial class TypeChecker
     {
         var found = new List<OverloadCandidate>();
         if (!IsShape(receiver)) return found;
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.OnNoDeclaredType)
             if (IsShapeBlock(block) && Reaches(block)
                 && block.MethodScope.OverloadsLocal(member) is { Count: > 0 } named
                 && BlockSubstitution(block, receiver) is not null)

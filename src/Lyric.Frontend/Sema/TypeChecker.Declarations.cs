@@ -293,9 +293,9 @@ public sealed partial class TypeChecker
     private GlobalSymbol? StaticOf(TypeSymbol type, string name, bool seen = false)
     {
         if (type.Members.LookupLocal(name) is GlobalSymbol own) return own;
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.On(type))
         {
-            if (!ReferenceEquals(block.Target, type) || block.Decl.Generics.Length > 0) continue;
+            if (block.Decl.Generics.Length > 0) continue;
             if (seen && !Reaches(block)) continue;
             if (block.MethodScope.LookupLocal(name) is GlobalSymbol added) return added;
         }
@@ -306,9 +306,9 @@ public sealed partial class TypeChecker
     /// (one per instance of the block's parameters), with the block.</summary>
     private (ExtensionBlock Block, GlobalSymbol Constant)? GenericBlockStatic(TypeSymbol type, string name)
     {
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.On(type))
         {
-            if (!ReferenceEquals(block.Target, type) || block.Decl.Generics.Length == 0) continue;
+            if (block.Decl.Generics.Length == 0) continue;
             if (!Reaches(block)) continue;
             if (block.MethodScope.LookupLocal(name) is GlobalSymbol added) return (block, added);
         }
@@ -393,7 +393,7 @@ public sealed partial class TypeChecker
         var cachedCount = _comp.CachedExtensionCount;
         if (_debug is { } debug)
             foreach (var block in _comp.Extensions.Blocks.Skip(cachedCount).Where(b => b.IsImplicit && b.Target is not null && Checks(b.Module)).ToArray())
-                if (_comp.Extensions.Blocks.Any(other => !other.IsImplicit && ReferenceEquals(other.Target, block.Target)
+                if (_comp.Extensions.On(block.Target!).Any(other => !other.IsImplicit
                         && other.Decl.Interfaces.Any(node => ReferenceEquals(Conformance.InterfaceOf(node, _binding), debug))))
                     _comp.Extensions.Withdraw(block);
 
@@ -790,7 +790,7 @@ public sealed partial class TypeChecker
         if (!a.IsBlanketTarget && !b.IsBlanketTarget) return TypeFacts.CanMeet((aTarget, bTarget));
         var (blanket, shape) = a.IsBlanketTarget ? (a, bTarget) : (b, aTarget);
         if (BlockSubstitution(blanket, shape) is not null) return true;
-        foreach (var other in _comp.Extensions.Blocks)
+        foreach (var other in _comp.Extensions.OnNoDeclaredType)
             if (IsShapeBlock(other) && other.Decl.Interfaces.Length > 0
                 && BlockTargetType(other) is var named && TypeFacts.CanMeet((named, shape))
                 && BlockSubstitution(blanket, named) is not null)
@@ -1068,9 +1068,8 @@ public sealed partial class TypeChecker
     private bool ConformsTo(TypeSymbol ts, TypeSymbol iface)
     {
         if (Conformance.Implements(ts, iface, _binding)) return true;
-        foreach (var block in _comp.Extensions.Blocks)
+        foreach (var block in _comp.Extensions.On(ts))
         {
-            if (!ReferenceEquals(block.Target, ts)) continue;
             foreach (var node in block.Decl.Interfaces)
                 if (Conformance.InterfaceOf(node, _binding) is { } declared
                     && Conformance.WithParents(declared, _binding).Any(p => ReferenceEquals(p, iface)))
