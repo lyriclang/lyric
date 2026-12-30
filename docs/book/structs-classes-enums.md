@@ -322,3 +322,42 @@ fn main(): void {
 - `gc.setHeapLimit(bytes)` limits the collector's heap; `0` takes the limit away. The limit counts from the call on and the call does not fail: the next memory asked of the heap is given after a full collection, or the program ends with the panic `LYR-RT0005`. Stacks of tasks, memory a program manages itself and memory of C code do not count.
 
 With the collector `boehm` (`--gc boehm`) there are no young collections, the free room it already holds is used even above a limit set later, and `liveBytes` is what is not free rather than what the last collections found alive.
+
+### Weak references
+
+A cache or a list of those to be told should not be the reason an object lives on. `Weak<T>` refers to an object of a class without keeping it:
+
+```lyric
+import std.io { println };
+import std.gc { Weak };
+
+class Image {
+    name: string,
+}
+
+fn main(): void {
+    let image = Image { name = "logo" };
+    let weak = Weak<Image>.new(image);
+    if (let alive = weak.get()) {
+        println(alive.name);
+    }
+    println(image.name);
+}
+```
+
+```output
+logo
+logo
+```
+
+`get()` gives the object, or `null` once the collector has freed it. Nothing is called at that moment; a map of weak references tidies itself with `retain`. When an object is freed is the collector's choice: it may stay a while, also over `gc.collect()`, because a word of a stack can look like a reference to it. Each collection looks at the weak references made since the last one and a full collection at all of them.
+
+### What nothing closed
+
+A file, a socket or a buffered writer is released by `close()`, best with `using let`. The compiler warns where it can see that nothing closes a value; where it cannot — the value was stored somewhere and forgotten —, a **debug build** says so when the collector frees the object:
+
+```text
+warning: an object of std.net.TcpStream was collected without close()
+```
+
+The warning comes at some collection after the object died, or not at all if the program ends first. A release build says nothing, and in neither does the collector close what was forgotten.

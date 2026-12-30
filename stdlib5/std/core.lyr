@@ -5597,6 +5597,12 @@ fn hashIdentityInto<T :: [Identity], H :: [Hasher]>(o: T, &h: H): void {
 /// Returns the address of an object, as a number.
 fn identityOf<T>(o: T): int;
 
+// The debug profile's warning about a Closeable object nothing closed (lyr/gc.h): the compiler
+// watches each one from its making until its close() is entered. A type that releases what it
+// holds without close() says so with closedCloseable.
+fn watchCloseable<T>(object: T): void;
+fn closedCloseable<T>(object: T): void;
+
 /// Returns a copy of an array with every element cloned; a synthesized `clone` calls it for an
 /// array field.
 fn cloneArray<T :: [Clone]>(xs: T[]): T[] {

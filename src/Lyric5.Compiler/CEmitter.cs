@@ -2282,7 +2282,10 @@ public sealed partial class CEmitter
         var (_, total) = Fields(def, 8);
         var words = new List<int>();
         var ambiguous = false;
-        ReferenceWords(def, 8, words, ref ambiguous);
+        // std.gc's Weak<T> does not keep its target: its field is no reference to the collector
+        // (lyr/gc.h).
+        if (!(def.Module == "std.gc" && def.Name.StartsWith("Weak<", StringComparison.Ordinal)))
+            ReferenceWords(def, 8, words, ref ambiguous);
         var qualified = def.Module.Length > 0 ? $"{def.Module}.{def.Name}" : def.Name;
         var text = qualified.Replace("\\", "\\\\").Replace("\"", "\\\"");
         var flags = ambiguous ? "LYR_DESC_HAS_REFS | LYR_DESC_CONSERVATIVE" : "LYR_DESC_HAS_REFS";

@@ -803,6 +803,15 @@ internal sealed partial class FunctionLowerer
 
         if (_decl!.Body is null) throw Bug("function has no body");
 
+        // close() entered: the object is no longer watched (the debug profile's warning).
+        if (_decl.Name == "close" && _decl.Parameters.Length == 0 && _thisSlot is { } self && _thisType is IrRefType watched
+            && IsWatchedCloseable(watched))
+        {
+            var receiver = _slots.NewTemp(watched);
+            _b.Emit(new LoadLocal(receiver, self, watched, _decl.Body.Span));
+            EmitCoreHook("closedCloseable", receiver, watched, _decl.Body.Span);
+        }
+
         // The function body is itself a scope with its own defers.
         if (LowerScope(_decl.Body))
         {
@@ -2161,6 +2170,21 @@ internal sealed partial class FunctionLowerer
         try { return LowerProtocolLoop(stmt, protocol, loopVar, cursor, cursorType); }
         finally { if (protocol.Close is not null) _defers.Pop(); }
     }
+
+    /// <summary>Whether an object of this class is watched until it is closed: a Closeable one,
+    /// where std.core has the hooks for it.</summary>
+    private bool IsWatchedCloseable(IrRefType type)
+    {
+        if (_typeTable.Compilation?.FindModule(["std", "core"])?.Members.LookupLocal("watchCloseable") is null) return false;
+        LyrType? concrete = _typeTable.InstanceOf(type.Type) is { } instance ? instance
+            : _typeTable.SymbolOfId(type.Type) is { Kind: TypeSymbolKind.Class } symbol ? new NamedRef(symbol)
+            : null;
+        return concrete is not null && InstanceIsCloseable(concrete);
+    }
+
+    private void EmitCoreHook(string hook, TempId argument, IrType type, Span span) =>
+        _b.Emit(new CallImport(null,
+            _imports.Intern(new IrImport($"std.core.{hook}", [type], new IrScalarType(IrScalar.Void))), [argument], span));
 
     /// <summary>Whether the concrete iterator of a generic loop is Closeable: a coroutine
     /// always is; everything else the sema answers at the instance.</summary>
@@ -5811,6 +5835,10 @@ internal sealed partial class FunctionLowerer
         for (var i = 0; i < layout.FieldNames.Length; i++)
             if (!layout.IsUnion || expr.Fields.Any(f => f.Name == layout.FieldNames[i]))
                 _b.Emit(new StoreField(dest, type, new FieldId(i), values[layout.FieldNames[i]], expr.Span));
+
+        // Behind the fields: one whose field's value threw was never made.
+        if (result is IrRefType made && IsWatchedCloseable(made))
+            EmitCoreHook("watchCloseable", dest, made, expr.Span);
 
         // Freshly built: this value belongs to nobody yet, and a copy when binding would be ballast.
         _fresh.Add(dest);

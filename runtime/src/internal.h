@@ -190,4 +190,9 @@ void lyr_gc_switch_end(void);                    /* on the stack that runs now: 
 void lyr_gc_record_pause(uint64_t ns, int young);
 size_t lyr_gc_live_bytes(void);
 
+/* gc_stats.c: the objects that were to be closed and died without it, counted by their type's
+ * name while a collector finds them, and said once the program runs again. */
+void lyr_gc_note_unclosed(const char *type);
+void lyr_gc_say_unclosed(void);
+
 #endif

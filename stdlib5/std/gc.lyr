@@ -1,5 +1,6 @@
 //! The garbage collector as a program sees it: its numbers ([stats]), a collection on demand
-//! ([collect]) and a limit on its heap ([setHeapLimit]).
+//! ([collect]), a limit on its heap ([setHeapLimit]) and references that do not keep their
+//! object ([Weak]).
 //!
 //! A program needs none of this to run. The collector starts collections by itself, and the heap
 //! grows as far as the machine gives memory.
@@ -22,6 +23,7 @@
 //! true
 //! ```
 import std.core { panic };
+import std.meta { isClass };
 import std.time { Duration };
 
 /// How long the program stood still for collections: every pause since the start.
@@ -122,3 +124,62 @@ pub fn setHeapLimit(bytes: int): void {
     }
     gcSetHeapLimit(bytes as uint);
 }
+
+/// A reference that does not keep its object: while something else refers to the object,
+/// [get] gives it, and once the collector has freed it, `null`. For caches and lists of those to
+/// be told, which should not be the reason an object lives on.
+///
+/// Only an object of a class can be referred to so. A struct is a value, and what refers to an
+/// interface value may not be what a program holds.
+///
+/// Nothing is called when the object dies: a program asks. When it dies is the collector's
+/// choice. An object nothing refers to may stay for a while, also over [collect], because a
+/// word of a stack can happen to look like a reference to it.
+///
+/// Each collection looks at the weak references made since the last one, a full one at all of
+/// them: a program with very many live ones pays for them there.
+///
+/// A `Weak<T>` crosses to another task where `T` does.
+///
+/// # Examples
+///
+/// ```lyric
+/// import std.io { println };
+/// import std.gc { Weak };
+///
+/// class Image {
+///     name: string,
+/// }
+///
+/// let image = Image { name = "logo" };
+/// let weak = Weak<Image>.new(image);
+/// if (let alive = weak.get()) {
+///     println(alive.name);
+/// }
+/// println(image.name);
+/// ```
+///
+/// ```output
+/// logo
+/// logo
+/// ```
+pub class Weak<T> {
+    target: ?T,
+
+    /// Creates a weak reference to `object`.
+    pub static fn new(object: T): Weak<T> {
+        comptime assert(isClass<T>(), "Weak<T> refers to an object of a class");
+        let weak = Weak<T> { target = object };
+        watchWeak(weak);
+        return weak;
+    }
+
+    /// The object, or `null` once the collector has freed it.
+    pub fn get(): ?T {
+        return weakTarget(this);
+    }
+}
+
+// The runtime's (lyr/gc.h): `target` is read and cleared through these alone.
+fn watchWeak<T>(weak: Weak<T>): void;
+fn weakTarget<T>(weak: Weak<T>): ?T;

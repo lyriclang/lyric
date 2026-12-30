@@ -27,7 +27,7 @@
 //! ```output
 //! 5
 //! ```
-import std.core { Hasher, Utf8Error, dataAddress, sliceAddress, variants };
+import std.core { Hasher, Utf8Error, closedCloseable, dataAddress, sliceAddress, variants };
 import std.task { stashForeign, takeForeign };
 import std.io { IoError };
 
@@ -428,7 +428,10 @@ pub class Library :: [Closeable] {
                 inner = null,
             };
         }
-        return Library { handle = handle, resident = true };
+        let library = Library { handle = handle, resident = true };
+        // kept for the whole run: close() is not owed
+        closedCloseable(library);
+        return library;
     }
 
     /// Returns the C function `name` of the library as a value of `F`, a C function's type

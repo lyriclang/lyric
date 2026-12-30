@@ -1095,6 +1095,101 @@ void lyr_weak_free(LyrWeak *weak) {
     free(weak);
 }
 
+/* --- weak objects ------------------------------------------------------------------------------ */
+
+/* std.gc's Weak<T> objects, their addresses in malloc memory, which the marking does not read. A
+ * weak object is as young as its target or younger, so one that lived through a collection holds
+ * a target that is old, or none: a young collection looks at the new ones alone. */
+typedef struct Addresses {
+    uintptr_t *at;
+    size_t count, capacity;
+} Addresses;
+
+static Addresses young_weaks, old_weaks;
+static atomic_uint_fast64_t weaks_examined;
+
+static bool append(Addresses *list, uintptr_t address) {
+    if (list->count == list->capacity) {
+        size_t capacity = list->capacity ? list->capacity * 2 : 64;
+        uintptr_t *grown = realloc(list->at, capacity * sizeof *grown);
+        if (grown == NULL) return false;
+        list->at = grown;
+        list->capacity = capacity;
+    }
+    list->at[list->count++] = address;
+    return true;
+}
+
+void lyr_gc_watch_weak(void *weak) {
+    lock();
+    bool kept = append(&young_weaks, (uintptr_t)weak);
+    unlock();
+    if (!kept) lyr_panic(LYR_RT_OUT_OF_MEMORY, "out of memory allocating a weak reference");
+}
+
+/* The collector clears the field with the world stopped, and a thread stops only at its polls
+ * and blocking calls: a value read is on the stack of the thread that read it, or was read as
+ * null. */
+void *lyr_gc_weak_target(const void *weak) { return ((void *const *)weak)[1]; }
+
+uint64_t lyr_gc_weaks_examined(void) { return atomic_load(&weaks_examined); }
+
+/* --- objects to be closed ----------------------------------------------------------------------- */
+
+/* The objects watched until they are closed (the debug profile's warning): a hash set of their
+ * addresses, in malloc memory. 0: a free slot; 1: one whose object left. */
+static uintptr_t *open_set;
+static size_t open_slots, open_used, open_objects;
+
+static size_t slot_of(uintptr_t address, size_t slots) {
+    return (size_t)((address / GRANULE) * UINT64_C(0x9E3779B97F4A7C15) >> 16) & (slots - 1);
+}
+
+/* Under the lock: room for one more, the gone slots dropped. */
+static bool open_room(void) {
+    if ((open_used + 1) * 4 < open_slots * 3) return true;
+    size_t slots = open_slots ? open_slots : 64;
+    while ((open_objects + 1) * 2 >= slots) slots *= 2;
+    uintptr_t *fresh = calloc(slots, sizeof *fresh);
+    if (fresh == NULL) return false;
+    for (size_t i = 0; i < open_slots; i++) {
+        if (open_set[i] <= 1) continue;
+        size_t s = slot_of(open_set[i], slots);
+        while (fresh[s] != 0) s = (s + 1) & (slots - 1);
+        fresh[s] = open_set[i];
+    }
+    free(open_set);
+    open_set = fresh;
+    open_slots = slots;
+    open_used = open_objects;
+    return true;
+}
+
+void lyr_gc_watch_close(void *object) {
+    lock();
+    if (open_room()) {  /* no memory: this one goes unwatched */
+        size_t s = slot_of((uintptr_t)object, open_slots);
+        while (open_set[s] > 1) s = (s + 1) & (open_slots - 1);
+        if (open_set[s] == 0) open_used++;
+        open_set[s] = (uintptr_t)object;
+        open_objects++;
+    }
+    unlock();
+}
+
+void lyr_gc_closed(void *object) {
+    lock();
+    if (open_slots != 0) {
+        for (size_t s = slot_of((uintptr_t)object, open_slots); open_set[s] != 0; s = (s + 1) & (open_slots - 1)) {
+            if (open_set[s] != (uintptr_t)object) continue;
+            open_set[s] = 1;
+            open_objects--;
+            break;
+        }
+    }
+    unlock();
+}
+
 /* --- coroutines --------------------------------------------------------------------------------- */
 
 /* The descriptor a coroutine is made with; lyr_coro_new puts its type's in place, which says
@@ -1851,6 +1946,46 @@ LYR_NO_SANITIZE static void clear_dead_weaks(void) {
     }
 }
 
+/* After marking: whether a weak object stays watched. One that died leaves; one whose target died
+ * is cleared and leaves. */
+LYR_NO_SANITIZE static bool weak_stays(uintptr_t weak) {
+    atomic_fetch_add_explicit(&weaks_examined, 1, memory_order_relaxed);
+    if (!bit(mark_bits, granule_of(weak))) return false;
+    uintptr_t *target = (uintptr_t *)weak + 1;
+    if (!in_heap(*target)) return *target != 0;
+    uintptr_t start = object_of(*target);
+    if (start == 0 || bit(mark_bits, granule_of(start))) return true;
+    *target = 0;
+    return false;
+}
+
+LYR_NO_SANITIZE static void clear_weak_objects(bool full) {
+    if (full) {
+        size_t kept = 0;
+        for (size_t i = 0; i < old_weaks.count; i++) {
+            if (weak_stays(old_weaks.at[i])) old_weaks.at[kept++] = old_weaks.at[i];
+        }
+        old_weaks.count = kept;
+    }
+    for (size_t i = 0; i < young_weaks.count; i++) {
+        if (weak_stays(young_weaks.at[i]) && !append(&old_weaks, young_weaks.at[i])) {
+            lyr_panic(LYR_RT_OUT_OF_MEMORY, "out of memory keeping the weak references");
+        }
+    }
+    young_weaks.count = 0;
+}
+
+/* After marking: the watched objects nothing refers to, not closed. Their headers are intact. */
+LYR_NO_SANITIZE static void note_dead_open(void) {
+    for (size_t i = 0; i < open_slots; i++) {
+        uintptr_t object = open_set[i];
+        if (object <= 1 || bit(mark_bits, granule_of(object))) continue;
+        lyr_gc_note_unclosed(((const LyrObj *)object)->desc->name);
+        open_set[i] = 1;
+        open_objects--;
+    }
+}
+
 /* After marking: every watched coroutine nobody references any more goes with its stack. Its
  * object is still intact — nothing has been reused — so the hook reads it; it allocates nothing. */
 LYR_NO_SANITIZE static void release_dead_coroutines(void) {
@@ -2156,6 +2291,8 @@ static void collect(Need need) {
 #endif
     if (full) clear_cards();
     clear_dead_weaks();
+    clear_weak_objects(full);
+    note_dead_open();
     release_dead_coroutines();
     free_dead_large();
     unsweep_blocks();
@@ -2186,6 +2323,7 @@ static void collect(Need need) {
     }
     give(&registry_lock);
     give(&collect_lock);
+    lyr_gc_say_unclosed();
 }
 
 /* --- safepoints and safe regions ------------------------------------------------------------- */
