@@ -28,14 +28,15 @@ public static partial class Program
         var start = Path.GetFullPath(values.GetValueOrDefault("-C") ?? Directory.GetCurrentDirectory());
         // zig cc reads a header for every target; clang for the host alone
         var ccOverride = values.GetValueOrDefault("--cc");
+        ProcessStartException? unstarted = null;
         var compiler = !string.IsNullOrWhiteSpace(ccOverride)
-            ? CCompiler.Locate(ccOverride)
-            : CCompiler.Locate(CCompilerKind.Zig) ?? CCompiler.Locate(CCompilerKind.Clang) ?? CCompiler.Locate();
+            ? CCompiler.Locate(ccOverride, LyricHome.Root, out unstarted)
+            : CCompiler.Locate(CCompilerKind.Zig) ?? CCompiler.Locate(CCompilerKind.Clang) ?? CCompiler.Locate(out unstarted);
         if (compiler is null)
         {
-            Say.Error(Console.Error, "LYR-BLD0001", !string.IsNullOrWhiteSpace(ccOverride)
+            Say.Error(Console.Error, "LYR-BLD0001", unstarted?.Message ?? (!string.IsNullOrWhiteSpace(ccOverride)
                 ? $"C compiler '{ccOverride}' was not found"
-                : "no C compiler: install zig, or set LYRIC_CC");
+                : "no C compiler: install zig, or set LYRIC_CC"));
             return 2;
         }
         try

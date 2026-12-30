@@ -1,3 +1,4 @@
+using Lyric5.Toolchain;
 using System.Text;
 
 namespace Lyric5.Build;
@@ -73,6 +74,10 @@ public static class NewPackage
             {
                 // the environment asks where it can; the flag insists
                 if (git == GitChoice.Yes) return (said, "--git asks for a repository, and no git was found");
+            }
+            catch (ProcessStartException unstarted)
+            {
+                if (git == GitChoice.Yes) return (said, $"--git asks for a repository, and {unstarted.Message}");
             }
         }
         said.Insert(0, $"created {(library ? "library" : "program")} package '{name}' in {dir}");

@@ -709,6 +709,10 @@ public sealed partial class TypeChecker
         // into its interface in a box as a built-in's does (05 §13 rule 6).
         if (IsShape(from))
             return Satisfies(from, target, to);
+        // A coroutine's shape is what it yields and returns (rule 6): a block gives it the interface.
+        // What it is built in is left out, those conformances having no table to box into.
+        if (from is CoroutineOf && BlockConforms(from, target, to, shapes: true))
+            return true;
 
         // A type parameter satisfies what its constraints demand. It has no symbol of its own, so it
         // stands here beside rather than inside SymbolOf.
