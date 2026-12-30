@@ -302,6 +302,61 @@ public class FloatPermitTests
         Assert.Equal(1, error.Split("gcc computes every float operation exactly").Length - 1);
     }
 
+    /// <summary>The same bits with and without <c>fastMath</c> from a dependency and from std, and
+    /// other bits from the same loop in the package itself.</summary>
+    [Fact]
+    public void Fast_math_changes_no_bit_of_std_or_a_dependency()
+    {
+        const string theirs = """
+            pub fn theirs(xs: float32[]): float32 {
+                var sum: float32 = 0.0;
+                for (i in 0..xs.length()) { sum += xs[i] * xs[i]; }
+                return sum;
+            }
+            """;
+        const string app = """
+            import std.core { blackBox };
+            import std.io { println };
+            import lib { theirs };
+
+            @NoInline
+            fn mine(xs: float32[]): float32 {
+                var sum: float32 = 0.0;
+                for (i in 0..xs.length()) { sum += xs[i] * xs[i]; }
+                return sum;
+            }
+
+            fn main(): void {
+                let xs = (0..4096).map((i) => 0.1f32 * ((blackBox(i) % 97) as float32)).toArray();
+                println(f"{theirs(xs)} {xs.iter().sum()}");
+                println(f"{mine(xs)}");
+            }
+            """;
+        string[] Ran(params string[] flags)
+        {
+            var dir = Package(
+                ("lib/lyric.toml", "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n"),
+                ("lib/src/lib.lyr", theirs),
+                ("app/lyric.toml", AppManifest + "\n[dependencies]\nlib = { path = \"../lib\" }\n"),
+                ("app/src/main.lyr", app));
+            return Run(Path.Combine(dir, "app"), flags).Split('\n');
+        }
+
+        var exact = Ran();
+        var fast = Ran("--fast-math");
+        Assert.Equal(exact[0], fast[0]);
+        Assert.NotEqual(exact[1], fast[1]);
+    }
+
+    [Fact]
+    public void The_formatter_keeps_the_list()
+    {
+        var sm = new Lyric.Core.SourceManager();
+        var id = sm.AddVirtual("floats.lyr", "@Float{.reassociate,.fuse}\nfn f(x: float): float {\n    return x;\n}\n");
+        var formatted = Lyric.Formatting.Formatter.Format(sm, id, new Lyric.Core.DiagnosticEngine(sm));
+        Assert.StartsWith("@Float { .reassociate, .fuse }\n", formatted);
+    }
+
     /// <summary>A lambda's arithmetic is the function's it is written in.</summary>
     [Fact]
     public void A_lambda_has_its_functions_permissions()
