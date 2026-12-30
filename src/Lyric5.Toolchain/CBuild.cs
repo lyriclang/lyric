@@ -217,7 +217,7 @@ public sealed partial class CBuild
         var objects = new string[units.Count];
         // '--no-cache' is the program's units: the runtime's, which nothing of the program changes, stay
         var fresh = Fresh && of is not null;
-        var options = new ParallelOptions { MaxDegreeOfParallelism = Jobs ?? -1 };
+        var options = new ParallelOptions { MaxDegreeOfParallelism = AtOnce };
         if (units.Count >= 8)
             Parallel.For(0, units.Count, options, i => objects[i] = ObjectOf(units[i], dirHeaderHashes));
         else
@@ -704,6 +704,9 @@ public sealed partial class CBuild
 
     /// <summary><c>-j</c>: how many C units are compiled at once; <c>null</c>: one per processor.</summary>
     public static int? Jobs { get => BuildStatus.Current.Jobs; set => BuildStatus.OwnSession.Jobs = value; }
+
+    /// <summary>The most C units that are compiled at once: <see cref="Jobs"/>, or one per processor.</summary>
+    public static int AtOnce => Jobs ?? Environment.ProcessorCount;
 
     /// <summary><c>--no-cache</c>: the program's C units are compiled again, whatever the cache
     /// holds (the objects it makes are kept as ever).</summary>
