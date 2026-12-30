@@ -334,16 +334,16 @@ public static class TypeFacts
     };
 
     /// <summary>A coroutine's result type in its display: ', R' where it is not void.</summary>
-    private static string ResultText(CoroutineOf co, Func<TypeSymbol, string> name) =>
-        IsVoid(co.Result) ? "" : ", " + Render(co.Result, name);
+    private static string ResultText(CoroutineOf co, Func<TypeSymbol, string> name, bool labels = true) =>
+        IsVoid(co.Result) ? "" : ", " + Render(co.Result, name, labels);
 
     /// <summary>A function type's set as written after its return type, in one order whatever the
     /// declaration's: the display names an instance, and two orders are one type.</summary>
-    private static string ThrownText(LyrType[] thrown, Func<TypeSymbol, string> name) => thrown.Length switch
+    private static string ThrownText(LyrType[] thrown, Func<TypeSymbol, string> name, bool labels = true) => thrown.Length switch
     {
         0 => "",
-        1 => " throws " + Render(thrown[0], name),
-        _ => " throws [" + string.Join(", ", thrown.Select(t => Render(t, name)).Order(StringComparer.Ordinal)) + "]",
+        1 => " throws " + Render(thrown[0], name, labels),
+        _ => " throws [" + string.Join(", ", thrown.Select(t => Render(t, name, labels)).Order(StringComparer.Ordinal)) + "]",
     };
 
     /// <summary>A type as the diagnostics write it: a named type by its name.</summary>
@@ -354,9 +354,13 @@ public static class TypeFacts
     /// types.</summary>
     public static string Display(LyrType t, Func<TypeSymbol, string> name) => Render(t, name);
 
+    /// <summary>A type as <paramref name="name"/> writes its named types, without the labels of
+    /// its tuples: a label is no part of the type (03), so two that differ in one have one text.</summary>
+    public static string Identity(LyrType t, Func<TypeSymbol, string> name) => Render(t, name, labels: false);
+
     private static readonly Func<TypeSymbol, string> PlainName = symbol => symbol.Name;
 
-    private static string Render(LyrType t, Func<TypeSymbol, string> name)
+    private static string Render(LyrType t, Func<TypeSymbol, string> name, bool labels = true)
     {
         switch (t)
         {
@@ -372,15 +376,15 @@ public static class TypeFacts
             case NamedRef n: return name(n.Symbol);
             case TypeParamType tp: return tp.Param.Name;
             case GenericInstance { Arguments: [var pointee] } pointer when PointerTypes.IsPointer(pointer.Definition):
-                return (pointer.Definition.Name == "Ptr" ? "*mut " : "*") + Render(pointee, name);
+                return (pointer.Definition.Name == "Ptr" ? "*mut " : "*") + Render(pointee, name, labels);
             case GenericInstance gi:
-                var fixations = gi.Fixations is { Length: > 0 } fs ? fs.Select(f => $"{f.Member.Name} = {Render(f.Type, name)}") : [];
-                return name(gi.Definition) + "<" + string.Join(", ", gi.Arguments.Select(a => Render(a, name)).Concat(fixations)) + ">"
+                var fixations = gi.Fixations is { Length: > 0 } fs ? fs.Select(f => $"{f.Member.Name} = {Render(f.Type, name, labels)}") : [];
+                return name(gi.Definition) + "<" + string.Join(", ", gi.Arguments.Select(a => Render(a, name, labels)).Concat(fixations)) + ">"
                        + (gi.Throws is { } thrown
-                           ? " throws" + (thrown is NamedRef { Symbol.Name: "Error" } ? "" : " " + Render(thrown, name))
+                           ? " throws" + (thrown is NamedRef { Symbol.Name: "Error" } ? "" : " " + Render(thrown, name, labels))
                            : "");
-            case AssocOf a: return Render(a.Base, name) + "." + a.Member.Name;
-            case Optional o: return "?" + Render(o.Inner, name);
+            case AssocOf a: return Render(a.Base, name, labels) + "." + a.Member.Name;
+            case Optional o: return "?" + Render(o.Inner, name, labels);
             // An element type that would take the suffix for itself MUST be parenthesized, as the
             // source writes it: 'fn(int) -> void[]' reads as a function returning 'void[]',
             // '?int[]' as the optional of an array, 'Task<int> throws E[]' as a task that throws
@@ -388,31 +392,31 @@ public static class TypeFacts
             // "cannot assign '?int[]' to '?int[]'" — and were the same to the lowering, whose key
             // for an instance this text is: 'Box<(?int)[]>' and 'Box<?int[]>' were one instance.
             case ArrayOf a:
-                return (TakesTheSuffix(a.Element) ? $"({Render(a.Element, name)})" : Render(a.Element, name)) + "[]";
-            case SliceOf s: return "Slice<" + Render(s.Element, name) + ">";
+                return (TakesTheSuffix(a.Element) ? $"({Render(a.Element, name, labels)})" : Render(a.Element, name, labels)) + "[]";
+            case SliceOf s: return "Slice<" + Render(s.Element, name, labels) + ">";
             case StringViewType: return "StringView";
             case InlineArrayOf ia:
-                return (TakesTheSuffix(ia.Element) ? $"({Render(ia.Element, name)})" : Render(ia.Element, name))
+                return (TakesTheSuffix(ia.Element) ? $"({Render(ia.Element, name, labels)})" : Render(ia.Element, name, labels))
                        + $"[{ia.Param?.Name ?? ia.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)}]";
             case ValueArg value: return value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             case TupleOf tu:
-                return "(" + string.Join(", ", tu.Elements.Select((e, i) => tu.Labels?[i] is { } l ? l + ": " + Render(e, name) : Render(e, name))) + ")";
+                return "(" + string.Join(", ", tu.Elements.Select((e, i) => labels && tu.Labels?[i] is { } l ? l + ": " + Render(e, name, labels) : Render(e, name, labels))) + ")";
             case FnType f:
                 // The return type in the parentheses that say whose a set is,
                 // as the source writes them: around one that ends in a set of its
                 // own, 'fn() -> (Task<int> throws E)', and around one that could have taken the
                 // set behind it, 'fn() -> (Task<int>) throws E'. Without them the two were one text.
                 return (f.IsC ? "extern \"C\" " : "")
-                       + "fn(" + string.Join(", ", f.Parameters.Select((p, i) => (f.PlaceAt(i) ? "&" : "") + Render(p, name))) + ") -> "
+                       + "fn(" + string.Join(", ", f.Parameters.Select((p, i) => (f.PlaceAt(i) ? "&" : "") + Render(p, name, labels))) + ") -> "
                        + (EndsInASet(f.Return) || (f.Throws.Length > 0 && CouldTakeASet(f.Return))
-                           ? $"({Render(f.Return, name)})" : Render(f.Return, name))
-                       + ThrownText(f.Throws, name);
-            case RangeOf r: return "range<" + Render(r.Element, name) + ">";
+                           ? $"({Render(f.Return, name, labels)})" : Render(f.Return, name, labels))
+                       + ThrownText(f.Throws, name, labels);
+            case RangeOf r: return "range<" + Render(r.Element, name, labels) + ">";
             case CoroutineOf co:
-                return "Coroutine<" + Render(co.Yield, name) + ResultText(co, name) + ">"
-                       + (co.Throws is [NamedRef { Symbol.Name: "Error" }] ? " throws" : ThrownText(co.Throws, name));
+                return "Coroutine<" + Render(co.Yield, name, labels) + ResultText(co, name, labels) + ">"
+                       + (co.Throws is [NamedRef { Symbol.Name: "Error" }] ? " throws" : ThrownText(co.Throws, name, labels));
             // A set in any order is one set, so its text is in one order.
-            case ThrownSet set: return "[" + string.Join(", ", set.Members.Select(m => Render(m, name)).Order(StringComparer.Ordinal)) + "]";
+            case ThrownSet set: return "[" + string.Join(", ", set.Members.Select(m => Render(m, name, labels)).Order(StringComparer.Ordinal)) + "]";
             case NullType: return "null";
             case NeverType: return "never";
             case ErrorType: return "<error>";

@@ -12470,3 +12470,29 @@ fn main(): void {
 }
 '''
 
+[LYR-SEM0246]
+title = "'typeIdOf' of a value that may be none"
+severity = "error"
+area = "11-metaprogramming"
+summary = "`typeIdOf` asks for the type of a value, and its argument is an optional."
+explanation = '''
+An optional may hold no value, and then there is no value to ask about. Unpack it first: `if (let found = x) { typeIdOf(found) }`. The identity of the optional type itself is `typeId<?T>()`.
+'''
+wrong = '''
+import std.meta { typeIdOf };
+
+fn main(): void {
+    let x: ?int = 1;
+    let _ = typeIdOf(x);
+}
+'''
+right = '''
+import std.meta { typeIdOf };
+
+fn main(): void {
+    let x: ?int = 1;
+    if (let found = x) {
+        let _ = typeIdOf(found);
+    }
+}
+'''
