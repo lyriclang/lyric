@@ -94,4 +94,54 @@ public class CallTypeArgumentsTests
     [InlineData("List<int[4]>.new()")]
     public void A_type_argument_may_be_an_inline_array(string source) =>
         Assert.IsType<CallExpr>(Parse(source));
+
+    // An array length of nothing is no type; where it stands in a call's type arguments, the
+    // text may have been meant as two comparisons.
+
+    private static Diagnostic Refused(string source)
+    {
+        var sm = new SourceManager();
+        var de = new DiagnosticEngine(sm);
+        new Parser(sm, sm.AddVirtual("test.lyr", source), de).ParseExpression();
+        return Assert.Single(de.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("f(a < b[0], c > (d))", "(a < b[0])")]
+    [InlineData("f(s.v < s.limit[0], c > (d))", "(s.v < s.limit[0])")]
+    public void A_comparison_with_an_element_zero_is_offered_its_parentheses(string source, string parenthesized)
+    {
+        var refused = Refused(source);
+        Assert.Equal("LYR-PAR0043", refused.Code);
+        var fix = refused.Notes!.Select(n => n.Fix).OfType<Replacement>().Single();
+        Assert.Equal(parenthesized, fix.Text);
+        Parse(source.Remove(fix.Span.Start, fix.Span.End - fix.Span.Start).Insert(fix.Span.Start, fix.Text));
+    }
+
+    // Type arguments close balanced (02 §7 rule 1): a ')' or ']' that opened before the '<'
+    // makes it the comparison.
+
+    [Theory]
+    [InlineData("f((a < b), c > (d))")]
+    [InlineData("f((a < b[0]), c > (d))")]
+    [InlineData("f(xs[a < b], c > (d))")]
+    [InlineData("f((a < b), (c > d).x)")]
+    public void A_parenthesized_comparison_is_no_type_argument_list(string source)
+    {
+        var call = Assert.IsType<CallExpr>(Parse(source));
+        Assert.Null(call.TypeArguments);
+        Assert.Equal(2, call.Arguments.Length);
+    }
+
+    [Fact]
+    public void Behind_an_operator_no_edit_is_offered() =>
+        Assert.Null(Assert.Single(Refused("f(x + a < b[0], c > (d))").Notes!).Fix);
+
+    [Fact]
+    public void A_length_of_zero_in_a_type_argument_is_told_how_it_was_read()
+    {
+        var note = Assert.Single(Refused("read<int[0]>()").Notes!);
+        Assert.Contains("read as the type arguments of a call", note.Message);
+        Assert.Null(note.Fix);
+    }
 }
