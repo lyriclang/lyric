@@ -363,7 +363,9 @@ public sealed partial class TypeChecker
         _de.HomeOf = () => _result.Writing?.FullName;
         try
         {
-            return CheckInner();
+            var checkedTypes = CheckInner();
+            ReportValuesThatAreNoLength();
+            return checkedTypes;
         }
         catch (NestingTooDeep deep)
         {
@@ -506,8 +508,12 @@ public sealed partial class TypeChecker
                     foreach (var sb in (decl is StructDecl s ? s.Members : ((ClassDecl)decl).Members).OfType<StaticBindingDecl>())
                         CheckStaticBinding(sb, owner.Members, perInstance: owner.Generics.Length > 0);
                     continue;
+                case ComptimeAssertDecl asserted:
+                    CheckComptimeAssert(asserted.Assert, module.Members);
+                    continue;
                 case EnumDecl e when module.Members.LookupLocal(e.Name) is TypeSymbol owner:
                     foreach (var sb in e.Statics) CheckStaticBinding(sb, owner.Members, perInstance: owner.Generics.Length > 0);
+                    foreach (var asserted in e.Asserts) CheckComptimeAssert(asserted.Assert, owner.Members);
                     continue;
                 case InterfaceDecl i when module.Members.LookupLocal(i.Name) is TypeSymbol iface:
                     foreach (var sb in i.Statics) CheckInterfaceStatic(sb, iface);

@@ -243,10 +243,14 @@ public sealed partial class TypeChecker
     private void CheckUnsafeCall(CallExpr call, FnType fn, FunctionDecl? decl)
     {
         if (decl is null || _comp.FindModule(["std", "ffi"])?.Members is not { } ffi) return;
-        var ptr = ffi.LookupLocal("Ptr") as TypeSymbol;
         string? operation = null;
-        foreach (var name in (string[])["read", "write", "offset", "cast", "fromAddress", "of"])
-            if (ReferenceEquals(ptr?.Members.LookupLocal(name)?.Declaration, decl)) operation = $"Ptr.{name}";
+        foreach (var writes in (bool[])[true, false])
+        {
+            var pointer = PointerTypes.Definition(_comp, writes);
+            foreach (var name in (string[])["read", "write", "offset", "cast", "fromAddress", "of"])
+                if (pointer?.Members.LookupLocal(name)?.Declaration is { } member && ReferenceEquals(member, decl))
+                    operation = writes ? $"Ptr.{name}" : $"*T.{name}";
+        }
         foreach (var name in (string[])["alloc", "free", "copyBytes"])
             if (ReferenceEquals(ffi.LookupLocal(name)?.Declaration, decl)) operation = name;
         var handle = ffi.LookupLocal("GcHandle") as TypeSymbol;
@@ -265,15 +269,15 @@ public sealed partial class TypeChecker
                 + "call it in an 'unsafe { … }' block");
         var moved = operation switch
         {
-            "Ptr.read" => fn.Return,
+            "Ptr.read" or "*T.read" => fn.Return,
             "Ptr.write" => fn.Parameters.Length > 0 ? fn.Parameters[0] : null,
             "Ptr.of" => fn.Parameters.Length > 0 ? fn.Parameters[0] : null,
             "alloc" => fn.Return is GenericInstance { Arguments: [var element] } ? element : null,
             _ => null,
         };
-        if (moved is { IsError: false } && !MentionsTypeParam(moved) && CFault(moved, CSite.Field) is { } fault)
+        if (moved is not null && RawFault(moved) is { } fault)
             _de.Report("LYR-SEM0099", Severity.Error, call.Span,
-                $"'{operation}' moves a '{TypeFacts.Display(moved)}', which C does not hold — {fault}");
+                $"'{operation}' moves a '{TypeFacts.Display(moved)}', which raw memory does not hold — {fault}");
     }
 
     /// <summary>The iterator bindings a loop walked, one frame per block being checked (07 §2
@@ -325,6 +329,7 @@ public sealed partial class TypeChecker
             case BindingStmt bnd: CheckBinding(bnd, scope); break;
             case DestructuringStmt d: CheckDestructuring(d, scope); break;
             case LetPatternStmt lp: CheckLetPattern(lp, scope); break;
+            case ComptimeAssertStmt a: CheckComptimeAssert(a, scope); break;
             case IfStmt f: CheckIf(f, scope); break;
             case WhileStmt w: InLoop(new LoopContext(false, w.Label, null), () => CheckWhile(w, scope)); break;
             case DoWhileStmt d:
@@ -801,6 +806,8 @@ public sealed partial class TypeChecker
         var (thenFacts, elseFacts) = NarrowingFacts(f.Condition);
 
         var before = new Dictionary<Symbol, LyrType>(_narrowed, ReferenceEqualityComparer.Instance);
+        var perInstance = f.Comptime && f.Condition is ComptimeExpr chosenBy && _result.IsMetaSite(chosenBy) ? 1 : 0;
+        _underInstanceChoice += perInstance;
 
         Apply(thenFacts);
         CheckBlock(f.Then, scope);
@@ -817,6 +824,7 @@ public sealed partial class TypeChecker
             CheckStmt(f.Else, scope);
             afterElse = _narrowed;
         }
+        _underInstanceChoice -= perInstance;
 
         // 'AlwaysExits' rather than 'AlwaysReturns': for narrowing what counts is whether the code
         // after the 'if' is reached at all, and 'continue' leaves the block just as 'return' does.

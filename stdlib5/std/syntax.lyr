@@ -310,8 +310,9 @@ pub enum Pattern :: [Debug] {
 /// the module a `quote` wrote the name in, or `null`),
 /// `?T`, `T[]` and `T[N]`, a tuple with its labels (`""` where none), a function type with its
 /// thrown set and which parameters take a place, a throwing type with its set (`null` for the
-/// bare `throws`). `T[N]` with a number is an `Array`; a length written as a name or a dotted
-/// path (`T[size]`, `T[S.size]`) is an `ArrayOf` with that expression.
+/// bare `throws`), and a raw pointer with whether it writes (`*mut T`, else `*T`). `T[N]` with a
+/// number is an `Array`; a length written as a name or a dotted path (`T[size]`, `T[S.size]`) is an
+/// `ArrayOf` with that expression.
 @NonExhaustive
 pub enum Type :: [Debug] {
     Named(string[], Type[], string[], ?string, Span),
@@ -321,6 +322,7 @@ pub enum Type :: [Debug] {
     Tuple(Type[], string[], Span),
     Fn(Type[], Box<Type>, ?Type[], bool[], Span),
     Throwing(Box<Type>, ?Type[], Span),
+    Pointer(Box<Type>, bool, Span),
 }
 
 /// An attribute as written: its path and its fields.
@@ -674,6 +676,7 @@ extend Type {
             .Tuple(_, _, s) => s,
             .Fn(_, _, _, _, s) => s,
             .Throwing(_, _, s) => s,
+            .Pointer(_, _, s) => s,
             _ => Span.none(),
         };
     }
@@ -1226,6 +1229,9 @@ extend Type {
                 if (let ts = e) {
                     k.types(ts);
                 }
+            }
+            .Pointer(t, _, _) => {
+                k.type(t.value);
             }
             _ => { }
         }

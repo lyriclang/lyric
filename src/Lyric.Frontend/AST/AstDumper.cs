@@ -182,6 +182,10 @@ public static class AstDumper
                 Line(sb, indent, "Nullable", n.Span);
                 Write(n.Inner, indent + 1, sb);
                 break;
+            case PointerType n:
+                Line(sb, indent, n.Mutable ? "Pointer mut" : "Pointer", n.Span);
+                Write(n.Inner, indent + 1, sb);
+                break;
             case FieldTypeByInfo n:
                 Line(sb, indent, $"TypeByInfo [{n.Info}]", n.Span);
                 Write(n.Owner, indent + 1, sb);
@@ -202,6 +206,10 @@ public static class AstDumper
                     }
                     else Write(n.TypeArguments[i], indent + 1, sb);
                 }
+                break;
+            case ValueTypeNode n:
+                Line(sb, indent, "ValueArgument", n.Span);
+                Write(n.Value, indent + 1, sb);
                 break;
             case AssociatedTypeDecl n:
                 Line(sb, indent, $"AssociatedType {n.Name}", n.Span);
@@ -265,6 +273,7 @@ public static class AstDumper
                 break;
             case GenericParam n:
                 Line(sb, indent, $"Generic {n.Name}", n.Span);
+                if (n.ValueType is { } valueType) { Line(sb, indent + 1, "Value", valueType.Span); Write(valueType, indent + 2, sb); }
                 foreach (var c in n.Constraints) Write(c, indent + 1, sb);
                 if (n.Default is { } fallback) { Line(sb, indent + 1, "Default", fallback.Span); Write(fallback, indent + 2, sb); }
                 break;
@@ -352,6 +361,16 @@ public static class AstDumper
 
             // A type-bound constant. It stands in the body of a type but contains an ordinary
             // BindingStmt, hence here rather than with the statements.
+            case ComptimeAssertDecl n:
+                Write(n.Assert, indent, sb);
+                break;
+
+            case ComptimeAssertStmt n:
+                Line(sb, indent, "ComptimeAssert", n.Span);
+                Write(n.Condition, indent + 1, sb);
+                Write(n.Text, indent + 1, sb);
+                break;
+
             case StaticBindingDecl n:
                 Line(sb, indent, $"StaticLet{Vis(n.Visibility)}", n.Span);
                 Write(n.Binding, indent + 1, sb);

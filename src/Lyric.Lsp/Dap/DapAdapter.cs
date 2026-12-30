@@ -101,6 +101,10 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
         return 0;
     }
 
+    /// <summary>Whether lldb-dap has sent a whole message: one that ended before it did never answered. Bytes that could not be read as a
+    /// message count too (<see cref="FromLldbAsync"/>): it wrote them, so it started.</summary>
+    private volatile bool _lldbSpoke;
+
     /// <summary>How long lldb-dap is watched after it starts: one that ends within it never
     /// answered.</summary>
     private static readonly TimeSpan EndedAtOnce = TimeSpan.FromMilliseconds(300);
@@ -192,8 +196,12 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
         // editor that the session is over, instead of leaving it to time out
         if (_process is not { } ended || _disconnecting || cancellationToken.IsCancellationRequested) return;
         var exited = ended.WaitForExit(TimeSpan.FromSeconds(2));
+        // "as it started" is what an lldb-dap says that never spoke, however late it ended: on a slow machine the process
+        // may start after the first moments EndedAtOnce watches; one that sent a message, or bytes, did start
         var said = exited
-            ? EndedMessage(ended.StartInfo.FileName, ended.ExitCode).Replace("ended as it started", "ended")
+            ? _lldbSpoke || unread is not null
+                ? EndedMessage(ended.StartInfo.FileName, ended.ExitCode).Replace("ended as it started", "ended")
+                : EndedMessage(ended.StartInfo.FileName, ended.ExitCode)
             : unread is null
                 ? $"lldb-dap at '{ended.StartInfo.FileName}' stopped answering and was left"
                 : $"lldb-dap at '{ended.StartInfo.FileName}' could not be read and was stopped: {unread}";
@@ -220,6 +228,7 @@ public sealed class DapAdapter(Stream clientInput, Stream clientOutput, DapAdapt
     {
         while (await ReadAsync(_lldb!, cancellationToken).ConfigureAwait(false) is { } message)
         {
+            _lldbSpoke = true;
             // the answer to what the adapter asked itself: the editor did not ask it
             if ((string?)message["type"] == "response" && (int?)message["request_seq"] >= 2_000_000) continue;
             if ((string?)message["type"] == "response")

@@ -32,8 +32,13 @@ public static partial class Program
         static bool Under(string dir, string path, StringComparison comparison) =>
             path.StartsWith(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison);
         List<Func<Lyric.Compiler.CompileResult>> checks;
+        Func<Lyric.Compiler.CompileResult?>? together = null;
         Func<string, bool> ours;
         string root;
+        // as check does, and once: what a build script writes into gen/ is there for every pass
+        int? Scripts(Project project) => ProfileOf([], [], project.Manifest) is not { } profile
+            ? 2
+            : Pipeline.RunBuildScripts(project, profile, DisplayVersion(), Console.Error);
         try
         {
             if (file is not null)
@@ -45,9 +50,12 @@ public static partial class Program
                     return 2;
                 }
                 var project = Project.ForFile(file, offline, locked: false) with { LintArgs = lints };
+                if (Scripts(project) is { } stopped) return stopped;
                 checks = [() => Pipeline.Check(project)];
                 var manifest = project.Manifest;
-                ours = path => string.Equals(path, file, comparison) || manifest is not null && Under(manifest.SourceRoot, path, comparison);
+                // what a script writes is its own, also where it is the file named
+                ours = path => (manifest is null || !Under(manifest.GenRoot, path, comparison))
+                    && (string.Equals(path, file, comparison) || manifest is not null && Under(manifest.SourceRoot, path, comparison));
                 root = manifest?.Root ?? Path.GetDirectoryName(file)!;
             }
             else
@@ -57,8 +65,10 @@ public static partial class Program
                     Say.Error(Console.Error, "LYR-CLI0004", "no lyric.toml here or above", "lyric fix <file.lyr> fixes one file alone");
                     return 2;
                 }
+                if (Scripts(package[0] with { LintArgs = lints }) is { } stopped) return stopped;
                 var programs = package.Select(p => p with { LintArgs = lints }).ToList();
-                checks = [.. programs.Select(p => (Func<Lyric.Compiler.CompileResult>)(() => Pipeline.Check(p)))];
+                checks = [.. Pipeline.ChecksOf(programs)];
+                together = () => Pipeline.ReadTogether(programs);
                 var manifest = programs[0].Manifest!;
                 ours = path => Under(manifest.SourceRoot, path, comparison);
                 root = manifest.Root;
@@ -72,9 +82,10 @@ public static partial class Program
         catch (LibraryException library)
         {
             checks = [() => Pipeline.Check(library, lints)];
+            if (Scripts(Pipeline.PackageItself(library.Manifest, library.Graph, lints)) is { } stopped) return stopped;
             ours = path => Under(library.Manifest.SourceRoot, path, comparison);
             root = library.Manifest.Root;
         }
-        return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error);
+        return FixRun.Run(checks, ours, root, dryRun, Console.Out, Console.Error, together);
     }
 }

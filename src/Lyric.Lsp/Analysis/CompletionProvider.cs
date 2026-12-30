@@ -875,10 +875,22 @@ public static class CompletionProvider
 
         if (definition is null) return null;
 
+        var members = MemberFacts.OfInstance(model.Compilation, model.Binding, definition, from, localImports);
+        // Through a pointer the fields of what it points at are reached too; its own are private.
+        if (PointerTypes.TryRead(receiver, out var element, out _))
+        {
+            var own = members.Where(m => m.Symbol is not FieldSymbol).ToList();
+            var fields = TypeFacts.SymbolOf(element) is { Kind: TypeSymbolKind.Struct } held && !PointerTypes.IsPointer(held)
+                ? MemberFacts.OfInstance(model.Compilation, model.Binding, held, from, localImports)
+                    .Where(m => m.Symbol is FieldSymbol && own.All(o => o.Symbol.Name != m.Symbol.Name))
+                : [];
+            members = [.. own, .. fields];
+        }
+
         return Items(
             model,
-            MemberFacts.OfInstance(model.Compilation, model.Binding, definition, from, localImports),
-            definition.Name,
+            members,
+            PointerTypes.Shown(definition),
             snippetSupport,
             isMember: true,
             ranking,

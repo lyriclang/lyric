@@ -52,7 +52,7 @@ internal static class Verbs
     /// <summary>The profile's fields, for one build (spec 15 §4).</summary>
     public static readonly Opt[] Fields =
     [
-        new("--opt", "<0-3>", "the profile's optimization level"),
+        new("--opt", "<0-3|size>", "the profile's optimization level, or size for a small binary"),
         new("--gc", "<immix|boehm>", "the profile's collector"),
         new("--runtime", "<static|shared>", "link against the static runtime or shared liblyric"),
         new("--lto", null, "link-time optimization", Negatable: true),
@@ -60,6 +60,7 @@ internal static class Verbs
         new("--deny-warnings", null, "every warning an error", Negatable: true),
         new("--overflow-checks", null, "integer overflow panics", Negatable: true),
         new("--fast-math", null, "floating point without strict IEEE order", Negatable: true),
+        new("--target-cpu", "<cpu>", "the CPU the build may assume: baseline, x86-64-v2, x86-64-v3, x86-64-v4 or native"),
     ];
 
     private static readonly Opt[] Checking = [Profile, Release, .. Fields, Target, CompilerOpt, Dir, Bin, Offline, Locked, Verbose, Timings, Quiet];
@@ -83,7 +84,7 @@ internal static class Verbs
             [Profile, Release, .. Fields, Target, CompilerOpt, Jobs, NoCache, Dir, Offline, Locked, Verbose, Quiet, new("-f", "<text>", "only the benchmarks whose name holds <text>; given more than once, those that hold one of them", Alias: "--filter", Repeats: true),
              new("--save", "<file>", "write the times to <file>"), new("--compare", "<file>", "read the times of <file> and say how they changed")], Lints: true),
         new("fix", "[<file.lyr>]", "make the safe changes the findings suggest in the package's own files, then say what is left",
-            [Dir, Offline, new("--dry-run", null, "print the changes as a diff and write nothing"),
+            [Dir, Offline, new("--dry-run", null, "print the changes as a diff and change no source; build.lyr runs, as for check"),
                 new("--from-4", null, "migrate a Lyric 4 program — the lyric.json here, or the file — to Lyric 5")], Lints: true, Json: true),
         new("fmt", "[<file.lyr>…]", "put the package's Lyric files — src/, tests/, build.lyr — or the files in the one form",
             [Dir, new("--check", null, "write nothing; name each file that would change, and fail if one would"),
@@ -200,7 +201,12 @@ internal static class Verbs
             {
                 var spellings = verb.Options.Concat(Global).SelectMany(o => new[] { o.Name, o.Alias, o.Negatable ? "--no-" + o.Name[2..] : null })
                     .OfType<string>();
-                exit = refuse($"unknown option '{arg}' for '{verb.Name}'{Suggest.DidYouMean(name, spellings)}");
+                exit = refuse($"unknown option '{arg}' for '{verb.Name}'" + name switch
+                {
+                    "--strip" => " — --no-debug-info leaves the debug information out of the binary",
+                    "--panic" => " — a panic ends the program at once, so there is nothing to choose",
+                    _ => Suggest.DidYouMean(name, spellings),
+                });
                 return null;
             }
             if (option.Value is null)
@@ -285,6 +291,10 @@ internal static class Verbs
         output.WriteLine();
         output.WriteLine("options:");
         foreach (var option in verb.Options) Line(output, option.Written, option.Help);
+        // a verb that reports findings names the limit its closing note points at; every verb takes it
+        if (verb.Lints || verb.Json)
+            foreach (var option in Global.Where(o => o.Name == "--max-errors"))
+                Line(output, option.Written, option.Help);
     }
 
     /// <summary>The table of spec 14 §5, as Markdown: a row a verb, its options in the order of the table.</summary>

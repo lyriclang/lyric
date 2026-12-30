@@ -167,32 +167,18 @@ public sealed class AstFormatter
         return index >= 0 ? index : ~index - 1;
     }
 
+    private AttributeNode[] _moduleAttributes = [];
+
     private bool BlankBetween(int endOffset, int startOffset) =>
         LineOf(startOffset) - LineOf(endOffset) >= 2;
 
-    /// <summary>Where an item begins in the text: at its first attribute, which its span does not
-    /// hold. Measured from the span, an attribute the form puts on a line of its own would read as
-    /// a blank line before the item the next time the file is formatted.</summary>
-    private static int StartOf(Node node) => AttributesOf(node) is [var first, ..]
-        ? Math.Min(first.Span.Start, node.Span.Start)
-        : node.Span.Start;
-
-    private static AttributeNode[] AttributesOf(Node node) => node switch
-    {
-        FunctionDecl d => d.Attributes,
-        StaticBindingDecl d => d.Attributes,
-        FieldDecl d => d.Attributes,
-        StructDecl d => d.Attributes,
-        ClassDecl d => d.Attributes,
-        EnumDecl d => d.Attributes,
-        EnumVariant d => d.Attributes,
-        InterfaceDecl d => d.Attributes,
-        ExtendDecl d => d.Attributes,
-        AssociatedTypeDecl d => d.Attributes,
-        GlobalBindingDecl d => d.Attributes,
-        TypeAliasDecl d => d.Attributes,
-        _ => [],
-    };
+    /// <summary>Where an item's own text begins, behind its attributes. A comment before this
+    /// stands above the item, attributes and all: the attributes are written from the tree, and
+    /// nothing is printed between them that could keep a comment.</summary>
+    private int TextStart(Node item) =>
+        _synthesized ? item.Span.Start
+        : item is ModulePath ? Attributed.After(_source, _moduleAttributes, item.Span)
+        : Attributed.TextStart(_source, item);
 
     private int NextCommentIndex(int minStart, int limit)
     {
@@ -243,14 +229,14 @@ public sealed class AstFormatter
     }
 
     /// <summary>One comment on its own line, separated by what <paramref name="air"/> and the
-    /// source agree on.</summary>
-    private void EmitOwnLine(List<Doc> parts, Trivia comment, Air air)
+    /// source agree on: the source's line is <paramref name="at"/>'s, where given.</summary>
+    private void EmitOwnLine(List<Doc> parts, Trivia comment, Air air, int? at = null)
     {
         if (parts.Count > 0)
         {
             parts.Add(Doc.NewLine);
             if (air == Air.Forced
-                || (air == Air.User && _lastEnd >= 0 && BlankBetween(_lastEnd, comment.Span.Start)))
+                || (air == Air.User && _lastEnd >= 0 && BlankBetween(_lastEnd, at ?? comment.Span.Start)))
                 parts.Add(Doc.NewLine);
         }
 
@@ -282,6 +268,12 @@ public sealed class AstFormatter
             while (NextCommentIndex(containerStart, item.Span.Start) is var idx and >= 0)
                 pending.Add(TakeComment(idx));
 
+            // Those among the item's attributes go above them, the last lines before the item.
+            var among = new List<Trivia>();
+            var textStart = TextStart(item);
+            while (NextCommentIndex(item.Span.Start, textStart) is var inner and >= 0)
+                among.Add(TakeComment(inner));
+
             // The glued suffix: walk back from the item while no blank line intervenes.
             var glued = pending.Count;
             var reach = item.Span.Start;
@@ -303,11 +295,23 @@ public sealed class AstFormatter
                 air = Air.User; // the unit's separation is spent on its first comment
             }
 
+            // No blank line among these, nor between them and the item: it would part the doc
+            // comment above from the declaration it documents.
+            for (var i = 0; i < among.Count; i++)
+            {
+                if (i == 0 && glued == pending.Count)
+                {
+                    EmitOwnLine(parts, among[i], air == Air.Never ? Air.User : air, at: item.Span.Start);
+                    air = Air.User;
+                }
+                else EmitOwnLine(parts, among[i], Air.Never);
+            }
+
             if (parts.Count > 0)
             {
                 parts.Add(Doc.NewLine);
                 if (air == Air.Forced
-                    || (air == Air.User && _lastEnd >= 0 && BlankBetween(_lastEnd, StartOf(item))))
+                    || (air == Air.User && among.Count == 0 && _lastEnd >= 0 && BlankBetween(_lastEnd, item.Span.Start)))
                     parts.Add(Doc.NewLine);
             }
 
@@ -338,13 +342,16 @@ public sealed class AstFormatter
         // Attributes, header and declarations in one sequence: the air rule knows the header
         // gets a blank after it, imports sit together, and everything else breathes.
         var items = new List<Node>();
-        // The head's attributes are one item, the group, as anywhere else.
-        if (module.Attributes is [var head, ..]) items.Add(head);
+        // The head's attributes are one item, the group, as anywhere else. It begins where the
+        // header does, at the first '@'.
+        _moduleAttributes = module.Attributes;
+        if (module.Attributes is [var head, ..])
+            items.Add(module.Header is { } at ? head with { Span = head.Span with { Start = at.Span.Start } } : head);
         if (module.Header is { } header) items.Add(header);
         // the functions of an extern block go back into the block they were written in
         foreach (var decl in module.Declarations)
         {
-            if (decl is FunctionDecl { Extern.Block: { } block })
+            if ((decl as FunctionDecl)?.Extern?.Block is { } block || (block = (decl as StructDecl)?.OpaqueIn) is not null)
             {
                 if (items.Count == 0 || !ReferenceEquals(items[^1], block)) items.Add(block);
                 continue;
@@ -369,18 +376,23 @@ public sealed class AstFormatter
     /// <summary><c>extern "C" { … }</c>: the block's head once, its functions inside without it.</summary>
     private Doc ExternBlockDoc(ExternBlock block)
     {
-        var first = block.Members[0];
         var head = Doc.Of(Pub(block.Visibility), Doc.From("extern "),
-            _synthesized ? Doc.From(Quote(first.Extern!.Abi)) : Src(first.Extern!.AbiSpan), Doc.From(" "));
+            _synthesized ? Doc.From(Quote(block.Head.Abi)) : Src(block.Head.AbiSpan), Doc.From(" "));
         _inExternBlock = true;
         try
         {
             _blockVisibility = block.Visibility;
-            var body = SequenceDoc(block.Members, FunctionDoc, (_, _) => Air.User, block.Span.Start, block.Span.End);
+            var body = SequenceDoc(block.Members, member => member is FunctionDecl fn
+                    ? FunctionDoc(fn)
+                    : Doc.Of(OwnPub(((StructDecl)member).Visibility), Doc.From($"type {((StructDecl)member).Name};")),
+                (_, _) => Air.User, block.Span.Start, block.Span.End);
             return Doc.Of(head, Doc.From("{"), Doc.IndentOf(Doc.NewLine, body), Doc.NewLine, Doc.From("}"));
         }
         finally { _inExternBlock = false; }
     }
+
+    /// <summary>A block member's visibility word, where it differs from the block's.</summary>
+    private Doc OwnPub(VisibilityWord visibility) => visibility == _blockVisibility ? Doc.Nil : Pub(visibility);
 
     /// <summary>Set while a block's functions are written: their head is the block's.</summary>
     private bool _inExternBlock;
@@ -416,8 +428,12 @@ public sealed class AstFormatter
     {
         ImportDecl d => ImportDoc(d),
         FunctionDecl d => FunctionDoc(d),
-        StructDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility, "struct", d.Name,
-            d.Generics, d.Interfaces, d.Members, d.Span, d.Delegates, d.InterfacesBracketed),
+        StructDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility,
+            d.Backing is not null ? "bits" : d.IsUnion ? "union" : "struct",
+            d.Backing is NamedType { Path: var backing } ? $"{d.Name}: {string.Join('.', backing)}" : d.Name,
+            d.Generics, d.Interfaces,
+            d.IsUnion || d.Backing is not null ? d.Members.Select(m => m is FieldDecl f ? f with { IsVar = false } : m).ToArray() : d.Members,
+            d.Span, d.Delegates, d.InterfacesBracketed),
         ClassDecl d => TypeBodyDoc(Attributes(d.Attributes), d.Visibility, "class", d.Name,
             d.Generics, d.Interfaces, d.Members, d.Span, d.Delegates, d.InterfacesBracketed),
         EnumDecl d => EnumDoc(d),
@@ -431,6 +447,7 @@ public sealed class AstFormatter
             InOrder(d.Types, d.Methods, d.Statics), d.Span),
         GlobalBindingDecl d => Doc.Of(Pub(d.Visibility), StmtDoc(d.Binding)),
         StaticBindingDecl d => Doc.Of(Pub(d.Visibility), Doc.From(d.Binding.IsConst ? "" : "static "), StmtDoc(d.Binding)),
+        ComptimeAssertDecl d => StmtDoc(d.Assert),
         TypeAliasDecl d => Doc.Of(Pub(d.Visibility),
             Doc.From($"{(d.IsOpaque ? "opaque " : "")}type {d.Name}"), GenericsDoc(d.Generics), Doc.From(" = "),
             TypeDoc(d.Aliased), Doc.From(";")),
@@ -525,7 +542,7 @@ public sealed class AstFormatter
         var head = new List<Doc>
         {
             Attributes(decl.Attributes),
-            _inExternBlock && decl.Visibility == _blockVisibility ? Doc.Nil : Pub(decl.Visibility),
+            _inExternBlock ? OwnPub(decl.Visibility) : Pub(decl.Visibility),
             decl.Extern is { } abi && !_inExternBlock
                 ? Doc.Of(Doc.From("extern "), _synthesized ? Doc.From(Quote(abi.Abi)) : Src(abi.AbiSpan), Doc.Space) : Doc.Nil,
             decl.IsStatic ? Doc.From("static ") : Doc.Nil,
@@ -563,7 +580,9 @@ public sealed class AstFormatter
     {
         if (generics.Length == 0) return Doc.Nil;
 
-        var parts = generics.Select(g => Doc.Of(g.Constraints.Length == 0
+        var parts = generics.Select(g => Doc.Of(g.ValueType is { } value
+            ? Doc.Of(Doc.From($"const {g.Name}: "), TypeDoc(value))
+            : g.Constraints.Length == 0
             ? Doc.From(g.Name)
             : Doc.Of(Doc.From($"{g.Name} :: "), BoundsDoc(g.Constraints, null, g.ConstraintsBracketed)),
             g.Default is { } fallback ? Doc.Of(Doc.From(" = "), TypeDoc(fallback)) : Doc.Nil));
@@ -632,6 +651,16 @@ public sealed class AstFormatter
     private Doc FieldDoc(FieldDecl decl)
     {
         var parts = new List<Doc> { Attributes(decl.Attributes), Pub(decl.Visibility), Doc.From($"{(decl.IsVar ? "var " : "")}{decl.Name}: "), TypeDoc(decl.Type) };
+        if (decl.BitLow is { } low)
+        {
+            parts.Add(Doc.From(" at "));
+            parts.Add(ExprDoc(low, Assign));
+            if (decl.BitHigh is { } high)
+            {
+                parts.Add(Doc.From("..="));
+                parts.Add(ExprDoc(high, Assign));
+            }
+        }
         if (decl.Default is { } fallback)
         {
             parts.Add(Doc.From(" = "));
@@ -673,7 +702,7 @@ public sealed class AstFormatter
             Doc.From($"enum {decl.Name}"), GenericsDoc(decl.Generics),
             InterfaceListDoc(decl.Interfaces, bracketed: decl.InterfacesBracketed));
 
-        var members = InOrder(decl.Types, decl.Methods, decl.Statics);
+        var members = InOrder(decl.Types, decl.Methods, decl.Statics, decl.Asserts);
         var closing = decl.Span.End - 1;
         if (decl.Variants.Length == 0 && members.Length == 0 && !AnyCommentIn(decl.Span.Start, closing))
             return Doc.Of(head, Doc.From("{ }"));
@@ -744,10 +773,11 @@ public sealed class AstFormatter
 
     /// <summary>A body's members as the source wrote them: the lists the parser keeps apart —
     /// associated types, constants, methods — merged back by position.</summary>
-    private static Decl[] InOrder(AssociatedTypeDecl[] types, FunctionDecl[] methods, StaticBindingDecl[]? statics = null) =>
-        types.Length == 0 && (statics?.Length ?? 0) == 0
+    private static Decl[] InOrder(AssociatedTypeDecl[] types, FunctionDecl[] methods, StaticBindingDecl[]? statics = null,
+        ComptimeAssertDecl[]? asserts = null) =>
+        types.Length == 0 && (statics?.Length ?? 0) == 0 && (asserts?.Length ?? 0) == 0
             ? methods
-            : types.Cast<Decl>().Concat(statics ?? []).Concat(methods).OrderBy(m => m.Span.Start).ToArray();
+            : types.Cast<Decl>().Concat(statics ?? []).Concat(asserts ?? []).Concat(methods).OrderBy(m => m.Span.Start).ToArray();
 
     /// <summary>A body holding methods and associated types — interface, extend and the enum's
     /// second half share the shape. The two lists are parsed apart; the source order is theirs.</summary>
@@ -813,6 +843,8 @@ public sealed class AstFormatter
         ReturnStmt s => s.Value is null
             ? Doc.From("return;")
             : Doc.Of(Doc.From("return "), ExprDoc(s.Value, Assign), Doc.From(";")),
+        ComptimeAssertStmt s => Doc.Of(Doc.From("comptime assert("), ExprDoc(s.Condition.Inner, Assign),
+            Doc.From(", "), ExprDoc(s.Text, Assign), Doc.From(");")),
         YieldStmt s => s.Value is null
             ? Doc.From("yield;")
             : Doc.Of(Doc.From("yield "), ExprDoc(s.Value, Assign), Doc.From(";")),
@@ -1684,12 +1716,14 @@ public sealed class AstFormatter
     {
         NamedType n => Doc.Of(Doc.From(string.Join(".", n.Path)), TypeArgsDoc(n.TypeArguments, n.ArgumentNames)),
         NullableType n => Doc.Of(Doc.From("?"), TypeDoc(n.Inner)),
+        ValueTypeNode v => Src(v.Span),
+        PointerType n => Doc.Of(Doc.From(n.Mutable ? "*mut " : "*"), TypeDoc(n.Inner)),
         FieldTypeByInfo n => Doc.Of(TypeDoc(n.Owner), Doc.From(".[" + n.Info + "]")),
         ThrowingType n => Doc.Of(TypeDoc(n.Inner), ThrowsDoc(new ThrowsClause(n.Thrown, n.Span))),
         // '(?T)[]', '(fn(..) -> R)[]' and '(Task<T> throws E)[]': without the parentheses the
         // suffix would rebind.
         ArrayType a => Doc.Of(
-            a.Element is NullableType or FunctionType or ThrowingType
+            a.Element is NullableType or PointerType or FunctionType or ThrowingType
                 ? Doc.Of(Doc.From("("), TypeDoc(a.Element), Doc.From(")"))
                 : TypeDoc(a.Element),
             Doc.From(a.LengthName is { } named ? $"[{string.Join('.', named.Path)}]" : a.Length is { } len ? $"[{len}]" : "[]")),
@@ -1724,6 +1758,7 @@ public sealed class AstFormatter
     private static bool EndsInASet(TypeNode type) => type switch
     {
         NullableType optional => EndsInASet(optional.Inner),
+        PointerType pointer => EndsInASet(pointer.Inner),
         FunctionType { Throws: not null } or ThrowingType => true,
         _ => false,
     };
@@ -1732,6 +1767,7 @@ public sealed class AstFormatter
     private static bool EndsInAFunction(TypeNode type) => type switch
     {
         NullableType optional => EndsInAFunction(optional.Inner),
+        PointerType pointer => EndsInAFunction(pointer.Inner),
         FunctionType => true,
         _ => false,
     };

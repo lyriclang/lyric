@@ -53,9 +53,9 @@ internal sealed class ConstantLengths
         return null;
     }
 
-    /// <summary>Where a name stands: the module, the blocks around it and the position; no position
-    /// is behind everything.</summary>
-    private readonly record struct Place(ModuleSymbol Module, Locals? Locals, Span? At = null);
+    /// <summary>Where a name stands: the module, the blocks around it, the position (none is behind
+    /// everything) and the value parameters of the declarations around it.</summary>
+    private readonly record struct Place(ModuleSymbol Module, Locals? Locals, Span? At = null, string[]? Values = null);
 
     /// <summary>Whether what is at <paramref name="earlier"/> ends before <paramref name="at"/>. The
     /// offsets of two files say nothing of each other: what a macro expanded stands where its site
@@ -96,19 +96,24 @@ internal sealed class ConstantLengths
     public static void Fold(Compilation comp, DiagnosticEngine de)
     {
         var folder = new ConstantLengths(comp, de);
+        var anywhere = HoldsConstants(comp);
         foreach (var module in comp.Modules)
-            if (!comp.IsCached(module) && Concerns(comp.AstOf(module)))
+            if (!comp.IsCached(module) && (anywhere || Concerns(comp.AstOf(module))))
                 folder.Walk(comp.AstOf(module), new Place(module, null));
     }
 
     /// <summary>Folds the constants of a module declared anew, and the lengths in it.</summary>
     public static void FoldModule(Compilation comp, DiagnosticEngine de, ModuleSymbol module)
     {
-        if (Concerns(comp.AstOf(module))) new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
+        if (HoldsConstants(comp) || Concerns(comp.AstOf(module))) new ConstantLengths(comp, de).Walk(comp.AstOf(module), new Place(module, null));
     }
 
     // a tree with neither a constant nor a length written by a name has nothing to fold
     private static bool Concerns(Module tree) => tree.MayHoldConstants || tree.MayNameLengths;
+
+    // a value argument names a constant like any type argument: where the program declares one, any module may name it
+    private static bool HoldsConstants(Compilation comp) =>
+        comp.Modules.Any(module => !comp.IsCached(module) && comp.AstOf(module).MayHoldConstants);
 
     /// <summary>The numbers of a tree's constants: what a length elsewhere can be made of.</summary>
     public static string Numbers(Node tree)
@@ -134,6 +139,16 @@ internal sealed class ConstantLengths
         while (pending.Count > 0)
         {
             var (node, place) = pending.Pop();
+            var declared = AstChildren.Of(node).OfType<GenericParam>().Where(g => g.ValueType is not null).Select(g => g.Name).ToArray();
+            if (declared.Length > 0) place = place with { Values = [.. place.Values ?? [], .. declared] };
+            if (node is NamedType { IsArgument: true, TypeArguments.Length: 0 } argument
+                     && !(argument.Path is [var parameter] && NamesValueParameter(parameter, place with { At = argument.Span })))
+                ValueArgument(argument.Path, argument.Span, place with { At = argument.Span });
+            // the count of '[x] * n' is a number of the translation where an inline array is asked
+            if (node is BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 } } repeat)
+                foreach (var (path, span) in NamesIn(repeat.Right))
+                    if (!(path is [var counted] && NamesValueParameter(counted, place with { At = span })))
+                        ValueArgument(path, span, place with { At = span });
             if (node is Block block)
             {
                 var bindings = new Dictionary<string, BindingStmt>(StringComparer.Ordinal);
@@ -157,10 +172,55 @@ internal sealed class ConstantLengths
         }
     }
 
+    // the names arithmetic is made of, a dotted one as one path
+    private static IEnumerable<(string[] Path, Span Span)> NamesIn(Expr count)
+    {
+        switch (count)
+        {
+            case IdentifierExpr id:
+                yield return ([id.Name], id.Span);
+                break;
+            case MemberExpr member:
+                foreach (var (path, _) in NamesIn(member.Target)) yield return ([.. path, member.Member], member.Span);
+                break;
+            case UnaryExpr unary:
+                foreach (var name in NamesIn(unary.Operand)) yield return name;
+                break;
+            case BinaryExpr binary:
+                foreach (var name in NamesIn(binary.Left)) yield return name;
+                foreach (var name in NamesIn(binary.Right)) yield return name;
+                break;
+        }
+    }
+
+    /// <summary>A constant named as a value argument is folded as a length is; a name that is no
+    /// constant is left to the checker, which knows whether it is a type.</summary>
+    private void ValueArgument(string[] written, Span at, Place place)
+    {
+        var (outcome, number) = Lookup(written, place, out var found);
+        if (found is not { Binding: { IsConst: true } constant } named) return;
+        _comp.HasNamedLengths = true;
+        if (IsNumber(outcome))
+        {
+            // a constant of a function body is folded where it is asked for
+            constant.FoldedNumber = number;
+        }
+        else if (outcome == Outcome.NotFoldable && named.Symbol is GlobalSymbol symbol)
+            _comp.PendingLengths.Add(new PendingLength(constant, symbol, new NamedLength(written, at, [at])));
+        else if (outcome == Outcome.Failed && Known(constant) is { } failed && _said.Add(constant))
+            _de.Report(failed.Code, Severity.Error, at, failed.Why);
+    }
+
+    /// <summary>Whether a name is a value parameter here: no constant of a block is nearer.</summary>
+    private bool NamesValueParameter(string name, Place place) =>
+        place.Values?.Contains(name) == true && InBlocks(name, place.At, place.Locals, place.Module) is null;
+
     private void Resolve(NamedLength named, Place place)
     {
         var written = string.Join('.', named.Path);
         var at = place with { At = named.Span };
+        // a value parameter's name: the instance says which number it is
+        if (named.Path is [var parameter] && NamesValueParameter(parameter, at)) return;
         // a name a 'quote' wrote is the macro's module's
         if (named.QuotedFrom is { } quoted && _comp.FindModule(quoted.Split('.')) is { } home) at = new Place(home, null);
         var (outcome, value) = Lookup(named.Path, at, out var found);

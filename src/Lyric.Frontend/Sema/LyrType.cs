@@ -46,12 +46,15 @@ public abstract record LyrType
                                                   && SameFixations(x.Fixations, y.Fixations)
                                                   && (x.Throws is null) == (y.Throws is null)
                                                   && (x.Throws is null || Equal(x.Throws, y.Throws!)),
-        (AssocOf x, AssocOf y) => Equal(x.Base, y.Base) && ReferenceEquals(x.Member, y.Member),
+        // An instance unsaid, inside an interface's own declaration, agrees with any.
+        (AssocOf x, AssocOf y) => Equal(x.Base, y.Base) && ReferenceEquals(x.Member, y.Member)
+                                  && (x.Instance is null || y.Instance is null || Equal(x.Instance, y.Instance)),
         (Optional x, Optional y) => Equal(x.Inner, y.Inner),
         (ArrayOf x, ArrayOf y) => Equal(x.Element, y.Element),
         (SliceOf x, SliceOf y) => Equal(x.Element, y.Element),
         (StringViewType, StringViewType) => true,
-        (InlineArrayOf x, InlineArrayOf y) => x.Length == y.Length && Equal(x.Element, y.Element),
+        (InlineArrayOf x, InlineArrayOf y) => x.Length == y.Length && ReferenceEquals(x.Param, y.Param) && Equal(x.Element, y.Element),
+        (ValueArg x, ValueArg y) => x.Value == y.Value,
         (TupleOf x, TupleOf y) => SameSequence(x.Elements, y.Elements),
         // The thrown set counts: 'fn() -> int' and 'fn() -> int throws E' are two types —
         // a set, in any order.
@@ -156,14 +159,23 @@ public sealed record ThrownSet : LyrType
 /// <see cref="Base"/> turns out to be — a type parameter until its binding is known, then the
 /// conformer's answer. <see cref="Base"/> is a type parameter or <c>Self</c>; a concrete base
 /// resolves to its binding and never stays here.</summary>
-public sealed record AssocOf(LyrType Base, AssociatedTypeSymbol Member) : LyrType;
+public sealed record AssocOf(LyrType Base, AssociatedTypeSymbol Member) : LyrType
+{
+    /// <summary>The instance of a generic interface the question is asked of — <c>Mul&lt;float&gt;</c>'s
+    /// <c>Out</c> and <c>Mul&lt;Vec&gt;</c>'s are two (05 §8 rule 3); <c>null</c> where the interface has
+    /// no parameters or none is said.</summary>
+    public LyrType? Instance { get; init; }
+}
 public sealed record Optional(LyrType Inner) : LyrType;              // ?T
 public sealed record ArrayOf(LyrType Element) : LyrType;             // T[]
 public sealed record SliceOf(LyrType Element) : LyrType;             // Slice<T>: a view of T[]
 /// <summary><c>StringView</c>: a view of a string's bytes — read, never written; a
 /// <c>Slice&lt;uint8&gt;</c> below the checker.</summary>
 public sealed record StringViewType : LyrType;
-public sealed record InlineArrayOf(LyrType Element, int Length) : LyrType; // T[N]: N elements inline, a value
+public sealed record InlineArrayOf(LyrType Element, int Length, GenericParamSymbol? Param = null) : LyrType; // T[N]: N elements inline, a value
+/// <summary>The argument of a value parameter: the <c>8</c> of <c>Vec&lt;float32, 8&gt;</c>. It
+/// stands in the argument lists of instances and nowhere else.</summary>
+public sealed record ValueArg(long Value) : LyrType;
 /// <summary>A tuple; the labels, if any, name elements for <c>.x</c> and are no part of the
 /// type's identity: <c>(x: int, y: int)</c> and <c>(int, int)</c> are one type.</summary>
 public sealed record TupleOf(LyrType[] Elements) : LyrType

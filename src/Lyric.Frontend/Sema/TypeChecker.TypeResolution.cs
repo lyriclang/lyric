@@ -71,9 +71,20 @@ public sealed partial class TypeChecker
     private LyrType ResolveType(TypeNode node, SymbolTable scope)
     {
         if (++_depth > MaxNesting || !StackGuard.HasRoom()) return Deeper(node.Span);
-        try { return ResolveTypeInner(node, scope); }
+        // what stands directly behind a pointer may be a type without content; what stands in it
+        // may not
+        var behind = _behindPointer;
+        _behindPointer = false;
+        try { return ResolveTypeInner(node, scope, behind); }
         finally { _depth--; }
     }
+
+    /// <summary>Set for the one type a pointer points at, while it is resolved.</summary>
+    private bool _behindPointer;
+
+    /// <summary>Whether a type is a C struct of which only the name is known.</summary>
+    internal static bool IsOpaque(LyrType type) =>
+        type is NamedRef { Symbol.Declaration: StructDecl { OpaqueIn: not null } };
 
     /// <summary>Whether the name of a length means, in this scope, the constant its value was
     /// read from. The values are read before any scope exists; a nearer name of another kind — a
@@ -106,11 +117,16 @@ public sealed partial class TypeChecker
         };
     }
 
-    private LyrType ResolveTypeInner(TypeNode node, SymbolTable scope)
+    private LyrType ResolveTypeInner(TypeNode node, SymbolTable scope, bool behind)
     {
         switch (node)
         {
+            case ValueTypeNode { Value: IntLiteralExpr literal }:
+                if (literal.Suffix is not null || literal.Value > long.MaxValue)
+                    return Report(node.Span, "LYR-SEM0245", "a value argument is an 'int'");
+                return new ValueArg((long)literal.Value);
             case NamedType n:
+                if (ConstantArgument(n, scope) is { } constantValue) return constantValue;
                 // The placeholder stands only where an inference fills it — the type arguments of
                 // a call, an initializer, an instantiated function — and those sites take it
                 // before resolving. 'let x: List<_> = …' is not among them (a binding's
@@ -140,6 +156,7 @@ public sealed partial class TypeChecker
                     var reached = ResolveAssociated(pathHead, n.Path[1], n.Span);
                     for (var i = 2; i < n.Path.Length && !reached.IsError; i++)
                         reached = ResolveAssociatedOn(reached, n.Path[i], n.Span);
+                    if (n.Path.Length == 2 && reached is AssocOf { Instance: { } asked }) _result.RecordPathInstance(n, asked);
                     return reached;
                 }
                 if (sym is ImportBindingSymbol ibt) sym = ibt.Target;
@@ -150,6 +167,8 @@ public sealed partial class TypeChecker
                 if (n.Path is ["Self"] && n.TypeArguments.Length == 0 && sym is TypeSymbol { Generics.Length: > 0 } selfType)
                     return new GenericInstance(selfType, selfType.Generics.Select(g => (LyrType)new TypeParamType(g)).ToArray());
                 // 'Self' of a default set in place for a conformer is the conformer
+                if (sym is GenericParamSymbol { ValueType: not null } && !n.IsArgument)
+                    return Report(nNameAt, "LYR-SEM0245", $"'{sym.Name}' is a value parameter, no type");
                 if (sym is GenericParamSymbol gp)
                     return _selfAs is { } selfAs && ReferenceEquals(selfAs.Param, gp) ? selfAs.Type : new TypeParamType(gp);
                 if (ReferenceEquals(sym, _slice)) // Slice<T> becomes the internal SliceOf
@@ -175,8 +194,14 @@ public sealed partial class TypeChecker
                         { Result = n.TypeArguments.Length == 2 ? ResolveType(n.TypeArguments[1], scope) : LyrType.Void };
                 }
                 // 'Pair<int>' of 'type Pair<T> = (T, T)' is '(int, int)'.
-                if (sym is TypeSymbol { Kind: TypeSymbolKind.Alias } aliasSymbol)
-                    return ExpandAlias(aliasSymbol, scope, n, n.Span);
+                if (!behind && sym is TypeSymbol { Declaration: StructDecl { OpaqueIn: not null } } opaque)
+                    return Report(nNameAt, "LYR-SEM0099",
+                        $"'{opaque.Name}' is a C type without content: nothing holds a value of it — "
+                        + $"it stands behind a pointer, '*{opaque.Name}' or '*mut {opaque.Name}'");
+                if (sym is TypeSymbol { Kind: TypeSymbolKind.Alias })
+                    _behindPointer = behind;
+                if (sym is TypeSymbol { Kind: TypeSymbolKind.Alias } aliased)
+                    return ExpandAlias(aliased, scope, n, n.Span);
                 if (sym is TypeSymbol { Kind: not (TypeSymbolKind.Builtin or TypeSymbolKind.Alias) } gts
                     && (gts.Generics.Length > 0 || n.TypeArguments.Length > 0))
                 {
@@ -238,6 +263,14 @@ public sealed partial class TypeChecker
                 return co with { Throws = ResolveThrownSet(written, scope) };
             }
             case NullableType nn: return new Optional(ResolveType(nn.Inner, scope));
+            case PointerType pointer:
+            {
+                _behindPointer = true;
+                var pointee = ResolveType(pointer.Inner, scope);
+                return PointerTypes.Definition(_comp, pointer.Mutable) is { } definition
+                    ? new GenericInstance(definition, [pointee])
+                    : LyrType.Error; // without the library there is no pointer, which was reported
+            }
             case ArrayType { Length: { } n } ia:
                 var lengthScope = ia.LengthName?.QuotedFrom is { } from && HomeScope(from) is { } home ? home : scope;
                 if (ia.LengthName is { } length && !MeansTheConstantRead(length, lengthScope))
@@ -251,6 +284,11 @@ public sealed partial class TypeChecker
                     _result.BindRef(ia, named.Symbol as Symbol ?? head);
                 }
                 return new InlineArrayOf(ResolveType(ia.Element, scope), n);
+            case ArrayType { LengthName.Path: [var parameterName] } sized
+                    when (_binding.Resolve(sized) ?? scope.Lookup(parameterName)) is GenericParamSymbol { ValueType: not null } parameter:
+                if (!parameter.UsedAsLength) _result.LengthFound(parameter, _result.Writing);
+                _result.BindRef(sized, parameter);
+                return new InlineArrayOf(ResolveType(sized.Element, scope), 0, parameter);
             // A length written by a name that has no value is never a 'T[]'. With lengths still to
             // be computed this check is one of a first round, whose messages are taken back.
             case ArrayType { LengthName: { } unread } when _comp.PendingLengths.Count == 0:
@@ -415,6 +453,7 @@ public sealed partial class TypeChecker
         List<(AssociatedTypeSymbol, LyrType)>? fixations = null;
         for (var i = 0; i < n.TypeArguments.Length; i++)
         {
+            _behindPointer = PointerTypes.IsPointer(ts);
             var resolved = ResolveType(n.TypeArguments[i], scope);
             if (n.ArgumentNames is { } names && i < names.Length && names[i] is { } fixes)
             {
@@ -423,8 +462,8 @@ public sealed partial class TypeChecker
                     if (resolved is NeverType && !NeverMayAnswer(member)) RefuseNever(member, n.TypeArguments[i].Span);
                     (fixations ??= new()).Add((member, resolved));
                 }
-                else // the type is its own error: nothing further is asked of it
-                    return Report(n.TypeArguments[i].Span, "LYR-SEM0128",
+                else // reported, and the type read without it: no follow-up errors
+                    Report(n.TypeArguments[i].Span, "LYR-SEM0128",
                         $"'{ts.Name}' declares no associated type '{fixes}' to fix");
                 continue;
             }
@@ -620,7 +659,7 @@ public sealed partial class TypeChecker
     /// <summary>The compiler instructions of <c>std.core</c> beside <c>@Test</c>, <c>@Bench</c> and
     /// <c>@callerExpr</c> (the closed list of T2): what changes what the compiler does.</summary>
     private static readonly string[] CompilerInstructions =
-        ["Deprecated", "AlwaysInline", "NoInline", "Cold", "MustUse", "NonExhaustive", "callerLine", "callerFile", "Allow", "Warn", "Deny", "When", "Shared", "SeesConformer", "Layout", "Export"];
+        ["Deprecated", "AlwaysInline", "NoInline", "Cold", "MustUse", "NonExhaustive", "callerLine", "callerFile", "Allow", "Warn", "Deny", "When", "Shared", "SeesConformer", "Layout", "Export", "Packed", "Align"];
 
     /// <summary>Whether this is one of <see cref="CompilerInstructions"/>, by identity.</summary>
     private bool IsCompilerInstruction(TypeSymbol ts) =>
@@ -751,19 +790,13 @@ public sealed partial class TypeChecker
         };
         // '+' joins two arrays; a view is copied into one first
         var view = b.Operator != BinaryOp.Add ? null
-            : l is ArrayOf left && ViewedElement(r) is { } rightElement && LyrType.Equal(left.Element, rightElement) ? b.Right
-            : r is ArrayOf right && ViewedElement(l) is { } leftElement && LyrType.Equal(right.Element, leftElement) ? b.Left
+            : l is ArrayOf left && CopiedElement(r) is { } rightElement && LyrType.Equal(left.Element, rightElement) ? b.Right
+            : r is ArrayOf right && CopiedElement(l) is { } leftElement && LyrType.Equal(right.Element, leftElement) ? b.Left
             : null;
+        var viewType = view is null ? null : view == b.Right ? r : l;
         _de.Report("LYR-SEM0003", Severity.Error, b.Span,
             $"operator '{OperatorText(b.Operator)}' is not applicable to '{TypeFacts.Display(l)}' and '{TypeFacts.Display(r)}'{hint}",
-            view is null ? [] : [Written("'+' joins two arrays — copy the view into one with '.toArray()'", view, ".toArray()")]);
+            view is null ? [] : [Written($"'+' joins two arrays — copy the view into one with '{CopySuffix(viewType!)}'", view, CopySuffix(viewType!))]);
         return LyrType.Error;
-
-        static LyrType? ViewedElement(LyrType type) => type switch
-        {
-            SliceOf slice => slice.Element,
-            InlineArrayOf inline => inline.Element,
-            _ => null,
-        };
     }
 }

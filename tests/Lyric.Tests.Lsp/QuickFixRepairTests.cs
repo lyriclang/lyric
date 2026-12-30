@@ -344,3 +344,86 @@ public sealed partial class CodeActionTests
         Assert.DoesNotContain(actions, a => TitleOf(a).StartsWith("Import '", StringComparison.Ordinal));
     }
 }
+
+public sealed partial class CodeActionTests
+{
+    // ---- the constants an interface requires (lyric#786)
+
+    [Fact]
+    public async Task A_required_static_let_is_written_with_the_interfaces_type_and_a_value_that_stops()
+    {
+        var (after, action) = await Repaired(
+            "interface Named { static let label: string; }\nstruct S :: [Named] { x: int, }\nfn main(): void { }\n",
+            "LYR-SEM0020", t => t == "Implement missing members");
+        Assert.Contains("static let label: string = panic(\"not written yet\");", after);
+        Assert.False(action.GetProperty("isPreferred").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_required_static_let_of_self_is_written_with_self()
+    {
+        var (after, _) = await Repaired(
+            "interface Zero { static let zero: Self; }\nstruct S :: [Zero] { x: int, }\nfn main(): void { }\n",
+            "LYR-SEM0020", t => t == "Implement missing members");
+        Assert.Contains("static let zero: Self = panic(\"not written yet\");", after);
+    }
+
+    [Fact]
+    public async Task A_static_let_the_type_already_has_is_not_written_again()
+    {
+        var (_, actions) = await ActionsFor(
+            "interface Named { static let label: string; }\nstruct S :: [Named] { x: int, static let label: string = \"s\"; }\nfn main(): void { }\n");
+        Assert.DoesNotContain(actions, a => TitleOf(a).StartsWith("Implement missing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_associated_type_is_left_to_the_author_whatever_else_is_written()
+    {
+        var program = "interface Bag { type Item; fn size(): int; }\nstruct S :: [Bag] { x: int, }\nfn main(): void { }\n";
+        var (_, actions) = await ActionsFor(program);
+        var implement = Assert.Single(actions, a => TitleOf(a).StartsWith("Implement missing", StringComparison.Ordinal));
+        // the one `type Item;` is the interface's own: nothing is written for it
+        Assert.Equal(1, ApplyEdits(program, implement).Split("type Item").Length - 1);
+    }
+
+    // a 'const' is folded in translation: no placeholder stands for its value
+    [Fact]
+    public async Task A_required_const_is_left_to_the_author_beside_a_method_that_is_written()
+    {
+        var program = "interface Sized { const size: int; fn show(): int; }\nstruct S :: [Sized] { x: int, }\nfn main(): void { }\n";
+        // the finding stays for the constant, so the edit is applied and not asked to clear it
+        var (_, actions) = await ActionsFor(program);
+        var after = ApplyEdits(program, Assert.Single(actions, a => TitleOf(a) == "Implement missing method"));
+        Assert.Contains("fn show(): int", after.Split("struct S")[1]);
+        Assert.DoesNotContain("static let", after);
+        Assert.Equal(1, after.Split("size").Length - 1);
+    }
+
+    [Fact]
+    public async Task A_generic_type_gets_no_static_let_that_could_not_be_translated()
+    {
+        var (_, actions) = await ActionsFor(
+            "interface Named { static let label: string; }\nstruct G<T> :: [Named] { v: T, }\nfn main(): void { }\n");
+        Assert.DoesNotContain(actions, a => TitleOf(a).StartsWith("Implement missing", StringComparison.Ordinal));
+    }
+
+    // 'T[]' with 'T' an optional or a function type is an array OF it, not an optional or a function of an array
+    [Theory]
+    [InlineData("?int", "(?int)[]", "?(?int)", "(?int)", "*(?int)")]
+    [InlineData("fn() -> int", "(fn() -> int)[]", "?(fn() -> int)", "(fn() -> int)", "*(fn() -> int)")]
+    [InlineData("*int", "(*int)[]", "?(*int)", "(*int)", "*(*int)")]
+    [InlineData("int[]", "int[][]", "?int[]", "int[]", "*int[]")]
+    [InlineData("int", "int[]", "?int", "int", "*int")]
+    public async Task A_type_argument_keeps_its_own_type_beside_what_stands_around_it(
+        string argument, string array, string optional, string thrower, string pointer)
+    {
+        var program = "interface All<T> { static let all: T[]; fn first(): ?T; fn each(xs: T[]): void; fn must(): T throws Error; fn at(p: *T): void; }\n"
+            + $"struct S :: [All<{argument}>] {{ x: int, }}\nfn main(): void {{ }}\n";
+        var (after, _) = await Repaired(program, "LYR-SEM0020", t => t == "Implement missing members");
+        Assert.Contains($"static let all: {array} = panic", after);
+        Assert.Contains($"fn first(): {optional} {{", after);
+        Assert.Contains($"fn each(xs: {array}): void {{", after);
+        Assert.Contains($"fn must(): {thrower} throws Error {{", after);
+        Assert.Contains($"fn at(p: {pointer}): void {{", after);
+    }
+}

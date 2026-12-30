@@ -55,13 +55,13 @@ public sealed partial class Parser
         if (AtModuleHeader) moduleAttributes = leading;
         else pending = leading;
 
-        ModulePath? header = AtModuleHeader ? ParseModuleHeader() : null;
+        ModulePath? header = AtModuleHeader ? Begins(start, ParseModuleHeader(), moduleAttributes) : null;
 
         var decls = new List<Decl>();
         while (!_buffer.AtEnd)
         {
             var before = _buffer.Position;
-            decls.Add(ParseTopLevelDecl(pending));
+            decls.Add(ParseTopLevelDecl(pending, start));
             TakeBlockMembers(decls);
             pending = [];
             if (_buffer.Position == before) _buffer.Advance(); // force progress
@@ -79,6 +79,7 @@ public sealed partial class Parser
         return new Module(header, decls.ToArray(), Span.Union(start, end))
         {
             Attributes = moduleAttributes,
+            NamesPointers = _namesPointers,
             MayHoldConstants = _readConst,
             MayNameLengths = _readNamedLength,
         };
@@ -134,6 +135,7 @@ public sealed partial class Parser
         if (!AtAttributeStart) return [];
 
         var attributes = new List<AttributeNode>();
+        var first = _buffer.Current.Span.Start;
         while (AtAttributeStart)
         {
             if (_buffer.Check(TokenKind.AtIdentifier))
@@ -159,15 +161,21 @@ public sealed partial class Parser
                         $"expected attribute name, got {Shown(_buffer.Current)}");
                     break;
                 }
-                var first = _buffer.Advance();
-                attributes.Add(ParseAttributeEntry(first,
-                    _sm.Slice(first.Span).ToString(), first.Span));
+                var name = _buffer.Advance();
+                attributes.Add(ParseAttributeEntry(name,
+                    _sm.Slice(name.Span).ToString(), name.Span));
             } while (_buffer.Match(TokenKind.Comma) && !_buffer.Check(TokenKind.RBracket));
             _buffer.Expect(TokenKind.RBracket, "LYR-PAR0018",
                 "expected ']' to close the attribute group");
         }
+        _buffer.Carry(_buffer.Current.Span.Start, first);
         return attributes.ToArray();
     }
+
+    /// <summary>A declaration with attributes begins at the first of them, at
+    /// <paramref name="first"/> (<see cref="Attributed"/>).</summary>
+    private static T Begins<T>(Span first, T declaration, AttributeNode[] attributes) where T : Node =>
+        attributes.Length == 0 ? declaration : declaration with { Span = Span.Union(first, declaration.Span) };
 
     /// <summary>One attribute, from its already-consumed first token: the rest of the path,
     /// then the arguments — a braces block of named fields, or one parenthesized value.</summary>
@@ -247,17 +255,18 @@ public sealed partial class Parser
         return new ModulePath(segments, Span.Union(kw.Span, semi.Span));
     }
 
-    private Decl ParseTopLevelDecl(AttributeNode[] pending)
+    private Decl ParseTopLevelDecl(AttributeNode[] pending, Span pendingStart = default)
     {
         // Attributes precede 'pub'. The ones handed down come from the top of a header-less file.
         var attributes = pending;
+        var start = pending.Length > 0 ? pendingStart : _buffer.Current.Span;
         if (AtAttributeStart)
         {
             var parsed = ParseAttributeList();
             attributes = pending.Length == 0 ? parsed : [.. pending, .. parsed];
         }
 
-        var start = attributes.Length > 0 ? attributes[0].Span : _buffer.Current.Span;
+        var word = _buffer.Current.Span;
 
         if (_buffer.Check(TokenKind.Import))
         {
@@ -273,18 +282,25 @@ public sealed partial class Parser
         {
             RejectAttributes(attributes, "an import");
             if (isPublic is not VisibilityWord.Pub)
-                _de.Report("LYR-PAR0053", Severity.Error, start,
+                _de.Report("LYR-PAR0053", Severity.Error, word,
                     "an import is its module's own — 'pub import' passes it on, and no other word goes here");
             return ParseImport(isPublic, start);
+        }
+
+        if (AtComptimeAssert())
+        {
+            RejectAttributes(attributes, "a 'comptime assert'");
+            var asserted = ParseComptimeAssert();
+            return new ComptimeAssertDecl(asserted, asserted.Span);
         }
 
         // 'sealed' before 'interface': a contextual word, and nothing else's.
         var isSealed = false;
         if (AtContextual("sealed"))
         {
-            var word = _buffer.Advance();
+            var sealedWord = _buffer.Advance();
             if (_buffer.Check(TokenKind.Interface)) isSealed = true;
-            else _de.Report("LYR-PAR0048", Severity.Error, word.Span, "'sealed' stands before 'interface' only");
+            else _de.Report("LYR-PAR0048", Severity.Error, sealedWord.Span, "'sealed' stands before 'interface' only");
         }
 
         switch (_buffer.Current.TokenKind)
@@ -309,6 +325,13 @@ public sealed partial class Parser
                 return Attach(ParseGlobalBinding(isPublic, start), attributes, "a global binding");
 
             default:
+                // 'union Number { … }': contextual, a word of the start of a declaration only
+                if (AtContextual("union") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
+                    return WithAttributes(ParseStructOrClass(isPublic, start, isClass: false, isUnion: true), attributes);
+                // 'bits Control: uint32 { … }': a word of the start of a declaration only
+                if (AtContextual("bits") && _buffer.Peek(1).TokenKind == TokenKind.Identifier
+                    && _buffer.Peek(2).TokenKind == TokenKind.Colon)
+                    return WithAttributes(ParseBits(isPublic, start), attributes);
                 if (AtConstDeclaration())
                     return Attach(ParseGlobalBinding(isPublic, start), attributes, "a constant");
                 if (AtContextual("type"))
@@ -577,6 +600,18 @@ public sealed partial class Parser
         return ParseFunctionDecl(isPublic, start, spec: spec);
     }
 
+    /// <summary><c>fn f() -&gt; T</c>, another language's return type: said, and read as <c>: T</c>.
+    /// Always <c>true</c>: the type follows.</summary>
+    private bool ReportReturnArrow()
+    {
+        var before = _buffer.Previous.Span;
+        var arrow = _buffer.Advance().Span;
+        _de.Report(new Diagnostic("LYR-PAR0016", Severity.Error, arrow, "a function's return type stands behind ':', not '->'",
+            [DiagnosticNote.Suggest("write ':'",
+                new Replacement(new Span(arrow.File, before.End, arrow.End), ":", Applicability.Safe))]));
+        return true;
+    }
+
     private Decl ParseExternWithoutAbi(VisibilityWord isPublic, Span start, AttributeNode[] attributes)
     {
         var kw = _buffer.Advance().Span; // 'extern'
@@ -594,7 +629,7 @@ public sealed partial class Parser
 
     /// <summary>The functions of an <c>extern</c> block after its first, which
     /// <see cref="ParseTopLevelDecl"/> returned; taken by the list it is read into.</summary>
-    private readonly Queue<FunctionDecl> _blockMembers = new();
+    private readonly Queue<Decl> _blockMembers = new();
 
     /// <summary>Adds the functions an <c>extern</c> block declared after its first.</summary>
     private void TakeBlockMembers(List<Decl> decls)
@@ -618,28 +653,47 @@ public sealed partial class Parser
         var abiTok = _buffer.Advance();
         var abi = LiteralDecoder.DecodeString(_sm.Slice(abiTok.Span), abiTok.Span, _de, _sm);
         _buffer.Advance(); // '{'
-        var members = new List<FunctionDecl>();
+        var members = new List<Decl>();
+        var head = new ExternSpec(abi, null, Span.Union(kw.Span, abiTok.Span)) { AbiSpan = abiTok.Span };
         while (!_buffer.Check(TokenKind.RBrace) && !_buffer.AtEnd)
         {
             var before = _buffer.Position;
             var memberStart = _buffer.Current.Span;
             var memberAttributes = AtAttributeStart ? ParseAttributeList() : [];
             var own = ParseVisibility();
-            var spec = new ExternSpec(abi, null, Span.Union(kw.Span, abiTok.Span)) { AbiSpan = abiTok.Span };
-            var fn = ParseFunctionDecl(own == VisibilityWord.None ? isPublic : own, memberStart, spec: spec)
-                with { Attributes = memberAttributes };
-            members.Add(fn);
+            var visibility = own == VisibilityWord.None ? isPublic : own;
+            // 'type Name;': a C struct of which only the name is known
+            if (AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
+            {
+                _buffer.Advance(); // 'type'
+                var name = _buffer.Advance();
+                var semi = _buffer.Expect(TokenKind.Semicolon, "LYR-PAR0016", "expected ';' after a type without content");
+                if (memberAttributes.Length > 0)
+                    _de.Report("LYR-PAR0042", Severity.Error, memberAttributes[0].Span,
+                        "a type without content takes no attribute");
+                members.Add(new StructDecl(visibility, _sm.Slice(name.Span).ToString(), [], [], [], Span.Union(memberStart, semi.Span))
+                    { NameSpan = name.Span });
+            }
+            else
+            {
+                members.Add(ParseFunctionDecl(visibility, memberStart, spec: head) with { Attributes = memberAttributes });
+            }
             if (_buffer.Position == before) _buffer.Advance(); // force progress
         }
         var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close the extern block");
         // the block once it is closed, its span over its functions, and they pointing at it
-        var block = new ExternBlock(isPublic, Span.Union(start, close.Span));
+        var block = new ExternBlock(isPublic, Span.Union(start, close.Span)) { Head = head };
         for (var i = 0; i < members.Count; i++)
-            members[i] = members[i] with { Extern = members[i].Extern! with { Block = block } };
+            members[i] = members[i] switch
+            {
+                FunctionDecl fn => fn with { Extern = fn.Extern! with { Block = block } },
+                StructDecl type => type with { OpaqueIn = block },
+                var other => other,
+            };
         block.Members.AddRange(members);
         if (members.Count == 0)
         {
-            _de.Report("LYR-PAR0032", Severity.Error, close.Span, "an extern block declares functions: expected 'fn'");
+            _de.Report("LYR-PAR0032", Severity.Error, close.Span, "an extern block declares functions and types without content: expected 'fn' or 'type'");
             return new ErrorDecl(Span.Union(start, close.Span));
         }
         foreach (var member in members.Skip(1)) _blockMembers.Enqueue(member);
@@ -691,7 +745,7 @@ public sealed partial class Parser
         // The grouping leaves no node, so the declaration remembers it.
         var returnGrouped = false;
         TypeNode? returnType = null;
-        if (_buffer.Match(TokenKind.Colon))
+        if (_buffer.Check(TokenKind.Arrow) ? ReportReturnArrow() : _buffer.Match(TokenKind.Colon))
         {
             _groupedType = null;
             returnType = ParseType(allowThrows: false);
@@ -729,6 +783,11 @@ public sealed partial class Parser
         {
             end = _buffer.Advance().Span;
         }
+        else if (_buffer.Check(TokenKind.FatArrow))
+        {
+            body = ParseExpressionBody(returnType);
+            end = body.Span;
+        }
         else
         {
             var prev = _buffer.Previous;
@@ -743,6 +802,43 @@ public sealed partial class Parser
             NameSpan = name.Span, Extern = spec, ReturnGrouped = returnGrouped, IsInline = isInline, IsMacro = isMacro,
             CVariadic = cVariadic, KeywordSpan = keyword,
         };
+    }
+
+    /// <summary>
+    /// <c>fn f(): T =&gt; e;</c>, another language's short body: one message, and the block it stands
+    /// for, so that what follows is read as written and the function has the body meant.
+    /// </summary>
+    private Block ParseExpressionBody(TypeNode? returnType)
+    {
+        var arrow = _buffer.Advance().Span;
+        // '=> { … }': the block is there, only the arrow is too much
+        if (_buffer.Check(TokenKind.LBrace))
+        {
+            var block = ParseBlock();
+            _de.Report(new Diagnostic("LYR-PAR0017", Severity.Error, arrow,
+                "a function's body is a block — '=>' stands before a lambda's",
+                [DiagnosticNote.Suggest("remove '=>'",
+                    new Replacement(new Span(arrow.File, arrow.Start, block.Span.Start), "", Applicability.Safe))]));
+            return block;
+        }
+
+        var value = ParseExpr(0);
+        var end = _buffer.Check(TokenKind.Semicolon) ? _buffer.Advance().Span : Whole(value);
+        var whole = new Span(arrow.File, arrow.Start, end.End);
+
+        // Without a return type a call or an assignment is run; anything else was meant to be
+        // returned, and the type it has is the writer's to name.
+        var run = value is CallExpr or AssignExpr;
+        var returns = returnType is null ? !run : !_sm.Slice(returnType.Span).SequenceEqual("void");
+        var written = $"{{ {(returns ? "return " : "")}{_sm.Slice(Whole(value))}; }}";
+        var certain = returnType is not null ? returns || run : run;
+        _de.Report(new Diagnostic("LYR-PAR0017", Severity.Error, arrow,
+            $"a function's body is a block — write '{(returns ? "{ return …; }" : "{ …; }")}'",
+            [DiagnosticNote.Suggest("write the block",
+                new Replacement(whole, written, certain ? Applicability.Safe : Applicability.NeedsReview))]));
+
+        Stmt statement = returns ? new ReturnStmt(value, Whole(value)) : new ExprStmt(value, Whole(value));
+        return new Block([statement], whole);
     }
 
     /// <summary>
@@ -838,10 +934,30 @@ public sealed partial class Parser
 
     // --- Structs / Classes (§3.2/§3.3) ---
 
-    private Decl ParseStructOrClass(VisibilityWord isPublic, Span start, bool isClass)
+    /// <summary>Whether the fields being parsed are a <c>bits</c> type's, each with its bits.</summary>
+    private bool _inBits;
+
+    private Decl ParseBits(VisibilityWord isPublic, Span start)
     {
-        _buffer.Advance(); // 'struct' / 'class'
-        var name = ExpectNamed("LYR-PAR0026", isClass ? "class name" : "struct name");
+        _buffer.Advance(); // 'bits'
+        var name = ExpectNamed("LYR-PAR0026", "bits name");
+        _buffer.Advance(); // ':'
+        var backing = ParseType();
+        _inBits = true;
+        _buffer.Expect(TokenKind.LBrace, "LYR-PAR0017", "expected '{' to open type body");
+        var members = ParseTypeMembers();
+        var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close type body");
+        _inBits = false;
+        // a field is written through a place that may be written, as a union's is
+        return new StructDecl(isPublic, name.Name, [], [],
+            members.Select(m => m is FieldDecl f ? f with { IsVar = true } : m).ToArray(), Span.Union(start, close.Span))
+        { NameSpan = name.Span, Backing = backing };
+    }
+
+    private Decl ParseStructOrClass(VisibilityWord isPublic, Span start, bool isClass, bool isUnion = false)
+    {
+        _buffer.Advance(); // 'struct' / 'class' / 'union'
+        var name = ExpectNamed("LYR-PAR0026", isClass ? "class name" : isUnion ? "union name" : "struct name");
         var generics = _buffer.Check(TokenKind.Less) ? ParseGenericParams() : [];
         string?[]? delegates = null;
         var interfaces = _buffer.Check(TokenKind.ColonColon) ? ParseInterfaceList(out delegates, out _) : [];
@@ -852,7 +968,10 @@ public sealed partial class Parser
         var span = Span.Union(start, close.Span);
         return isClass
             ? new ClassDecl(isPublic, name.Name, generics, interfaces, members, span) { Delegates = delegates, NameSpan = name.Span, InterfacesBracketed = bracketed }
-            : new StructDecl(isPublic, name.Name, generics, interfaces, members, span) { Delegates = delegates, NameSpan = name.Span, InterfacesBracketed = bracketed };
+            : new StructDecl(isPublic, name.Name, generics, interfaces,
+                // every field of a union is written through a place that may be written
+                isUnion ? members.Select(m => m is FieldDecl f ? f with { IsVar = true } : m).ToArray() : members, span)
+            { Delegates = delegates, NameSpan = name.Span, InterfacesBracketed = bracketed, IsUnion = isUnion };
     }
 
     // struct or class body: FieldDecl | FunctionDecl. A field needs a ',', a block-bodied method
@@ -865,10 +984,11 @@ public sealed partial class Parser
             // Since 2.1 a member CARRIES its attribute list — the sema admits only the
             // row-less '@Deprecated' there, but which attributes exist where is its call,
             // not the grammar's.
+            var first = _buffer.Current.Span;
             var attributes = AtAttributeStart ? ParseAttributeList() : [];
 
             var before = _buffer.Position;
-            var member = WithMemberAttributes(ParseTypeMember(), attributes);
+            var member = Begins(first, WithMemberAttributes(ParseTypeMember(), attributes), attributes);
             members.Add(member);
             if (_buffer.Position == before) { _buffer.Advance(); continue; } // force progress
 
@@ -877,7 +997,7 @@ public sealed partial class Parser
             // The ',' separates members, and only a FIELD needs it: without the rule `a: int b: int`
             // would be a valid line. Everything else has already closed itself — a block body ends
             // in '}', a bodiless method, a 'static let' and a 'type Item = …' end in ';'.
-            if (member is FunctionDecl or StaticBindingDecl or AssociatedTypeDecl)
+            if (member is FunctionDecl or StaticBindingDecl or AssociatedTypeDecl or ComptimeAssertDecl)
                 _buffer.Match(TokenKind.Comma);
             // A field that ends with ';': the separator a statement takes, said where it stands and
             // read as the ',' it stands for, so the next member is read as it is.
@@ -901,6 +1021,12 @@ public sealed partial class Parser
         // 'type Item = int;' binds an associated type of a conformance.
         if (AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
             return ParseAssociatedType();
+
+        if (AtComptimeAssert())
+        {
+            var asserted = ParseComptimeAssert();
+            return new ComptimeAssertDecl(asserted, asserted.Span);
+        }
 
         // Member forms: [word] [static] [mut] fn …  |  [word] static let …  |  [word] [var] a
         // field — the word one of 'pub', 'internal', 'private'. 'static' precedes
@@ -943,12 +1069,28 @@ public sealed partial class Parser
 
     private FieldDecl ParseField(Span start, bool isVar, VisibilityWord visibility)
     {
+        // A line that is no field is still read as one; what it names is not asked for later.
+        var recovered = _quoteDepth == 0 && !_buffer.Check(TokenKind.Identifier);
         var name = ExpectNamed("LYR-PAR0026", "field name");
+        recovered |= !_buffer.Check(TokenKind.Colon);
         _buffer.Expect(TokenKind.Colon, "LYR-PAR0031", "expected ':' after field name");
         var type = ParseType();
+        Expr? low = null, high = null;
+        if (_inBits)
+        {
+            if (AtContextual("at"))
+            {
+                _buffer.Advance();
+                low = ParseExpr(0);
+                if (low is RangeExpr { IsInclusive: true } range) (low, high) = (range.Low, range.High);
+            }
+            else _de.Report("LYR-PAR0031", Severity.Error, _buffer.Current.Span, "expected 'at' and the field's bits");
+        }
         Expr? def = _buffer.Match(TokenKind.Equal) ? ParseExpr(0) : null;
-        return new FieldDecl(name.Name, type, def, Span.Union(start, def?.Span ?? type.Span))
-            { NameSpan = name.Span, IsVar = isVar, Visibility = visibility };
+        return new FieldDecl(name.Name, type, def, Span.Union(start, def?.Span ?? high?.Span ?? low?.Span ?? type.Span))
+        {
+            NameSpan = name.Span, IsVar = isVar, Visibility = visibility, BitLow = low, BitHigh = high, Recovered = recovered,
+        };
     }
 
     // --- Enums (§3.4) ---
@@ -967,6 +1109,7 @@ public sealed partial class Parser
         while (!_buffer.Check(TokenKind.RBrace) && !_buffer.Check(TokenKind.Semicolon) && !_buffer.AtEnd)
         {
             // attributes before a variant's name (Lyric 5); before a member they are the member's
+            var first = _buffer.Current.Span;
             var variantAttributes = AtAttributedVariant() ? ParseAttributeList() : [];
             // A member where a variant's name is expected: the ';' that ends the variants is
             // missing. Said once, and the members are read as what they are — 'static' and 'let'
@@ -990,7 +1133,7 @@ public sealed partial class Parser
                 continue;
             }
             var before = _buffer.Position;
-            variants.Add(ParseEnumVariant() with { Attributes = variantAttributes });
+            variants.Add(Begins(first, ParseEnumVariant() with { Attributes = variantAttributes }, variantAttributes));
             if (_buffer.Position == before) { _buffer.Advance(); continue; }
             if (!_buffer.Match(TokenKind.Comma)) break;
         }
@@ -998,13 +1141,14 @@ public sealed partial class Parser
         var methods = new List<FunctionDecl>();
         var boundTypes = new List<AssociatedTypeDecl>();
         var statics = new List<StaticBindingDecl>();
+        var asserts = new List<ComptimeAssertDecl>();
         if (_buffer.Match(TokenKind.Semicolon) || membersBegin)
-            ParseMethodSequence(methods, types: boundTypes, statics: statics);
+            ParseMethodSequence(methods, types: boundTypes, statics: statics, asserts: asserts);
 
         var close = _buffer.Expect(TokenKind.RBrace, "LYR-PAR0018", "expected '}' to close enum body");
         return new EnumDecl(isPublic, name.Name, generics, interfaces, variants.ToArray(), methods.ToArray(),
             Span.Union(start, close.Span))
-            { Types = boundTypes.ToArray(), Statics = statics.ToArray(), NameSpan = name.Span, InterfacesBracketed = bracketed };
+            { Types = boundTypes.ToArray(), Statics = statics.ToArray(), Asserts = asserts.ToArray(), NameSpan = name.Span, InterfacesBracketed = bracketed };
     }
 
     /// <summary>Does a member of an enum begin here — <c>fn</c>, <c>mut fn</c>, <c>static</c>,
@@ -1015,7 +1159,7 @@ public sealed partial class Parser
     {
         var at = WordOf(_buffer.Current.TokenKind) != VisibilityWord.None ? 1 : 0;
         return _buffer.Peek(at).TokenKind is TokenKind.Fn or TokenKind.Mut or TokenKind.Static or TokenKind.Inline
-            || (at == 0 && AtAttributeStart)
+            || (at == 0 && (AtAttributeStart || AtComptimeAssert()))
             || (AtContextualAt(at, "const") && _buffer.Peek(at + 1).TokenKind == TokenKind.Identifier)
             || (at == 0 && AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier
                 && _buffer.Peek(2).TokenKind == TokenKind.Equal);
@@ -1182,10 +1326,11 @@ public sealed partial class Parser
     /// <c>static let zero: Self;</c>, a block's constant, an enum's (03 §4.1).
     /// Every member sequence takes one — LYR-PAR0040, which refused it in an enum, is retired.</param>
     private void ParseMethodSequence(List<FunctionDecl> methods, List<StaticBindingDecl> statics,
-        bool allowAttributes = true, List<AssociatedTypeDecl>? types = null)
+        bool allowAttributes = true, List<AssociatedTypeDecl>? types = null, List<ComptimeAssertDecl>? asserts = null)
     {
         while (!_buffer.Check(TokenKind.RBrace) && !_buffer.AtEnd)
         {
+            var first = _buffer.Current.Span;
             var attributes = AtAttributeStart ? ParseAttributeList() : [];
             if (attributes.Length > 0 && !allowAttributes)
             {
@@ -1194,7 +1339,15 @@ public sealed partial class Parser
             }
             if (types is not null && AtContextual("type") && _buffer.Peek(1).TokenKind == TokenKind.Identifier)
             {
-                types.Add(ParseAssociatedType() with { Attributes = attributes });
+                types.Add(Begins(first, ParseAssociatedType() with { Attributes = attributes }, attributes));
+                continue;
+            }
+
+            if (asserts is not null && AtComptimeAssert())
+            {
+                RejectAttributes(attributes, "a 'comptime assert'");
+                var asserted = ParseComptimeAssert();
+                asserts.Add(new ComptimeAssertDecl(asserted, asserted.Span));
                 continue;
             }
 
@@ -1219,7 +1372,8 @@ public sealed partial class Parser
                 if (_buffer.Check(TokenKind.Let) || _buffer.Check(TokenKind.Var))
                 {
                     var binding = RequireNamedBinding(ParseBinding(), "static let");
-                    statics.Add(new StaticBindingDecl(isPublic, binding, Span.Union(start, binding.Span)) { Attributes = attributes });
+                    statics.Add(Begins(first,
+                        new StaticBindingDecl(isPublic, binding, Span.Union(start, binding.Span)) { Attributes = attributes }, attributes));
                     continue;
                 }
 
@@ -1228,7 +1382,7 @@ public sealed partial class Parser
                 isStatic = true;
             }
 
-            methods.Add(ParseFunctionDecl(isPublic, start, isStatic) with { Attributes = attributes });
+            methods.Add(Begins(first, ParseFunctionDecl(isPublic, start, isStatic) with { Attributes = attributes }, attributes));
             if (_buffer.Position == before) _buffer.Advance(); // force progress
         }
     }
@@ -1286,6 +1440,17 @@ public sealed partial class Parser
         var name = ExpectNamed("LYR-PAR0026", "type alias name");
         // 'type Pair<T> = (T, T);': parameters as on any generic declaration.
         var generics = _buffer.Check(TokenKind.Less) ? ParseGenericParams() : [];
+        // 'type FILE;' outside its block: said once, with where the line belongs, and read on as
+        // an alias of 'int', so that what names the type has something to name
+        if (!isOpaque && generics.Length == 0 && _buffer.Check(TokenKind.Semicolon))
+        {
+            var last = _buffer.Advance();
+            _de.Report("LYR-PAR0028", Severity.Error, Span.Union(start, last.Span),
+                $"'type {name.Name};' declares a C type of which only the name is known, and stands in an "
+                + $"'extern \"C\"' block: 'extern \"C\" {{ type {name.Name}; }}'");
+            return new TypeAliasDecl(isPublic, isOpaque, name.Name, new NamedType(["int"], [], name.Span) { NameSpan = name.Span },
+                Span.Union(start, last.Span)) { NameSpan = name.Span, Generics = generics };
+        }
         _buffer.Expect(TokenKind.Equal, "LYR-PAR0028", "expected '=' in type alias");
         var aliased = ParseType();
         var semi = ExpectSemicolon();
@@ -1301,11 +1466,21 @@ public sealed partial class Parser
         var parameters = new List<GenericParam>();
         do
         {
+            // 'const N: int', a value parameter; 'const' alone stays a parameter's name
+            var isValue = _buffer.Check(TokenKind.Identifier) && _sm.Slice(_buffer.Current.Span) is "const"
+                && _buffer.Peek(1).TokenKind == TokenKind.Identifier;
+            if (isValue) _buffer.Advance();
             var nameTok = _buffer.Expect(TokenKind.Identifier, "LYR-PAR0026",
                 $"expected type parameter, got {Shown(_buffer.Current)}");
+            TypeNode? valueType = null;
+            if (isValue)
+            {
+                _buffer.Expect(TokenKind.Colon, "LYR-PAR0031", "expected ':' and the type of the value parameter");
+                valueType = ParseType();
+            }
             TypeNode[] constraints = [];
             var constraintsBracketed = true;
-            var end = nameTok.Span;
+            var end = valueType?.Span ?? nameTok.Span;
             if (_buffer.Match(TokenKind.ColonColon)) // T :: I, T :: I & J; a ',' begins the next parameter
             {
                 constraints = ParseBounds("in a constraint", commaEnds: true, out var delegates, out var bySpan, out constraintsBracketed);
@@ -1320,7 +1495,7 @@ public sealed partial class Parser
                 end = fallback.Span;
             }
             parameters.Add(new GenericParam(_sm.Slice(nameTok.Span).ToString(), constraints,
-                Span.Union(nameTok.Span, end)) { NameSpan = nameTok.Span, Default = fallback, ConstraintsBracketed = constraintsBracketed });
+                Span.Union(nameTok.Span, end)) { NameSpan = nameTok.Span, Default = fallback, ConstraintsBracketed = constraintsBracketed, ValueType = valueType });
         } while (_buffer.Match(TokenKind.Comma) && !_buffer.Check(TokenKind.Greater) && !_buffer.Check(TokenKind.GreaterEqual));
         // A generic parameter list closes with a plain '>', never a '>>' — but an alias's may meet
         // its '=' unspaced, 'type Pair<T>= (T, T);', and the lexer reads that '>='.

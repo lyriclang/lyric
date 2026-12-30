@@ -15,6 +15,10 @@ public sealed record CUnit(
     bool Instrument = true,
     IReadOnlyList<string>? ExtraFlags = null)
 {
+    /// <summary>Compiled for the target's baseline CPU whatever the profile's <c>targetCpu</c>
+    /// says: the unit that asks the CPU what it has must run on one that lacks it.</summary>
+    public bool Baseline { get; init; }
+
     /// <summary>What the count of the units compiled calls it: the file's name, unless the build
     /// names it — a program's unit lies in the cache under its key. No part of the key.</summary>
     public string? Shown { get; init; }
@@ -58,22 +62,27 @@ public sealed partial class CBuild
     /// searches neither the system's headers and libraries nor the macOS SDK.</summary>
     public const string BaselineCpu = "-mcpu=baseline";
 
-    /// <summary>What tells zig's command line the machine to build for (<see cref="ZigTarget"/>).</summary>
-    private readonly string[] _zigTarget;
+    /// <summary>An archive another machine links (<see cref="ZigTarget"/>).</summary>
+    private readonly bool _portable;
 
     /// <summary>The target by name — a named target comes with its baseline CPU — where it is another
     /// than the host's; for a <paramref name="portable"/> build of the host's too, an archive another
     /// machine links, built against the headers zig carries rather than this system's; and where zig
     /// is built for another architecture than this process and would build for its own. Otherwise
-    /// <see cref="BaselineCpu"/>.</summary>
-    public static string[] ZigTarget(CCompiler compiler, Target target, bool portable = false) =>
-        !target.IsHost || portable || compiler.Architecture is { } arch && arch != target.Arch
-            ? ["-target", target.Triple]
-            : [BaselineCpu];
+    /// <see cref="BaselineCpu"/>. A profile's <paramref name="cpu"/> beyond the baseline is named
+    /// in either case (<see cref="TargetCpus.Flag"/>).</summary>
+    public static string[] ZigTarget(CCompiler compiler, Target target, bool portable = false, string cpu = TargetCpus.Baseline)
+    {
+        var beyond = cpu == TargetCpus.Baseline ? null : TargetCpus.Flag(compiler, target, cpu);
+        return !target.IsHost || portable || compiler.Architecture is { } arch && arch != target.Arch
+            ? beyond is null ? ["-target", target.Triple] : ["-target", target.Triple, beyond]
+            : [beyond ?? BaselineCpu];
+    }
 
     public CBuild(CCompiler compiler, Target target, BuildProfile profile, string cacheDir, bool portable = false)
     {
-        _zigTarget = ZigTarget(compiler, target, portable);
+        _portable = portable;
+        if (TargetCpus.Refusal(profile.TargetCpu, target) is { } refused) throw new CBuildException(refused);
         if (profile.RequiresClang && compiler.Kind != CCompilerKind.Clang)
         {
             throw new CBuildException($"the {profile.Name} profile needs clang; {compiler.Name} ships no sanitizer runtime for it");
@@ -89,17 +98,29 @@ public sealed partial class CBuild
         Directory.CreateDirectory(_cacheDir);
     }
 
-    /// <summary>The command-line prefix that selects the compiler and the target.</summary>
-    private List<string> Driver()
+    /// <summary>The command-line prefix that selects the compiler, the target and the CPU. A link
+    /// and a unit that asks what the CPU has are the baseline's: what zig builds of its own C
+    /// library for them then runs on any machine of the target, the startup code before the
+    /// question included. Code that is optimized at the link keeps its CPU in its bitcode.</summary>
+    private List<string> Driver(bool baseline)
     {
+        var cpu = baseline ? TargetCpus.Baseline : Profile.TargetCpu;
         var driver = new List<string>();
         if (Compiler.Kind == CCompilerKind.Zig)
         {
             driver.Add("cc");
-            driver.AddRange(_zigTarget);
+            driver.AddRange(ZigTarget(Compiler, Target, _portable, cpu));
+        }
+        else if (TargetCpus.Flag(Compiler, Target, cpu) is { } flag)
+        {
+            driver.Add(flag);
         }
         return driver;
     }
+
+    /// <summary>The profile's CPU as a cache key holds it: for <c>native</c>, what the compiler
+    /// takes this machine's CPU to be.</summary>
+    public string CpuKey => TargetCpus.Key(Compiler, Target, Profile.TargetCpu);
 
     public IReadOnlyList<string> FlagsFor(CUnit unit)
     {
@@ -116,6 +137,9 @@ public sealed partial class CBuild
         // a CodeView record holds the compiler's command line, temporary paths among it: without
         // it the same unit gives the same object
         if (Target.Os == TargetOs.Windows && Compiler.Kind != CCompilerKind.Gcc) flags.Add("-gno-codeview-command-line");
+        // The runtime names a trace's frames from the PDB on Windows, which zig writes by itself;
+        // clang would leave DWARF, and a trace of addresses.
+        if (WritesPdbOnRequest) flags.Add("-gcodeview");
         // zig cc turns UBSan on by itself at -O0, with zig's own runtime and report format. The
         // sanitizers belong to their profiles, which compile with clang; debug is plain.
         if (Compiler.Kind == CCompilerKind.Zig) flags.Add("-fno-sanitize=undefined");
@@ -126,8 +150,21 @@ public sealed partial class CBuild
         foreach (var define in unit.Defines) flags.Add("-D" + define);
         foreach (var include in unit.IncludeDirs) { flags.Add("-I"); flags.Add(include); }
         if (unit.ExtraFlags is not null) flags.AddRange(unit.ExtraFlags);
+        flags.AddRange(LevelAsWritten(Compiler.Kind, flags));
         return flags;
     }
+
+    /// <summary>What <c>-O1</c> needs beside it where it is the level that holds, the last one named:
+    /// zig compiles it as <c>-O2</c>, and only clang's own <c>-O1</c> behind it is taken as written.</summary>
+    public static IReadOnlyList<string> LevelAsWritten(CCompilerKind compiler, IReadOnlyList<string> flags) =>
+        compiler == CCompilerKind.Zig && flags.LastOrDefault(f => f is "-O0" or "-O1" or "-O2" or "-O3" or "-Os") == "-O1"
+            ? ["-Xclang", "-O1"]
+            : [];
+
+    /// <summary>A Windows build with debug information by a compiler that has to be asked for the
+    /// PDB: clang.</summary>
+    private bool WritesPdbOnRequest =>
+        Target.Os == TargetOs.Windows && Compiler.Kind == CCompilerKind.Clang && Profile.DebugInfo;
 
     private IEnumerable<string> CompilerCodegenFlags(bool includeLto)
     {
@@ -155,7 +192,9 @@ public sealed partial class CBuild
         Add(Compiler.Identity);
         Add(Target.Triple);
         Add(Profile.Name);
-        foreach (var word in Driver()) Add(word);
+        foreach (var word in Driver(unit.Baseline)) Add(word);
+        // the word 'native' is the same on every machine; what it stands for is not
+        if (Profile.TargetCpu == TargetCpus.Native && !unit.Baseline) Add(CpuKey);
         foreach (var flag in FlagsFor(unit)) Add(flag);
         Add(Path.GetFileName(unit.Source));
         sha.AppendData(File.ReadAllBytes(unit.Source));
@@ -194,7 +233,7 @@ public sealed partial class CBuild
         var objects = new string[units.Count];
         // '--no-cache' is the program's units: the runtime's, which nothing of the program changes, stay
         var fresh = Fresh && of is not null;
-        var options = new ParallelOptions { MaxDegreeOfParallelism = Jobs ?? -1 };
+        var options = new ParallelOptions { MaxDegreeOfParallelism = AtOnce };
         if (units.Count >= 8)
             Parallel.For(0, units.Count, options, i => objects[i] = ObjectOf(units[i], dirHeaderHashes));
         else
@@ -236,7 +275,7 @@ public sealed partial class CBuild
         // Unique per compilation, not per process: builds in one process (parallel tests, a
         // compiler building two targets) compile the same unit at the same time.
         var partial = $"{target}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
-        var arguments = Driver();
+        var arguments = Driver(unit.Baseline);
         arguments.AddRange(FlagsFor(unit));
         // a COFF object names the file it was written to in its CodeView record; written to a
         // temporary name, the bytes would differ on every build
@@ -473,7 +512,7 @@ public sealed partial class CBuild
     private void Link(IReadOnlyList<string> inputs, string output, IReadOnlyList<string>? libraries, LinkPaths paths, bool debugMap,
         bool shared = false)
     {
-        var arguments = Driver();
+        var arguments = Driver(baseline: true);
         // No LTO flag at the link for zig/clang: lld runs LTO over bitcode inputs by itself, and with the flag
         // zig builds its own C library as bitcode too — for Windows its mingw part, whose own
         // symbols then went missing (frexpf, wmemcpy, __DENORM …).
@@ -512,6 +551,7 @@ public sealed partial class CBuild
         // named after the library, not after the first object, as zig would
         if (shared && Target.Os == TargetOs.Windows) arguments.Add("-Wl,--out-implib," + Path.ChangeExtension(output, ".lib"));
         if (Target.Os == TargetOs.MacOs && !debugMap) arguments.Add("-Wl,-S");
+        if (WritesPdbOnRequest) arguments.Add("-Wl,--pdb=" + Path.ChangeExtension(output, ".pdb"));
         if (Compiler.Kind == CCompilerKind.Zig) arguments.Add("-fno-sanitize=undefined");
         if (Target.Os == TargetOs.Linux && Compiler.Kind == CCompilerKind.Zig) arguments.Add("-lunwind");
         var result = RunLong(arguments, Path.GetDirectoryName(Path.GetFullPath(output))!, $"linking {output}");
@@ -607,7 +647,7 @@ public sealed partial class CBuild
     {
         if (Command(arguments).Length <= LongestCommandLine)
             return Linked(arguments, what);
-        var driver = Driver().Count;
+        var driver = Driver(baseline: true).Count;
         var rspDir = UserCache.IsUncPath(directory) ? _cacheDir : directory;
         var responseFile = Path.Combine(rspDir, $".link-{Guid.NewGuid():N}.rsp");
         File.WriteAllLines(responseFile, arguments.Skip(driver).Select(ResponseFileArgument));
@@ -682,6 +722,9 @@ public sealed partial class CBuild
     /// <summary><c>-j</c>: how many C units are compiled at once; <c>null</c>: one per processor.</summary>
     public static int? Jobs { get => BuildStatus.Current.Jobs; set => BuildStatus.OwnSession.Jobs = value; }
 
+    /// <summary>The most C units that are compiled at once: <see cref="Jobs"/>, or one per processor.</summary>
+    public static int AtOnce => Jobs ?? Environment.ProcessorCount;
+
     /// <summary><c>--no-cache</c>: the program's C units are compiled again, whatever the cache
     /// holds (the objects it makes are kept as ever).</summary>
     public static bool Fresh { get => BuildStatus.Current.Fresh; set => BuildStatus.OwnSession.Fresh = value; }
@@ -711,6 +754,10 @@ public sealed partial class CBuild
         {
             Said(tool, arguments);
             return ProcessRunner.Run(tool, arguments, limit, environment: environment);
+        }
+        catch (ProcessStartException failure)
+        {
+            throw new CBuildException($"{what}: {failure.Message}\nif the machine is short of memory, compile fewer C units at once with '-j'");
         }
         catch (TimeoutException)
         {

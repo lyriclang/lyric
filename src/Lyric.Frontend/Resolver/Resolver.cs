@@ -83,10 +83,8 @@ public sealed class Resolver
         _blockPhase = 0;
         EachModule(DeclareModule, only);
         _cancellation.ThrowIfCancellationRequested();
-        // the blocks for the inline arrays a program writes are written once, by the whole run: a module taken up again writes none
         _blockPhase = 1;
         ConstantLengths.Fold(_comp, _de);
-        if (only is null) SynthesizeInlineArrays();
         _blockPhase = 2;
         EachModule(ResolveImports, resolved);
         CheckOneNamespace(resolved);
@@ -104,136 +102,6 @@ public sealed class Resolver
         ResolveExtensionTargets(resolved);
         _comp.Extensions.BuildIndex();
         return _binding;
-    }
-
-    /// <summary>
-    /// An inline array is <c>Equatable</c> and <c>Hashable</c> where its element is,
-    /// and <c>Debug</c> and <c>Display</c> as an array is:
-    /// for every length the program writes — in any module,
-    /// std's among them — a block of each, synthesized as source into std.core as the conformances
-    /// of a type are. A block over a generic length cannot be written (no generic constant);
-    /// one over a written length can, and no other block targets an inline array. A
-    /// length nobody compares or hashes costs nothing: the lowering takes what is reached. A fault
-    /// in a block is pointed at the first place the length was written.
-    /// </summary>
-    private void SynthesizeInlineArrays()
-    {
-        var core = _comp.Modules.FirstOrDefault(m => m.FullName == "std.core");
-        if (core is null) return;
-        var declared = _comp.AstOf(core).Declarations.OfType<InterfaceDecl>().Select(i => i.Name).ToHashSet(StringComparer.Ordinal);
-        if (!declared.Contains("Equatable") || !declared.Contains("Hashable") || !declared.Contains("Hasher")) return;
-        var shows = declared.Contains("Debug") && declared.Contains("Display");
-
-        var lengths = new SortedDictionary<int, Span>();
-        foreach (var module in _comp.Modules)
-        {
-            if (_comp.IsCached(module)) continue;
-            var pending = new Stack<Node>();
-            pending.Push(_comp.AstOf(module));
-            while (pending.Count > 0)
-            {
-                var node = pending.Pop();
-                if (node is ArrayType { Length: { } n } && !_comp.CachedInlineArrayLengths.Contains(n) && !lengths.ContainsKey(n))
-                    lengths[n] = node.Span;
-                foreach (var child in AstChildren.Of(node)) pending.Push(child);
-            }
-        }
-        foreach (var (n, at) in lengths)
-        {
-            var text = $$"""
-                extend<T :: [Equatable]> T[{{n}}] :: [Equatable] {
-                    fn equals(o: T[{{n}}]): bool {
-                        var i = 0;
-                        while (i < {{n}}) {
-                            if (this[i] != o[i]) {
-                                return false;
-                            }
-                            i += 1;
-                        }
-                        return true;
-                    }
-                }
-
-                extend<T :: [Hashable]> T[{{n}}] :: [Hashable] {
-                    fn hash<H :: [Hasher]>(&h: H): void {
-                        var i = 0;
-                        while (i < {{n}}) {
-                            this[i].hash(&h);
-                            i += 1;
-                        }
-                    }
-                }
-
-                """;
-            // Clone element by element: std.core's Clone default clones each field with
-            // 'clone()', where the provisional synthesis unrolled an inline array itself. After the
-            // two above, so their lines stay as they were.
-            if (declared.Contains("Clone"))
-                text += $$"""
-                    extend<T :: [Clone]> T[{{n}}] :: [Clone] {
-                        fn clone(): T[{{n}}] {
-                            var out = this;
-                            var i = 0;
-                            while (i < {{n}}) {
-                                out[i] = this[i].clone();
-                                i += 1;
-                            }
-                            return out;
-                        }
-                    }
-
-                    """;
-            Declare(_sm.AddSynthesized($"<synthesized Equatable and Hashable for T[{n}]>", text, at,
-                $"in the 'Equatable' and 'Hashable' synthesized for 'T[{n}]'"));
-            if (!shows) continue;
-
-            // Debug and Display as an array's: `[1, 2]`,
-            // each element in its debug text, the display text the same. A source of its own, so
-            // the first one's name — in the #line of a lowered 'equals' — stays as it was.
-            var shown = $$"""
-                extend<T :: [Debug]> T[{{n}}] :: Debug & Display {
-                    fn debug(): string {
-                        let out = StringBuilder.new();
-                        this.debugTo(out);
-                        return out.toString();
-                    }
-
-                    fn debugTo(out: StringBuilder): void {
-                        out.appendChar('[');
-                        var i = 0;
-                        while (i < {{n}}) {
-                            if (i > 0) {
-                                out.appendStr(", ");
-                            }
-                            this[i].debugTo(out);
-                            i += 1;
-                        }
-                        out.appendChar(']');
-                    }
-
-                    fn show(): string {
-                        return this.debug();
-                    }
-
-                    fn showTo(out: StringBuilder): void {
-                        this.debugTo(out);
-                    }
-                }
-
-                """;
-            Declare(_sm.AddSynthesized($"<synthesized Debug and Display for T[{n}]>", shown, at,
-                $"in the 'Debug' and 'Display' synthesized for 'T[{n}]'"));
-        }
-
-        void Declare(FileId id)
-        {
-            foreach (var synthesized in new Parser(_sm, id, _de).ParseModule().Declarations)
-                if (synthesized is ExtendDecl block)
-                {
-                    _comp.InlineArrayBlocks.Add(block);
-                    DeclareExtend(core, block, implicitly: true);
-                }
-        }
     }
 
     // --- pass 1: declaring ---
@@ -394,6 +262,11 @@ public sealed class Resolver
             default: return decl;
         }
         var requests = Synthesis.RequestsOf(interfaces, methods, decl is ClassDecl);
+        // A union's fields share their storage and a 'bits' value has none of its own: nothing
+        // walks them, so nothing of the family is written — but the unasked 'Debug', which a
+        // struct holding one needs for its own.
+        var shared = decl is StructDecl { IsUnion: true } or StructDecl { Backing: not null };
+        if (shared) requests.RemoveAll(r => r.Interface != "Debug" || r.Node is not null || generics.Length > 0);
         if (requests.Count == 0) return decl;
         // A declaration the parser could not read whole gets nothing synthesized: its fields are what
         // the recovery left — a ':' or a keyword taken as a name —, and a block written over them failed
@@ -405,7 +278,10 @@ public sealed class Resolver
         foreach (var request in requests)
         {
             _synthesized.Add((module, name, request.Interface));
-            var text = Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out var refusal, out var offendingField);
+            string? refusal = null;
+            FieldDecl? offendingField = null;
+            var text = shared ? Synthesis.SharedStorageDebug(name, fields, (decl as StructDecl)!.Backing, _sm)
+                : Synthesis.Block(request, name, generics, fields, variants, decl is ClassDecl, _sm, out refusal, out offendingField);
             if (text is null)
             {
                 var primary = offendingField?.NameSpan.File.IsValid == true
@@ -616,8 +492,12 @@ public sealed class Resolver
         for (var i = 0; i < generics.Length; i++)
         {
             var g = generics[i];
+            if (g.ValueType is { } value && value is not NamedType { Path: ["int"], TypeArguments.Length: 0 })
+                _de.Report("LYR-SEM0245", Severity.Error, value.Span, "a value parameter is an 'int'");
+            if (g.ValueType is not null && (g.Constraints.Length > 0 || g.Default is not null))
+                _de.Report("LYR-SEM0245", Severity.Error, g.Span, "a value parameter has no constraint and no default yet");
             result[i] = _pool is null ? new GenericParamSymbol(g.Name, g.Constraints, g)
-                : Take(owner, "g", $"{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; });
+                : Take(owner, "g", $"{i}:{g.Name}", () => new GenericParamSymbol(g.Name, g.Constraints, g), old => { old.Declaration = g; old.Constraints = g.Constraints; old.LengthInSignature = old.LengthFound = false; });
         }
         return result;
     }
@@ -1453,13 +1333,32 @@ public sealed class Resolver
         return $"{head}<{string.Join(", ", args)}>";
     }
 
+    private static Symbol? ValueNamed(string[] path, SymbolTable scope)
+    {
+        var symbol = scope.Lookup(path[0]);
+        for (var i = 0; ; i++)
+        {
+            if (symbol is ImportBindingSymbol import) symbol = import.Target;
+            if (i == path.Length - 1) return symbol is GlobalSymbol ? symbol : null;
+            symbol = symbol switch
+            {
+                ModuleSymbol module => module.Members.LookupLocal(path[i + 1]),
+                TypeSymbol type => type.Members.LookupLocal(path[i + 1]),
+                _ => null,
+            };
+        }
+    }
+
     private void BindType(TypeNode type, SymbolTable scope)
     {
         switch (type)
         {
             case NamedType n:
                 var sym = ResolveTypePath(n, scope);
-                if (sym is null)
+                // 'Vec<wide>': an argument may name a value; whether it is a constant is the checker's
+                if (sym is null && n is { IsArgument: true, TypeArguments.Length: 0 } && ValueNamed(n.Path, scope) is { } value)
+                    _binding.Bind(n, value);
+                else if (sym is null)
                 {
                     var nameAt = n.NameSpan.File.IsValid ? n.NameSpan : n.Span;
                     var near = TypeSuggestion(n, scope, nameAt);
@@ -1472,12 +1371,21 @@ public sealed class Resolver
                 foreach (var a in n.TypeArguments) BindType(a, scope);
                 break;
             case NullableType nn: BindType(nn.Inner, scope); break;
+            case PointerType pointer: BindType(pointer.Inner, scope); break;
             case ThrowingType th:
                 BindType(th.Inner, scope);
                 foreach (var t in th.Thrown) BindType(t, scope);
                 break;
             case FieldTypeByInfo byInfo: BindType(byInfo.Owner, scope); break; // the field is the round's
-            case ArrayType a: BindType(a.Element, scope); break;
+            case ArrayType a:
+                BindType(a.Element, scope);
+                // 'T[N]' of a value parameter: known before any type of the signature is read
+                if (a.LengthName is { Path: [var length] } && scope.Lookup(length) is GenericParamSymbol { ValueType: not null } parameter)
+                {
+                    parameter.LengthInSignature = true;
+                    _binding.Bind(a, parameter);
+                }
+                break;
             case TupleType t: foreach (var e in t.Elements) BindType(e, scope); break;
             case FunctionType f:
                 foreach (var p in f.Parameters) BindType(p, scope);

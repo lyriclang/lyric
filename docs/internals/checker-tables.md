@@ -35,8 +35,8 @@ checker changed for this document; the class of each table is also in code
 
 | | Module | Program | Cache | Constant | Total |
 |---|---:|---:|---:|---:|---:|
-| `TypeChecker` | 8 | 5 | 39 | 4 | 56 |
-| `TypeResult` | 65 | 10 | 1 | 1 | 77 |
+| `TypeChecker` | 8 | 5 | 42 | 4 | 59 |
+| `TypeResult` | 65 | 11 | 1 | 1 | 78 |
 
 
 The shape of it: nearly all of `TypeResult` is module-owned (65 of 77), nearly all of `TypeChecker` is
@@ -51,6 +51,8 @@ classes (below).
 
 | Table | Class | Crosses a module | Why (the evidence is in the appendix) |
 |---|---|---|---|
+| `_noLength` | Cache |  | values that are no length, filled by the check and read at its end; a checker checks once. |
+| `_forwardedValues` | Cache |  | values handed on between parameters, filled by the check and read at its end; a checker checks once. |
 | `_askedForValue` | Cache |  | recursion guard, always removed in finally, empty between calls. |
 | `_callees` | Module |  | key is a node of the code being checked and only written while checking it; consumer is a global post pass ite |
 | `_witnessWordsSaid` | Cache | yes | report-once dedup for a diagnostic |
@@ -60,8 +62,11 @@ classes (below).
 | `_constStack` | Cache |  | the constants being checked, popped in finally, empty between calls. |
 | `_cyclic` | Cache | yes | report-once dedup |
 | `_reportedThrows` | Cache | yes | report-once dedup |
+| `_written` | Cache |  | the targets of a plain `=`; added right before the target is checked, read while it is. |
+| `_argumentMarks` | Cache |  | the address marks that are arguments of a call; filled when the call is met, read while its arguments are checked. |
 | `_operatorTarget` | Cache |  | hand-off from desugar to the immediately following CheckExpr(meant); keys are freshly created nodes (belong to |
 | `_typedReceiver` | Cache |  | same hand-off pattern as _operatorTarget; fresh nodes. |
+| `_givenTypeArgument` | Cache |  | hand-off from a desugar to the CheckExpr of the call it wrote; fresh nodes. |
 | `_calleePosition` | Cache |  | per-node mark set immediately before CheckExpr(callee) and consulted during that check |
 | `_callOfCallee` | Cache |  | lookup context for the current call; read only while the callee is being checked |
 | `_askable` | Cache |  | lexically scoped stack-like state. |
@@ -138,6 +143,7 @@ classes (below).
 | `_constraintInstances` | Module |  | the key sits in the generic body (checked once, in its own module) |
 | `_defaultCalls` | Module |  | the key is synthesized from the call being checked. |
 | `_assocAnswers` | Program | yes | it is a registry of conformance answers whose key combines symbols of three origins: the interface's module B, |
+| `_lengthsFound` | Program |  | by the module checked; the flags it names live on symbols other modules read, and go when the module is checked again. |
 | `_blockAnswers` | Program |  | "the first block that reaches the type" depends on the program-wide list order across modules |
 | `_metaDefaults` | Module |  | key in the interface's own module, written while checking it |
 | `_conformanceImpls` | Program | yes | keyed by (implementer, interface, member) |
@@ -259,14 +265,12 @@ test found five collections of `ExtensionBlock` that the first inventory did not
 | `Compilation` | `_modules` | Program | | `AddModule`, `AttachCached` → everything; the order is an identity (`FirstOrDefault` lookups, `InitializationOrder`) |
 | `Compilation` | `_asts`, `_loaded` | Module | | per module, at declaration; `AstOf` is read by lowering, `LoadedAstOf` by macros and the seeds |
 | `Compilation` | `_native`, `_cached` | Module | | one flag per module |
-| `Compilation` | `_cachedInlineArrayLengths` | Program | | `AttachCached` once → `Resolver.cs:115` |
-| `Compilation` | `InlineArrayBlocks` | Program | **yes** | `Resolver.cs:212` (`SynthesizeInlineArrays`, scan `:107-119`) makes the `T[N]` blocks inside `std.core` for a `T[N]` written in any module → `Declarations.cs:443` (SEM0047), `PackageSeed`, `StdlibCache`; lowering does not read it |
 | `Compilation` | `KnownLengths` | Constant | | set at construction (`LengthRound`), read by `ConstantLengths` |
 | `Compilation` | `PendingLengths`, `ComputedConstants` | Program | | `ConstantLengths` → `LengthRound` and the check after the sites; a compilation with computed lengths takes no edit in place |
 | `Compilation` | `ReadConstants` | Program | | `ConstantLengths` → the check after the sites |
 | `Compilation` | `_preludeSources`, `_asked` | Cache | | lazy, once; stale if the prelude is attached after the first `Sees` call |
 | `Compilation` | `DependencyTable` | Cache | | the modules each module's check reads; kept by an edit taken in place and made again for the modules it checked and those whose list holds one of them (`IncrementalCheck`) |
-| `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome` | Constant | | |
+| `Compilation` | `PackageDependencies`, `KnownPackages`, `WellKnownModules`, `CancelledHome`, `PointerHome` | Constant | | |
 | `ExtensionRegistry` | `_blocks` | Program | **yes** | `Resolver.cs:459` per module, `:213` for core on behalf of another module, `Withdraw` (`Declarations.cs:382, 398`) program-wide → about 80 readers incl. lowering (`TypeTable`, `InstanceTable`, `ModuleLowerer`, `GlobalTable`, `FunctionLowerer`) |
 | `ExtensionRegistry` | `_withdrawn` | Program | | the implicit blocks a check took back; `Reinstate` puts those of the modules a check goes over back to be tried again, `RemoveFromExcept`/`RemoveFrom` drop a module's own when it is declared again |
 | `ExtensionRegistry` | `_byTarget`, `_blockOf` | Cache | | `BuildIndex` clears and refills them after every `Add`/`Withdraw` |
@@ -662,6 +666,12 @@ As produced by the readers of the code: where the table is declared, key and val
 
 ### TypeChecker
 
+#### _noLength, _forwardedValues
+- Declared: ValueParams, `List<...>`.
+- Writers: `CheckValueArgument`. Readers: `ReportValuesThatAreNoLength`, at the end of `Check`.
+- Class: c - working state of one check.
+- Cross-module writes: none.
+
 #### _askedForValue
 - Declared: Assign:460, `HashSet<TypeSymbol>` (reference eq.)
 - Key/Value: interface TypeSymbol currently being asked in `ConstraintWithin`/`ValueUsable`; no value.
@@ -718,6 +728,17 @@ As produced by the readers of the code: where the table is declared, key and val
 - Class: c - report-once dedup. Entry persists, so a dropped-and-rechecked module would not re-emit the diagnostic unless the entry is dropped. Note the Add happens even when `_de` is muted (the report is then swallowed and later resolutions return Error silently).
 - Cross-module writes: CROSS-MODULE WRITE: TR:199 - `FnTypeOf(f)` (Expr:508, resolves the declaration's parameter/return type nodes against `_comp.Builtins`) is called at every call site, so a call in module A resolves the signature type nodes of a function declared in module B and writes B's TypeNode into the set.
 
+#### _written
+
+Written by `CheckAssign` for a plain `=` — the target and every member and element on the way to it — and read by `RequireUnsafeUnionRead`: a union field that is only written needs no `unsafe`. Nodes of the code being checked.
+
+#### _argumentMarks
+
+- Class: c.
+- Writers: `CheckCall` adds every `&x` among a call's arguments.
+- Readers: `CheckUnary` and `CheckAddress`, while those arguments are checked, to tell an argument from an `&x` that stands elsewhere.
+- Cross-module writes: none; the nodes are those of the code being checked.
+
 #### _operatorTarget
 - Declared: cs:49, `Dictionary<MemberExpr, (LyrType Type, Symbol Symbol)>`
 - Key/Value: synthesized MemberExpr (operator/`new`/for-in/using-close desugar) -> chosen member's FnType and symbol.
@@ -732,6 +753,14 @@ As produced by the readers of the code: where the table is declared, key and val
 - Writers: Calls:524 (`Type(...)` factory), Calls:729, Operators:279 and :466, Stmt:706 (for-in iterator member), Stmt:741.
 - Readers: Members:19.
 - Class: c - same hand-off pattern as `_operatorTarget`; fresh nodes.
+- Cross-module writes: none.
+
+#### _givenTypeArgument
+- Declared: Operators, beside `DesugarToFreeCall`, `Dictionary<CallExpr, LyrType>`
+- Key/Value: a call the compiler wrote -> the type argument it is given instead of inferring it.
+- Writers: `DesugarToFreeCall`, right before `CheckExpr(call)`.
+- Readers: the inference of that call's type arguments (Calls).
+- Class: c - hand-off from a desugar to the check of the node it made; the key is a fresh node, never read after that call is checked.
 - Cross-module writes: none.
 
 #### _calleePosition
@@ -1325,6 +1354,12 @@ As produced by the readers of the code: where the table is declared, key and val
 - Cross-module writes:
   - CROSS-MODULE WRITE: Generics.cs:600/608/620/626 via the block loop at Generics.cs:277-296 — while checking an `extend T :: [I]` block of module N, an answer is stored in the entry (member of module B's interface, conformer T of module M). The `ExtensionBlock` is part of the value.
   - CROSS-MODULE WRITE: Generics.cs:320/329 — a delegated-closeable answer for a conformer of any module, in one program-wide fixpoint.
+
+#### _lengthsFound
+- Declared: TypeResult, `Dictionary<string, List<GenericParamSymbol>>` by module name.
+- Writers: `TypeResult.LengthFound`, from the type resolution of a `T[N]` and from the values handed on. Readers: `RemoveFrom`, which clears the flags, and the fingerprint.
+- Class: **b** - the flag it clears is read by the checks of other modules.
+- Cross-module writes: none (a parameter is found in the check of its own module).
 
 #### _blockAnswers
 - Declared: TR:287 `List<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)>` | Value: what a blanket or shape block answers for an associated type, in the block's own parameters.

@@ -183,6 +183,15 @@ public sealed class EditorCompileTests : IDisposable
     }
 
     [Fact]
+    public void The_editor_asks_a_comptime_assert_of_each_instance()
+    {
+        var path = Program("fn half<const N: int>(): int {\n    comptime assert(N % 2 == 0, \"even\");\n    return N / 2;\n}\n\n"
+                           + "fn main(): void {\n    let _ = half<3>();\n}\n");
+        var said = Said(Check(path, PackageUnit.SingleFileOptions(path) with { Lower = false, EditorBudget = AnalysisService.EditorBudget }));
+        Assert.Contains(said, l => l.StartsWith("LYR-CT0008", StringComparison.Ordinal) && l.Contains("(with N = 3)"));
+    }
+
+    [Fact]
     public void StdlibCache_reuses_resolved_and_checked_stdlib_with_identical_diagnostics_and_symbols()
     {
         var cache = new StdlibCache();

@@ -17,6 +17,21 @@ public sealed class TypeResult
     ///. <c>null</c> outside any module's check.</summary>
     public ModuleSymbol? Writing { get; set; }
 
+    // the value parameters the check of a module found to be lengths, by the module's name
+    private readonly Dictionary<string, List<GenericParamSymbol>> _lengthsFound = new(StringComparer.Ordinal);
+
+    internal void LengthFound(GenericParamSymbol parameter, ModuleSymbol? module)
+    {
+        parameter.LengthFound = true;
+        var name = module?.FullName ?? ResultOrigins.None;
+        if (!_lengthsFound.TryGetValue(name, out var found)) _lengthsFound[name] = found = [];
+        found.Add(parameter);
+    }
+
+    /// <summary>The declarations of those of a module: no signature says it, so the fingerprint does.</summary>
+    internal IEnumerable<Node?> LengthsFoundIn(ModuleSymbol module) =>
+        _lengthsFound.TryGetValue(module.FullName, out var found) ? found.Select(p => (Node?)p.Declaration) : [];
+
     /// <summary>The pass of the check that is writing now, counted from the first: where in a program-wide list a module's entry stands
     /// is the pass first and the module's place in the order second.</summary>
     internal int Phase { get; set; }
@@ -77,6 +92,8 @@ public sealed class TypeResult
     public void RemoveFrom(ModuleSymbol module, bool withWhatNamesIt = false)
     {
         var name = module.FullName;
+        if (_lengthsFound.Remove(name, out var lengths))
+            foreach (var parameter in lengths) parameter.LengthFound = false;
         bool Declared(Symbol symbol) => ReferenceEquals(_modules.Of(symbol).Module, module);
         bool Written(Node node) => ReferenceEquals(_modules.Of(node).Module, module);
         bool Block(ExtensionBlock block) => ReferenceEquals(block.Module, module);
@@ -175,6 +192,10 @@ public sealed class TypeResult
     /// </para>
     /// </summary>
     public bool NestingExceeded { get; internal set; }
+
+    /// <summary>How many interfaces' parent chains the conformance search has walked: a step count a
+    /// test holds against the number of blocks, where a clock would not.</summary>
+    public int InterfaceWalks { get; internal set; }
 
     /// <summary>In a query that marked a position: what that position expects and how a symbol's
     /// type measures against it. <c>null</c> where the position expects nothing a ranking can use.</summary>
@@ -345,10 +366,29 @@ public sealed class TypeResult
     /// userdata — its first or its last —, or <c>null</c> for any other call.</summary>
     public int? CallbackUserdataOf(CallExpr call) =>
         _modules.Of(call).CallbackUserdata.TryGetValue(call, out var at) ? at : _parent?.CallbackUserdataOf(call);
+    /// <summary>For an array or a view a C function takes as a pointer to its first element:
+    /// whether that pointer writes; <c>null</c> for any other argument.</summary>
+    public bool? ViewArgumentOf(Expr argument) =>
+        _modules.Of(argument).ViewArguments.TryGetValue(argument, out var writes) ? writes : _parent?.ViewArgumentOf(argument);
+    internal void MarkViewArgument(Expr argument, bool writes) => _modules.Of(argument).ViewArguments[argument] = writes;
+
     internal void SetCallbackUserdata(CallExpr call, int at) => _modules.Of(call).CallbackUserdata[call] = at;
 
     public bool IsLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Contains(call) || (_parent?.IsLibrarySymbol(call) ?? false);
     internal void SetLibrarySymbol(CallExpr call) => _modules.Of(call).LibrarySymbols.Add(call);
+
+    /// <summary>Whether <c>p.x</c> is the field <c>x</c> of what the pointer <c>p</c> points at.</summary>
+    public bool IsPointeeField(MemberExpr member) =>
+        _modules.Of(member).PointeeFields.Contains(member) || (_parent?.IsPointeeField(member) ?? false);
+    internal void MarkPointeeField(MemberExpr member) => _modules.Of(member).PointeeFields.Add(member);
+
+    /// <summary>Whether <c>&amp;x</c> is the address of <c>x</c> as a pointer.</summary>
+    public bool IsAddress(Expr mark) => _modules.Of(mark).Addresses.Contains(mark) || (_parent?.IsAddress(mark) ?? false);
+    internal void MarkAddress(Expr mark) => _modules.Of(mark).Addresses.Add(mark);
+
+    /// <summary>Every <c>&amp;x</c> of the program that is an address.</summary>
+    internal IEnumerable<Expr> AddressMarks =>
+        _modules.InOrder().SelectMany(t => t.Addresses).Concat(_parent?.AddressMarks ?? []);
 
     /// <summary>The parameter whose argument's text <paramref name="parameter"/> takes, or
     /// <c>null</c> where no <c>@callerExpr</c> sits on it.</summary>
@@ -488,6 +528,13 @@ public sealed class TypeResult
     public IEnumerable<(AssociatedTypeSymbol Member, ExtensionBlock Block, LyrType Answer)> OwnBlockAnswers =>
         _blockAnswers.Select(e => (e.Member, e.Block, e.Answer));
 
+    /// <summary>The instance of a generic interface a written <c>T.Item</c> is asked of, for the
+    /// lowering, which reads the path again from the syntax.</summary>
+    public void RecordPathInstance(NamedType path, LyrType instance) => _modules.Of(path).PathInstances[path] = instance;
+
+    public LyrType? PathInstance(NamedType path) =>
+        _modules.Of(path).PathInstances.GetValueOrDefault(path) ?? _parent?.PathInstance(path);
+
     public void MarkMetaDefault(FunctionDecl fn) => _modules.Of(fn).MetaDefaults.Add(fn);
     public bool IsMetaDefault(FunctionDecl fn) => _modules.Of(fn).MetaDefaults.Contains(fn) || (_parent?.IsMetaDefault(fn) ?? false);
 
@@ -546,8 +593,8 @@ public sealed class TypeResult
     /// <summary>The conformances a block on a shape or a blanket block gave a shape (05 §13 rules 6,
     /// 8), as the sema proved them: a value of the interface is made from the shape in a box.</summary>
     public IEnumerable<(LyrType Shape, TypeSymbol Iface, ExtensionBlock Block)> ShapeConformances =>
-        AllBlockConformances.Where(e => (e.Block.IsConstructorTarget || e.Block.IsBlanketTarget)
-            && e.Instance is ArrayOf or SliceOf or InlineArrayOf or Optional or TupleOf or FnType
+        AllBlockConformances.Where(e => (e.Block.IsConstructorTarget || e.Block.IsBlanketTarget || e.Instance is SliceOf or CoroutineOf)
+            && e.Instance is ArrayOf or SliceOf or InlineArrayOf or Optional or TupleOf or FnType or CoroutineOf
             && !TypeChecker.MentionsTypeParam(e.Instance));
 
     /// <summary>The blanket block that gives a built-in type the interface, and the type as the sema
@@ -650,6 +697,17 @@ public sealed class TypeResult
             foreach (var e in entries)
                 pool.Add((e.Instance, e.Self, null, e.Impl));
 
+        // std.core's lists name the interface bare, and the entry reads 'Add<Self>'.
+        bool Serves((LyrType Instance, LyrType? Self, Dictionary<GenericParamSymbol, LyrType>? SelfSubst, FunctionSymbol Impl) e) =>
+            e.SelfSubst is null && LyrType.Equal(AtSelf(iface, e.Instance, self), instance!);
+
+        // The one entry here may serve another instance than the one asked for: a scalar's own
+        // 'add' stands in the results under std.core's, the program's 'add' for another operand
+        // here. An entry of exactly the instance, wherever it is kept, is the answer.
+        if (instance is not null && !pool.Any(Serves)
+            && _parent?.ExactConformanceImpl(implementer, iface, member, instance, self) is { } exact)
+            return exact;
+
         if (pool.Count == 1 && (instance is null || self is null || pool[0].Self is null || pool[0].SelfSubst is not null || LyrType.Equal(pool[0].Self!, self)))
             return pool[0].Impl;
         if (instance is null)
@@ -658,10 +716,26 @@ public sealed class TypeResult
         foreach (var entry in pool)
         {
             var inst = entry.SelfSubst is not null ? TypeChecker.Substitute(entry.Instance, entry.SelfSubst, this) : entry.Instance;
-            if (LyrType.Equal(inst, instance))
+            if (LyrType.Equal(AtSelf(iface, inst, self), instance))
                 return entry.Impl;
         }
         return _parent?.ConformanceImpl(implementer, iface, member, instance, self);
+    }
+
+    private LyrType AtSelf(TypeSymbol iface, LyrType instance, LyrType? self) =>
+        self is not null && iface.SelfParam is { } parameter
+            ? TypeChecker.Substitute(instance,
+                new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance) { [parameter] = self }, this)
+            : instance;
+
+    private FunctionSymbol? ExactConformanceImpl(TypeSymbol implementer, TypeSymbol iface, string member,
+        LyrType instance, LyrType? self)
+    {
+        if (_conformanceImpls.TryGetValue((implementer, iface, member), out var entries))
+            foreach (var e in entries)
+                if (LyrType.Equal(AtSelf(iface, e.Instance, self), instance))
+                    return e.Impl;
+        return _parent?.ExactConformanceImpl(implementer, iface, member, instance, self);
     }
 
     public void MarkThrowingPull(Node pull, LyrType[] thrown) => _modules.Of(pull).ThrowingPulls[pull] = thrown;

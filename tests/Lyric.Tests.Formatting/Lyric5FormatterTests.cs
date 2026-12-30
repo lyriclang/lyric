@@ -28,6 +28,21 @@ public class Lyric5FormatterTests
     private static void Keeps(string formatted) => Assert.Equal(formatted, Format(formatted));
 
     [Fact]
+    public void Pointer_types_are_written_as_they_bind()
+    {
+        Keeps("""
+            extern "C" fn f(a: *int, b: *mut int, c: ?*int, d: **mut int): *uint8[16];
+
+            fn g(a: (*uint8)[16], b: *?int, c: (*mut int)[], d: ?(*int)[]): void {
+                let x = make<*int>();
+                let y = a as *mut uint8;
+            }
+
+            """);
+        Assert.Contains("*mut int", Format("fn f(a: *  mut   int): void {}\n"));
+    }
+
+    [Fact]
     public void A_long_chain_of_interfaces_puts_one_to_a_line()
     {
         Keeps("""

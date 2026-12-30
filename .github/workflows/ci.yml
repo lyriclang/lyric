@@ -83,16 +83,22 @@ jobs:
   # single hanging test once spent all of them twice over — a hang should be a red job with a
   # log, not a burned evening. Windows ran the whole suite on main in about 28 minutes before the
   # raylib example came, which builds raylib from its source. It now takes 34 to 43 minutes there,
-  # and a slow runner carried it past a cap of 45 three times in one day: 60.
+  # and a slow runner carried it past a cap of 45 three times in one day: 60. In December 2026
+  # Windows took 59 of the 60 and lost a run without a red test, so it is two jobs (the test step).
   build-and-test:
-    name: Build and test (${{ matrix.os }})
+    name: Build and test (${{ matrix.os }}${{ matrix.part && format(', part {0}', matrix.part) || '' }})
     if: ${{ !inputs.macos_only }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+            part: "1"
+          - os: windows-latest
+            part: "2"
 
     steps:
       - name: Checkout
@@ -175,6 +181,20 @@ jobs:
           VSTEST_CONNECTION_TIMEOUT: "300"
         run: |
           filter='${{ steps.affected.outputs.filter }}'
+          # Two parts of one selection: the first is Lyric5.Tests' classes from A to F, the second
+          # is everything that filter does not name -- the other classes, every other test project,
+          # and whatever is new. So each test is in exactly one of the two.
+          part='${{ matrix.part }}'
+          if [ -n "$part" ]; then
+            first=""; second=""
+            for l in A B C D E F; do
+              first="$first${first:+|}FullyQualifiedName~Lyric5.Tests.$l"
+              second="$second${second:+&}FullyQualifiedName!~Lyric5.Tests.$l"
+            done
+            if [ "$part" = 1 ]; then slice="$first"; else slice="$second"; fi
+            filter="${filter:+($filter)&}($slice)"
+            echo "part $part: $filter"
+          fi
           if [ -n "$filter" ]; then set -- --filter "$filter"; else set --; fi
           dotnet test --configuration Release --no-build --verbosity normal --logger "trx;LogFileName=test-results.trx" "$@"
 
@@ -182,7 +202,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: test-results-${{ matrix.os }}
+          name: test-results-${{ matrix.os }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
           path: '**/TestResults/*.trx'
           retention-days: 7
 

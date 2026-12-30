@@ -348,7 +348,7 @@ Die Kennungen sind die des Reviews; „Betrifft“ nennt, was die Zeile ändert 
 | M6-16 | **`Task<T> throws E`** trägt seine Fehlermenge wie ein Funktionstyp und eine Koroutine: am Typ, nur statisch, ohne zweiten Typparameter | T17 |
 | M5-7, M6-6 | **`throws` hinter einem Rückgabetyp, der selbst eine Menge tragen kann** (Funktionstyp, `Task`, `Coroutine`), ist ohne Klammern ein Fehler: `(fn() -> int) throws E` oder `(fn() -> int throws E)`. Ausnahme: das `throws` einer Generatorfunktion gehört ihrem Generator | T17 |
 | M4-1 | Die **Wertform eines Interfaces mit fixiertem assoziiertem Typ** (`Iterator<Item = int>` als Wert) kommt mit M8c | T6 |
-| M4-5 | X3 bleibt, es gibt keine Orphan-Regel. Ein **Lint** (M12) warnt bei einer Konformanz, deren Typ und Interface beide aus anderen Paketen stammen | T7 X3 |
+| M4-5 | X3 bleibt, es gibt keine Orphan-Regel. Ein **Lint** (M12) warnt bei einer Konformanz, deren Typ und Interface beide aus anderen Paketen stammen. Er schweigt, sobald in einem Argument des Interfaces, auch verschachtelt, ein Typ des eigenen Pakets steht (`Mul<Matrix<float32>>`); ein Typparameter des Blocks zählt nicht, ein benanntes Argument (`Out = Vec3`) allein auch nicht (Maintainer 2026-12-29) | T7 X3 |
 
 ## Review 2026-10-07 — die offenen Punkte nach M8a
 
@@ -567,6 +567,9 @@ Verhältnisse gelten, die Prozessläufe streuten bis rund 1,5-fach.
 | SM4 | **Ein Skalar neben einem Vektor wird auf alle Elemente verteilt**, wenn er ein Literal ist oder genau den Elementtyp hat, links oder rechts. Keine Zahlumwandlung: ein `int` neben `Vec<float32, 8>` ist ein Fehler, auch wenn T1c weiten ließe | Formeln bleiben lesbar (`v * 2.0 + c`); die Auflösung nach 04 D6 (Konformanz nach dem Typ des rechten Operanden, Literale adaptieren, T8) bleibt eine; keine stille Umwandlung von Zahlen (T1c: nie `int` → `float`) | C++26; nicht Highway |
 | SM5 | **Ganzzahl-Elemente: `+` prüft, `+%` läuft um** (T2). Die Prüfung rechnet als Vektor und prüft **einmal nach der Operation**; die Meldung nennt Operation und Zeile, nicht das Element. Division und Rest durch null prüfen vorher. Auch `+% -% *%` stehen auf `Vec` mit Ganzzahl-Elementen und auf der Sicht (08 Y4 ist angepasst) | Je Element zu prüfen und sofort abzubrechen verhindert die Vektorisierung. **Vorversuch** (L-Lauf, AVX2, 16.384 Elemente im Cache): Prüfung je Element rund 3,4-fach langsamer als umlaufend, als Vektor gesammelt 4–11 %; bei einer Million Elementen (speichergebunden) liegen alle innerhalb 10–25 %. Die Prüfung bleibt im Normalfall an | — |
 | SM7 | **Die Umdeutung zwischen `T[N]` und `Vec<T, N>` ist ausdrücklich** (`Vec.from(a)`, `v.toArray()`) und kostenlos (gleiches Layout, SM1 in 10). Ein Array-Literal darf direkt an einer `Vec`-Stelle stehen (der Weg dafür ist `FromArrayLiteral`, 10 K4, T3) | Sonst wäre `a + b` je nach Zieltyp Verkettung (SM3) oder Addition | — |
+
+**Stand zu SM7 (2026-12-29).** Die Umdeutung über `Vec.from(a)` und `v.toArray()` ist gebaut. Ein
+Array-Literal direkt an einer `Vec`-Stelle (`FromArrayLiteral`) **fehlt noch**.
 
 **Verworfen.**
 

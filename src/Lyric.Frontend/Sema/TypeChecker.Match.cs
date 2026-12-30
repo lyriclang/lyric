@@ -387,7 +387,12 @@ public sealed partial class TypeChecker
             {
                 var missing = new List<string>();
                 if (!pats.Any(IsNullPattern)) missing.Add("null");
-                missing.AddRange(MissingCases(o.Inner, pats.Where(p => !IsNullPattern(p)).ToList(), nested));
+                // Below a level a name binds what stands there, an optional included, and covers
+                // it. 'null' is the outermost level's only: a present 'null' under it has no
+                // pattern of its own, so what is missing there is '_'.
+                var deeper = o.Inner is Optional;
+                var below = MissingCases(o.Inner, pats.Where(p => !IsNullPattern(p)).ToList(), nested || deeper);
+                missing.AddRange(deeper && below.Count > 0 ? ["_"] : below);
                 return missing;
             }
             case PrimitiveType { Kind: PrimitiveKind.Bool }:
@@ -831,8 +836,14 @@ public sealed partial class TypeChecker
         if (scrutinee is Optional opt && pattern is not (WildcardPattern or OrPattern) && !IsNullPattern(pattern)
             && !(nested && BindsWholeOptional(pattern, opt)))
         {
-            BindPattern(pattern, opt.Inner, scope, mutable, nested);
-            return;
+            // A name takes ONE level off (03 §3.2 rule 5): what stands below may be an optional
+            // itself. Every other pattern asks about a value and goes on down to it.
+            if (pattern is not BindingPattern)
+            {
+                BindPattern(pattern, opt.Inner, scope, mutable, nested);
+                return;
+            }
+            scrutinee = opt.Inner;
         }
 
         switch (pattern)
@@ -895,7 +906,9 @@ public sealed partial class TypeChecker
                 // A bare name is a binding, always. One that spells a variant of the
                 // scrutinee's enum would match everything under the variant's name: refused,
                 // with the spelling that tests the variant. Lyric 4 read it as the variant.
-                if (EnumDefOf(scrutinee) is { } be && VariantOf(be, b.Name) is not null)
+                var named = scrutinee;
+                while (named is Optional deeper) named = deeper.Inner;
+                if (EnumDefOf(named) is { } be && VariantOf(be, b.Name) is not null)
                     _de.Report("LYR-SEM0111", Severity.Error, b.Span,
                         $"'{b.Name}' here is a binding that matches every value, and '{be.Name}' has a variant "
                         + $"of that name — a variant is written '.{b.Name}' or '{be.Name}.{b.Name}'");
@@ -1075,6 +1088,12 @@ public sealed partial class TypeChecker
         if (v.TupleElements is not null)
         {
             Report(v.Span, "LYR-SEM0031", $"'{def.Name}' is not an enum variant — destructure fields with '{def.Name} {{ … }}'");
+            BindPoison(v, scope);
+            return;
+        }
+        if (IsUnion(def) || IsBits(def))
+        {
+            Report(v.Span, "LYR-SEM0031", $"'{def.Name}' is no struct: its fields are not matched — read them one by one");
             BindPoison(v, scope);
             return;
         }

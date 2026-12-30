@@ -396,8 +396,8 @@ public class NativeTests
     [InlineData("var x = 1;\n    let p = Ptr.of(&x);", "LYR-SEM0233", "'Ptr.of' holds")]
     [InlineData("let b = [1u8].asPtr();\n    copyBytes(b, b, 1);", "LYR-SEM0233", "'copyBytes' holds")]
     [InlineData("free([1].asPtr());", "LYR-SEM0233", "'free' holds")]
-    [InlineData("unsafe {\n        var s = \"a\";\n        let p = Ptr.of(&s);\n    }", "LYR-SEM0099", "'Ptr.of' moves a 'string', which C does not hold")]
-    [InlineData("unsafe {\n        let p = alloc<string>(1);\n    }", "LYR-SEM0099", "'alloc' moves a 'string', which C does not hold")]
+    [InlineData("unsafe {\n        var s = \"a\";\n        let p = Ptr.of(&s);\n    }", "LYR-SEM0099", "'Ptr.of' moves a 'string', which raw memory does not hold")]
+    [InlineData("unsafe {\n        let p = alloc<string>(1);\n    }", "LYR-SEM0099", "'alloc' moves a 'string', which raw memory does not hold")]
     [InlineData("unsafe {\n        let s = [\"a\"].asPtr().read();\n    }", "LYR-SEM0099", "'Ptr.read' moves a 'string'")]
     public void A_memory_operation_is_checked(string body, string code, string why)
     {

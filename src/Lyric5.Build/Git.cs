@@ -1,3 +1,4 @@
+using Lyric5.Toolchain;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -39,21 +40,38 @@ internal static class Git
         info.Environment["GIT_TERMINAL_PROMPT"] = "0";
         Process? started;
         try { started = Process.Start(info); }
-        catch (Win32Exception) { throw new GitMissingException(); }
+        catch (Win32Exception e) when (e.NativeErrorCode == 2) { throw new GitMissingException(); }
+        catch (Win32Exception e) { throw new ProcessStartException("git", e); }
         using var process = started ?? throw new GitMissingException();
         // A child that inherits the caller's standard input waits on it: inside a language server that
         // is the transport pipe, and git stalls until the client writes a byte.
         process.StandardInput.Close();
         using var output = new MemoryStream();
-        var copied = process.StandardOutput.BaseStream.CopyToAsync(output);
-        var error = process.StandardError.ReadToEndAsync();
+        // both streams on threads of their own, not with asynchronous reads: those wait for a thread
+        // of the pool, and on a busy pool git waited in its write to a full pipe (see ProcessRunner)
+        var error = "";
+        var copying = Read(() => process.StandardOutput.BaseStream.CopyTo(output));
+        var reading = Read(() => error = process.StandardError.ReadToEnd());
         if (!process.WaitForExit(timeout))
         {
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             return new Result(TimedOut, [], $"git did not finish within {timeout.TotalMinutes:0} minutes");
         }
-        copied.Wait();
-        return new Result(process.ExitCode, output.ToArray(), error.Result.Trim());
+        copying.Join();
+        reading.Join();
+        return new Result(process.ExitCode, output.ToArray(), error.Trim());
+    }
+
+    private static Thread Read(Action read)
+    {
+        var thread = new Thread(() =>
+        {
+            // a killed git's streams are closed under the thread
+            try { read(); }
+            catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+        }) { IsBackground = true };
+        thread.Start();
+        return thread;
     }
 }
 

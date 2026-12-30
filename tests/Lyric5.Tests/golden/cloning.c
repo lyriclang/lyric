@@ -1131,7 +1131,7 @@ uint8_t lyr__std_core__default__Equatable_app_main_P_equals_1b1ab9ab7(lyr_ty_app
 #line _ "stdlib5/std/core.lyr"
 uint8_t lyr__std_core_equalOptionals_app_main_P__1492af87c(lyr_opt_ty10_app_main_P a, lyr_opt_ty10_app_main_P b) {
 #line _
-    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_P t12_s = {0}; LYR_NODEBUG lyr_opt_ty10_app_main_P *t0 = NULL;
+    LYR_STACK_CHECK(); LYR_NODEBUG lyr_ty_app_main_P t14_s = {0}; LYR_NODEBUG lyr_opt_ty10_app_main_P *t0 = NULL;
 #line _
     LYR_NODEBUG uint8_t t1 = 0; LYR_NODEBUG uint8_t t2 = 0; LYR_NODEBUG lyr_opt_ty10_app_main_P *t3 = NULL;
 #line _
@@ -1141,9 +1141,9 @@ uint8_t lyr__std_core_equalOptionals_app_main_P__1492af87c(lyr_opt_ty10_app_main
 #line _
     LYR_NODEBUG lyr_opt_ty10_app_main_P *t10 = NULL; LYR_NODEBUG lyr_ty_app_main_P *t11 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_app_main_P *t12 = &t12_s; LYR_NODEBUG lyr_opt_ty10_app_main_P *t13 = NULL;
+    LYR_NODEBUG lyr_opt_ty10_app_main_P *t12 = NULL; LYR_NODEBUG lyr_ty_app_main_P *t13 = NULL;
 #line _
-    LYR_NODEBUG lyr_ty_app_main_P *t14 = NULL; LYR_NODEBUG uint8_t t15 = 0;
+    LYR_NODEBUG lyr_ty_app_main_P *t14 = &t14_s; LYR_NODEBUG uint8_t t15 = 0;
 #line _
     bb0:; t0 = &a; t1 = t0->has; t2 = (uint8_t)!t1; if (t2) goto bb1; else goto bb2;
     bb1:; t3 = &b; t4 = t3->has; t5 = (uint8_t)!t4; return t5;
@@ -1151,7 +1151,7 @@ uint8_t lyr__std_core_equalOptionals_app_main_P__1492af87c(lyr_opt_ty10_app_main
     bb2:; t6 = &b; t7 = t6->has; t8 = (uint8_t)!t7; if (t8) goto bb3; else goto bb4;
     bb3:; t9 = 0; return t9;
 #line _
-    bb4:; t10 = &b; t11 = &t10->value; t12_s = *t11; t12 = &t12_s; t13 = &a; t14 = &t13->value; t15 = lyr__std_core__default__Equatable_app_main_P_equals_1b1ab9ab7(t14, *t12); return t15;
+    bb4:; t10 = &a; t11 = &t10->value; t12 = &b; t13 = &t12->value; t14_s = *t13; t14 = &t14_s; t15 = lyr__std_core__default__Equatable_app_main_P_equals_1b1ab9ab7(t11, *t14); return t15;
 }
 
 

@@ -82,6 +82,112 @@ By default, the compiler is free to reorder or optimize struct fields. Mark a st
 keep its fields in declaration order using the target's C ABI alignment and padding rules. Use `var`
 on fields that C or Lyric mutates in place.
 
+### Without padding, or aligned further
+
+`@Packed` lays a struct out without padding, as the record of a file or a packet often is, and `@Align(n)` aligns it
+to `n` bytes, a power of two up to 16:
+
+```lyric
+import std.core { sizeOf };
+import std.io { println };
+
+@Packed
+struct Header { var kind: uint8, var length: int32, var tag: uint8[3] }
+
+@Align(16)
+struct Lane { var value: float32 }
+
+fn main(): void {
+    var header = Header { kind = 1u8, length = 40i32, tag = [1u8, 2u8, 3u8] };
+    header.length += 2i32;
+    println(f"{sizeOf<Header>()} {header.length} {sizeOf<Lane>()}");
+}
+```
+
+```output
+8 42 16
+```
+
+Both say only how the struct lies; to cross into C it says `@Layout(C)` as well. A field of a packed struct is read
+and written like any other, but one that C would align — an `int32` after a byte — gives no address: `&header.length`
+and a `&` argument are refused, and a copy in a variable is what a pointer can take. Its fields are numbers, `bool`,
+`char`, raw pointers, `@Layout` enums, other packed structs and inline arrays of bytes.
+
+### Unions
+
+`union` declares fields that share one storage, laid out as C's union: its size is the largest field's.
+
+```lyric
+import std.core { sizeOf };
+import std.io { println };
+
+union Number { i: int64, d: float64, bytes: uint8[8] }
+
+fn main(): void {
+    var n = Number { d = 1.5 };
+    println(f"{sizeOf<Number>()}");
+    unsafe {
+        println(f"{n.bytes[7]}");
+    }
+    n.i = 41;
+    unsafe {
+        println(f"{n.i}");
+    }
+}
+```
+
+```output
+8
+63
+41
+```
+
+A value is written with exactly one field. Writing a field needs no `unsafe`; reading one does, as nothing records
+which field was written last. The fields are what C holds — numbers, `bool`, `char`, raw pointers, `@Layout(C)`
+structs, other unions and inline arrays of these — so no string or object, and a union crosses into C as it is. It
+has no `==` and no interfaces, and is not evaluated at compile time. `{n:?}` shows `Number { .. }`, the name alone.
+
+### Bit fields
+
+`bits` names ranges of the bits of one unsigned integer, the way a register or a flags word is described.
+
+```lyric
+import std.io { println };
+
+enum Speed { Slow, Fast, Turbo }
+
+bits Control: uint32 {
+    ready: bool at 0,
+    mode: uint8 at 1..=3,
+    speed: ?Speed at 4..=5,
+    offset: int8 at 8..=11,
+}
+
+fn main(): void {
+    var control = Control { ready = true, mode = 3u8, offset = -2i8 };
+    println(f"{control as uint32}");
+    control.mode += 1u8;
+    control.speed = Speed.Turbo;
+    println(f"{control.mode} {control.offset} {control as uint32}");
+}
+```
+
+```output
+3591
+4 -2 3625
+```
+
+A field is a `bool` of one bit, an integer of as many bits as its range has — a signed one carries its sign — or an
+enum whose variants carry nothing. A variant's bits are the integer it has (`= 2`), else its position. Where not
+every pattern of the range names a variant, the field is `?E`, and `null` is what the others read as; it is
+written an `E`, never `null`. Bit ranges do
+not overlap, and the compiler computes the shifts itself, so the layout is the same on every target.
+
+An omitted field is zero bits. Writing a field leaves every other bit, those no field names too. A number that
+does not fit is refused where it is written as a literal, and panics where it is computed. `as` gives the integer
+and takes one back. A field has no address, a value has no `==`, `{control:?}` shows the fields as a struct's are shown, followed by the integer where a bit no field names is set, and `bits`, `at` stay names elsewhere. A `bits`
+value crosses into C as a struct of its one integer.
+
 ### Enums and `CEnum`
 
 An enum without payloads marked `@Layout(C)` (C's `int`) or `@Layout(uint8)` (or any fixed-width
@@ -140,19 +246,188 @@ fn main(): void {
 -1 42
 ```
 
+## Raw pointers: `*T` and `*mut T`
+
+C's pointers are written with a star: `*T` reads, as C's `const T *`, and `*mut T` writes too, as
+`T *`. A `?*T` may be null. No import is needed, and the star binds as `?` does: `*uint8[16]` is a
+pointer to an array, `(*uint8)[16]` an array of pointers.
+
+An array's `asPtr()`, which `import std.ffi` brings, gives a `*mut T`.
+
+A `*mut T` stands wherever a `*T` is expected, and every pointer where a `*void` is. Nothing goes
+the other way by itself.
+
+`p as *mut T` turns a `*T` back into a pointer that writes. Nothing checks that the memory
+may be written, so it is written in an `unsafe` block:
+
+```lyric,no_run
+fn open(r: *int32): *mut int32 {
+    unsafe {
+        return r as *mut int32;
+    }
+}
+
+fn main(): void {
+}
+```
+
+```lyric
+import std.ffi;
+import std.io { println };
+
+extern "C" {
+    fn abs(n: int32): int32;
+    fn strlen(s: *uint8): uint;
+}
+
+fn main(): void {
+    let bytes: uint8[] = [104u8, 105u8, 0u8];
+    let text: *uint8 = bytes.asPtr();
+    println(f"{strlen(text)} {abs(-2)}");
+}
+```
+
+```output
+2 2
+```
+
+### A type without content
+
+A library often hands out a pointer to a struct whose content is its own business, as C's own `FILE` is.
+`type Name;` in the block declares it by name:
+
+```lyric,no_run
+import std.ffi { CStr };
+
+extern "C" {
+    type File;
+    fn fopen(path: CStr, mode: CStr): ?*mut File;
+    fn fclose(file: *mut File): int32;
+}
+
+fn main(): void {
+    if (let file = fopen("notes.txt", "r")) {
+        let _ = fclose(file);
+    }
+}
+```
+
+It stands behind a pointer and nowhere else: there is no value of it, no size, no field and no element. Two such
+types are two different types, so a handle of one kind is not accepted where another belongs. Like every
+pointer it widens to `*void`, and `p.cast<File>()` comes back from there. The name stays the one the C library gives it.
+
+### Elements and fields
+
+In an `unsafe` block `p[i]` is the `i`th value from where `p` points, and `p.x` the field `x` of
+the struct there. Both are the memory itself: a field is read or written without the whole struct
+being copied, and through a `*T` nothing is written. A negative `i` is before `p`; nothing checks
+that any of it is there.
+
+```lyric
+import std.ffi;
+import std.io { println };
+
+@Layout(C)
+struct Point { var x: int32, var y: int32 }
+
+fn main(): void {
+    let points: Point[] = [Point { x = 1i32, y = 2i32 }, Point { x = 3i32, y = 4i32 }];
+    let p: *mut Point = points.asPtr();
+    unsafe {
+        p.x = 10i32;
+        p[1].y += 1i32;
+        println(f"{p.x} {p[1].x} {p[1].y}");
+    }
+}
+```
+
+```output
+10 3 5
+```
+
+A field is written where it is declared `var`, as anywhere else. A member of the pointer itself —
+`read`, `write`, `offset`, `cast`, `address`, or one an `extend` adds — comes before a field of the
+same name: that field is `p[0].offset`. A method of the struct is called as `p[0].sum()`.
+
+### Addresses
+
+`&x` handed to a pointer parameter of a C function is the address of `x`, for the call — no
+`unsafe` block is needed. In an `unsafe` block `&x` is also a pointer wherever one is expected: a
+binding with a type, a field, a return, a Lyric function's parameter. A `var` gives a `*mut T`; a
+`let`, a parameter or a field not declared `var` gives a `*T` only.
+
+```lyric
+import std.io { println };
+
+extern "C" {
+    fn frexp(x: float64, exponent: *mut int32): float64;
+}
+
+fn main(): void {
+    var exponent: int32 = 0i32;
+    let fraction = frexp(8.0, &exponent);
+    unsafe {
+        let p: *mut int32 = &exponent;
+        p[0] += 10i32;
+    }
+    println(f"{fraction} {exponent}");
+}
+```
+
+```output
+0.5 14
+```
+
+The address is good for as long as what it names is: a pointer to a local must not be kept beyond
+the function, which nothing checks. A variadic argument of a C function has no parameter type to
+say a pointer is meant; `Ptr.of(&x)`, in an `unsafe` block, gives one there.
+
+### Arrays and views
+
+Where a C function takes a pointer, an array, a `Slice<T>` or an inline array `T[N]` of the
+pointee's type may stand: C gets the address of the first element, for the call. A `StringView`
+stands for a `*uint8`, which only reads. An empty one gives an address too, never null; nothing is
+there to read. An inline array handed to a `*mut` has to be a `var`, as C writes it where it lies.
+
+```lyric
+import std.io { println };
+
+extern "C" {
+    fn memset(to: *mut void, byte: int32, count: uint): *mut void;
+    fn memcmp(a: *void, b: *void, count: uint): int32;
+}
+
+fn main(): void {
+    var buffer: uint8[4] = [1u8, 2u8, 3u8, 4u8];
+    let wanted: uint8[] = [7u8, 7u8];
+    memset(buffer, 7i32, 2);
+    println(f"{memcmp(buffer, wanted, 2)} {buffer[0]} {buffer[2]}");
+}
+```
+
+```output
+0 7 3
+```
+
 ## `unsafe { ... }` and `Ptr<T>`
 
-`Ptr<T>` (`std.ffi.Ptr`) is a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that
+`Ptr<T>` (`std.ffi.Ptr`) is the same type as `*mut T`: a non-null pointer to `T` (`?Ptr<T>` may be `null`). Operations that
 dereference raw memory, perform pointer arithmetic, or manually manage C heap allocations require an
 `unsafe { ... }` statement block, where you take responsibility for pointer validity, alignment, and
 lifetimes:
 
 - **`Ptr.of(&place)`**: takes a pointer to a mutable local `var`, a `var` struct field, or an array
   element `&xs[i]` (must not outlive the storage).
-- **`p.read()` / `p.write(v)`**: loads or stores a C-compatible `T` at `p`. `Ptr.of`, `read`, `write` and `alloc`
-  take only what C holds (`LYR-SEM0099`). In a generic function the type is checked at each instance, and there only a
-  type that holds a reference is refused — a class, a `string`, an array, or a struct, enum or tuple with one inside: the
-  collector does not look into C's memory, and would free what it refers to. The error names the call that chose the type.
+- **`p.read()` / `p.write(v)`**, **`p[i]`**: load or store a `T` at `p`. Raw memory holds any value that refers to nothing
+  the collector manages: numbers, `bool`, `char`, pointers, and structs, enums with or without a payload, tuples,
+  optionals and inline arrays of those, in the layout Lyric gives them — no `@Layout(C)` needed. A class, a `string`,
+  an array, a view, an interface value or a closure anywhere in it is refused (`LYR-SEM0099`), since the collector does
+  not look there and would free what it refers to; a generic function is checked at each instance.
+- **What C reads is another question.** A pointer handed to C — a parameter, a result, a `@Layout(C)` struct's field —
+  should point at what C holds. `*mut Plain` of a struct without `@Layout(C)` is warned of there (`LYR-SEM0214`), since
+  Lyric lays `Plain` out by its own rules; an edition after 5 refuses it. Put `@Layout(C)` on the struct where C reads
+  its fields, or declare `*void` and hand it `cast<void>()` where C only keeps the address. A pointer at a C type
+  without content, or at a struct without a field, is a handle and crosses without a word.
 - **`p.offset(n)` / `p.cast<U>()`**: advances by `n` elements of `T`, or reinterprets as `Ptr<U>`.
 - **`p.address()` / `Ptr<T>.fromAddress(addr)`**: converts to/from a raw `uint` address (`address()`
   is safe; `fromAddress` is `unsafe`).
@@ -160,6 +435,10 @@ lifetimes:
   allocation (`calloc`), deallocation (`free`), and overlap-safe byte copying (`memmove`).
 - **Safe array/slice pointers**: `xs.asPtr()` and `slice.asPtr()` obtain a `Ptr<T>` without `unsafe`
   (the array must stay alive as long as C uses the pointer; Lyric's collector is non-moving).
+- **`keepAlive(x)`**: holds what `x` holds up to this call, with no work at run time and without `unsafe`. A pointer
+  in a field or in raw memory (`alloc`) holds nothing, since the collector does not follow it, and an array whose last
+  use stands before C's last use of its pointer may be collected in between. Take the pointer, use it, then say
+  `keepAlive(xs)`. It takes any value that refers to something: a view, a `string`, an object, a closure, a struct.
 - **Equality & hashing**: `Ptr<T>` conforms to `Equatable & Hashable`, so pointers can be compared
   with `==` and used as keys in `Map` or `Set`.
 
@@ -318,7 +597,7 @@ include = ["@raylib/src"]
 A program and its C are compiled for the baseline CPU of the target, so what is built on a new
 machine also runs on an older one. C that uses vector or bit-manipulation extensions asks for them
 itself — `__attribute__((target("avx2")))` on the function that uses them, after a check at run
-time that the processor has them.
+time that the processor has them. A package that may assume them builds with [`targetCpu`](getting-started.md#the-cpu-a-build-may-assume), which compiles this C for that CPU too.
 
 ## Bindings from headers (`lyric bindgen`)
 
@@ -355,6 +634,8 @@ C compiler is asked for each struct's size, alignment and field offsets. A point
     `build.linkFramework(name)`, `build.pkgConfig(name)`, `build.besideBinary(paths...)`.
   - `build.cEnv()` (`CC`, `AR`, `CFLAGS`) and `build.vendorDir(name)` for driving CMake/Make via
     `std.process.Command`.
+  - A script runs before anything reads the package's modules — `build`, `run`, `check`, `test`, `bench`,
+    `doc` and `api` —, in a package with programs and in a library alike.
   - Dependency build scripts run only when opted in via `[trust] build-scripts = ["dep"]` in
     `lyric.toml`.
 - **Exporting Lyric to C**: mark `pub fn`s with `@Export` (or `@Export("c_symbol")`) in

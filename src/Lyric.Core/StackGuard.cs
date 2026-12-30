@@ -24,6 +24,17 @@ public static class StackGuard
     /// diagnostic of its own rather than in <see cref="CompilerDepthException"/>.</summary>
     public static bool HasRoom() => RuntimeHelpers.TryEnsureSufficientExecutionStack();
 
+    /// <summary>Whether that room is still there <paramref name="kibibytes"/> further down: for a recursion whose
+    /// step does more than the little <see cref="HasRoom()"/> promises.</summary>
+    public static bool HasRoomFor(int kibibytes)
+    {
+        if (!HasRoom()) return false;
+        if (kibibytes <= 0) return true;
+        Span<byte> taken = stackalloc byte[1024];
+        taken[0] = 0;
+        return HasRoomFor(kibibytes - 1) && taken[0] == 0; // used after the call, so it is not a tail call
+    }
+
     /// <summary>Throws when the stack is nearly spent; <paramref name="doing"/> names the
     /// recursion for the report ("lowering a type").</summary>
     public static void Check(string doing)

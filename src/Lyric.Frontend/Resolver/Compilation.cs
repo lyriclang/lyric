@@ -51,8 +51,6 @@ public sealed class Compilation
 
     public IReadOnlyList<ModuleSymbol> Modules => _modules;
     public int CachedExtensionCount { get; private set; }
-    public IReadOnlySet<int> CachedInlineArrayLengths => _cachedInlineArrayLengths;
-    private readonly HashSet<int> _cachedInlineArrayLengths = new();
 
     public bool IsCached(ModuleSymbol module) => _cached.Contains(module);
 
@@ -72,9 +70,7 @@ public sealed class Compilation
         IReadOnlyDictionary<ModuleSymbol, Module> loadedAsts,
         IReadOnlySet<ModuleSymbol> native,
         DocumentationTable documentation,
-        IReadOnlyList<ExtensionBlock> extensions,
-        IReadOnlySet<ExtendDecl> inlineArrayBlocks,
-        IReadOnlySet<int> inlineArrayLengths)
+        IReadOnlyList<ExtensionBlock> extensions)
     {
         foreach (var module in modules)
         {
@@ -88,8 +84,6 @@ public sealed class Compilation
         foreach (var block in extensions) Extensions.Add(block);
         CachedExtensionCount = Extensions.Blocks.Count;
         Extensions.BuildIndex();
-        foreach (var block in inlineArrayBlocks) InlineArrayBlocks.Add(block);
-        foreach (var len in inlineArrayLengths) _cachedInlineArrayLengths.Add(len);
     }
 
     internal void PreloadModules(IEnumerable<string[]> modulePaths)
@@ -111,10 +105,6 @@ public sealed class Compilation
     public SourceManager Sources => _sm;
     public ExtensionRegistry Extensions { get; } = new();
 
-    /// <summary>The blocks the resolver synthesized for inline arrays, <c>T[N] :: [Equatable]</c> and
-    /// <c>[Hashable]</c> per length: the only blocks on an inline array, which
-    /// one written is refused (<c>LYR-SEM0047</c>).</summary>
-    public HashSet<ExtendDecl> InlineArrayBlocks { get; } = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Loads a module that is not yet in the compilation. Returns <c>null</c> when the path does
@@ -590,6 +580,10 @@ public sealed class Compilation
     /// </summary>
     private static readonly string[] CancelledHome = ["std", "task"];
 
+    /// <summary>The home of the raw pointer types, what <c>*T</c> and <c>*mut T</c> stand
+    /// for.</summary>
+    private static readonly string[] PointerHome = ["std", "ffi"];
+
     /// <summary>
     /// Loads everything an <c>import</c> requires and that is not there yet, transitively.
     ///
@@ -613,6 +607,16 @@ public sealed class Compilation
         }
 
         LoadImports(0);
+
+        // '*T' names the library's pointer types without an import: loaded where one is written,
+        // and only there, since a module of the library costs every program that has it.
+        if (FindModule(PointerHome) is null && _modules.Any(m => AstOf(m).NamesPointers)
+            && ModuleLoader(PointerHome) is { } ffi)
+        {
+            var from = _modules.Count;
+            AddModule(ffi.Ast, string.Join('.', PointerHome), ffi.IsNative, ffi.Documentation);
+            LoadImports(from);
+        }
 
         if (FindModule(CancelledHome) is null && _modules.Any(m => !IsCached(m) && UsesCoroutines(AstOf(m)))
             && ModuleLoader(CancelledHome) is { } task)
@@ -888,7 +892,6 @@ public sealed class Compilation
             if (_de.HomeAt(i) is null && !DiagnosticEngine.IsReaderCode(_de.Diagnostics[i].Code) && _de.LayerAt(i) != Sema.TypeChecker.CoherenceLayer) return "the program has a message of the resolver";
         if (Sema.NodeText.HasExpanded(old, types.IsMetaDefault) || Sema.NodeText.HasExpanded(parsed, types.IsMetaDefault))
             return "the module has a function that is expanded where it is used";
-        if (WritesInlineArray(loaded) || WritesInlineArray(parsed)) return "the module writes the length of an inline array";
 
         var importers = _modules.Where(m => !ReferenceEquals(m, module) && !IsCached(m)
             && AllImports(_asts[m]).Any(imp => ImportedModules(m, imp).Contains(module))).ToList();
@@ -935,30 +938,27 @@ public sealed class Compilation
 
     private static bool NamesLength(Module tree)
     {
-        if (!tree.MayNameLengths) return false;
+        if (!tree.MayNameLengths && !tree.MayHoldConstants) return false;
+        // a constant of a block named as a value argument is folded as a length is: by the resolver's walk
+        var locals = new HashSet<string>(StringComparer.Ordinal);
+        var arguments = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Stack<Node>([tree]);
         while (pending.Count > 0)
         {
             var n = pending.Pop();
             if (n is ArrayType { LengthName: not null }) return true;
+            if (n is Block block)
+                foreach (var statement in block.Statements)
+                    if (statement is BindingStmt { IsConst: true } constant) locals.Add(constant.Name);
+            if (n is NamedType { IsArgument: true, TypeArguments.Length: 0, Path: [var name] }) arguments.Add(name);
+            if (n is BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 }, Right: IdentifierExpr count })
+                arguments.Add(count.Name);
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
-        return false;
+        return locals.Overlaps(arguments);
     }
 
     private static string PassedOn(Module tree) => string.Join("\n", AllImports(tree).Where(i => i.IsPublic).Select(Sema.NodeText.Skeleton));
-
-    private static bool WritesInlineArray(Module tree)
-    {
-        var pending = new Stack<Node>([tree]);
-        while (pending.Count > 0)
-        {
-            var n = pending.Pop();
-            if (n is ArrayType { Length: not null } or ArrayType { LengthName: not null }) return true;
-            foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
-        }
-        return false;
-    }
 
     /// <summary>What a module's declarations are called by: the keys the symbols are taken again by (a type or a constant by its name, a function by its header).</summary>
     private static HashSet<string> TopLevelKeys(Module tree)

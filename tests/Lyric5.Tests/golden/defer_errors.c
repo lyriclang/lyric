@@ -228,9 +228,9 @@ static int64_t lyr__app_main_inFlight(LyrErr **lyr_err) {
     bb2:; lyr_err_suppress(lyr_s0, lyr_e); lyr_e = lyr_s0; goto bb4; bb3:; lyr_e = lyr_s0; goto bb4; bb4:; *lyr_err = lyr_e; return 0;
     bb5:; t2 = (int64_t)INT64_C(0);
 #line 27
-    t3 = (int64_t)INT64_C(2); lyr__app_main_fail(t3, &lyr_e);
+    t3 = (int64_t)INT64_C(2); lyr__app_main_fail(t3, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb4; goto bb6;
 #line 29
-    return t2;
+    bb6:; return t2;
 }
 
 #line 35 "programs/defer_errors.lyr"
@@ -247,9 +247,9 @@ static int64_t lyr__app_main_twoThrow(LyrErr **lyr_err) {
     t2 = (int64_t)INT64_C(1); lyr__app_main_fail(t2, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb2; goto bb3;
     bb2:; lyr_err_suppress(lyr_s0, lyr_e); lyr_e = lyr_s0; goto bb4; bb3:; lyr_e = lyr_s0; goto bb4; bb4:; *lyr_err = lyr_e; return 0;
 #line 33
-    bb5:; t3 = (int64_t)INT64_C(1); lyr__app_main_fail(t3, &lyr_e);
+    bb5:; t3 = (int64_t)INT64_C(1); lyr__app_main_fail(t3, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb4; goto bb6;
 #line 35
-    return t0;
+    bb6:; return t0;
 }
 
 #line 40 "programs/defer_errors.lyr"
@@ -263,11 +263,11 @@ static LyrStr * lyr__app_main_outside(int64_t n, LyrErr **lyr_err) {
 #line 40
     bb0:; t0 = n; lyr__app_main_fail(t0, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb2; bb1:; t3 = lyr_e->value; lyr_e = NULL; t4 = (LyrStr *)&lyr_lit1;
 #line 39
-    t5 = (int64_t)INT64_C(1); lyr__app_main_fail(t5, &lyr_e);
-    return t4; bb2:; t1 = (LyrStr *)&lyr_lit2;
+    t5 = (int64_t)INT64_C(1); lyr__app_main_fail(t5, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb3; goto bb5;
+    bb2:; t1 = (LyrStr *)&lyr_lit2;
 #line 39
     t2 = (int64_t)INT64_C(1); lyr__app_main_fail(t2, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb3; goto bb4; bb3:; *lyr_err = lyr_e; return NULL;
-    bb4:; return t1;
+    bb4:; return t1; bb5:; return t4;
 }
 
 #line 46 "programs/defer_errors.lyr"
@@ -339,12 +339,11 @@ static LyrStr * lyr__app_main_loopBreak(LyrErr **lyr_err) {
 #line 58
     bb3:; t12 = (int64_t)INT64_C(25); t13 = lyr__std_core_fstringStart(t12); l1__fstring = t13; t14 = l1__fstring; t15 = (LyrStr *)&lyr_lit5; t16 = t15->len; t18 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t18, t16, t15->len); t17 = (lyr_slice_u8){ (uint8_t *)t15->bytes + t18, t16 - t18 }; lyr__std_core_fstringText(t14, t17); t19 = l1__fstring; t20 = i; lyr__std_core_fstringInt(t19, t20); t21 = l1__fstring; t22 = lyr__std_core_fstringEnd(t21); return t22;
 #line 54
-    bb4:; t10 = i; lyr__app_main_failAt(t10, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb6; goto bb7; bb5:; t11 = i; lyr__app_main_failAt(t11, &lyr_e);
-#line 53
-    goto bb1;
-    bb6:; *lyr_err = lyr_e; return NULL;
+    bb4:; t10 = i; lyr__app_main_failAt(t10, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb6; goto bb7; bb5:; t11 = i; lyr__app_main_failAt(t11, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb6; goto bb8; bb6:; *lyr_err = lyr_e; return NULL;
 #line 56
     bb7:; goto bb3;
+#line 53
+    bb8:; goto bb1;
 }
 
 #line 62 "programs/defer_errors.lyr"
@@ -378,12 +377,11 @@ static LyrStr * lyr__app_main_loopContinue(LyrErr **lyr_err) {
 #line 68
     bb3:; t12 = (int64_t)INT64_C(25); t13 = lyr__std_core_fstringStart(t12); l1__fstring = t13; t14 = l1__fstring; t15 = (LyrStr *)&lyr_lit5; t16 = t15->len; t18 = (int64_t)INT64_C(0); LYR_CHECK_RANGE(t18, t16, t15->len); t17 = (lyr_slice_u8){ (uint8_t *)t15->bytes + t18, t16 - t18 }; lyr__std_core_fstringText(t14, t17); t19 = l1__fstring; t20 = i; lyr__std_core_fstringInt(t19, t20); t21 = l1__fstring; t22 = lyr__std_core_fstringEnd(t21); return t22;
 #line 64
-    bb4:; t10 = i; lyr__app_main_failAt(t10, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb6; goto bb7; bb5:; t11 = i; lyr__app_main_failAt(t11, &lyr_e);
-#line 63
-    goto bb1;
-    bb6:; *lyr_err = lyr_e; return NULL;
+    bb4:; t10 = i; lyr__app_main_failAt(t10, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb6; goto bb7; bb5:; t11 = i; lyr__app_main_failAt(t11, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb6; goto bb8; bb6:; *lyr_err = lyr_e; return NULL;
 #line 66
     bb7:; goto bb1;
+#line 63
+    bb8:; goto bb1;
 }
 
 #line 73 "programs/defer_errors.lyr"
@@ -393,15 +391,17 @@ static LyrStr * lyr__app_main_ownTry(LyrErr **lyr_err) {
 #line 73
     LYR_NODEBUG LyrIface t0 = {0}; LYR_NODEBUG LyrStr *t1 = NULL; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 73
+    LYR_NODEBUG LyrIface t3 = {0}; LYR_NODEBUG LyrStr *t4 = NULL;
+#line 73
     bb0:; lyr__app_main_boom(&lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb6; bb1:; lyr_s0 = lyr_e; lyr_e = NULL;
 #line 72
     lyr__app_main_boom(&lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb2; goto bb3; bb2:; t0 = lyr_e->value; lyr_e = NULL; t1 = (LyrStr *)&lyr_lit6; lyr__std_io_println_string__1d598c8ee(t1); goto bb4; bb3:; goto bb4;
     bb4:; lyr_e = lyr_s0; goto bb5; bb5:; *lyr_err = lyr_e; return NULL;
     bb6:; t2 = (LyrStr *)&lyr_lit7;
 #line 72
-    lyr__app_main_boom(&lyr_e); goto bb7;
+    lyr__app_main_boom(&lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb7; goto bb8; bb7:; t3 = lyr_e->value; lyr_e = NULL; t4 = (LyrStr *)&lyr_lit6; lyr__std_io_println_string__1d598c8ee(t4); goto bb9; bb8:; goto bb9;
 #line 74
-    bb7:; return t2;
+    bb9:; return t2;
 }
 
 #line 82 "programs/defer_errors.lyr"
@@ -412,6 +412,8 @@ static LyrStr * lyr__app_main_nested(LyrErr **lyr_err) {
     LYR_NODEBUG int64_t t0 = 0; LYR_NODEBUG LyrStr *t1 = NULL; LYR_NODEBUG LyrStr *t2 = NULL;
 #line 82
     LYR_NODEBUG LyrStr *t3 = NULL; LYR_NODEBUG int64_t t4 = 0; LYR_NODEBUG LyrStr *t5 = NULL;
+#line 82
+    LYR_NODEBUG LyrStr *t6 = NULL;
 #line 82
     bb0:; lyr__app_main_boom(&lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb1; goto bb6; bb1:; lyr_s0 = lyr_e; lyr_e = NULL;
 #line 80
@@ -427,9 +429,12 @@ static LyrStr * lyr__app_main_nested(LyrErr **lyr_err) {
     lyr_e = lyr_s0; goto bb5; bb5:; *lyr_err = lyr_e; return NULL;
     bb6:; t3 = (LyrStr *)&lyr_lit7;
 #line 80
-    t4 = (int64_t)INT64_C(3); lyr__app_main_failAt(t4, &lyr_e);
+    t4 = (int64_t)INT64_C(3); lyr__app_main_failAt(t4, &lyr_e); if (LYR_UNLIKELY(lyr_e != NULL)) goto bb7; goto bb8;
 #line 79
-    t5 = (LyrStr *)&lyr_lit8; lyr__std_io_println_string__1d598c8ee(t5);
+    bb7:; t5 = (LyrStr *)&lyr_lit8; lyr__std_io_println_string__1d598c8ee(t5);
+    goto bb5;
+#line 79
+    bb8:; t6 = (LyrStr *)&lyr_lit8; lyr__std_io_println_string__1d598c8ee(t6);
 #line 83
     return t3;
 }
