@@ -487,7 +487,7 @@ public sealed partial class TypeChecker
     // a constraint on the child interface implies the parents' members too.
     private (LyrType, Symbol?) MemberOfTypeParam(GenericParamSymbol gp, string member, Span span, MemberExpr? at = null)
     {
-        foreach (var c in gp.Constraints)
+        foreach (var c in BoundsOf(gp))
         {
             if (c is not NamedType nt) continue;
             foreach (var (it, subst) in ClosureOfNode(nt))
@@ -611,7 +611,7 @@ public sealed partial class TypeChecker
     {
         // one answer per bound: 'T :: From<int> & From<string>' has two 'from', one per instance
         var found = new List<(TypeSymbol It, Dictionary<GenericParamSymbol, LyrType> Subst, FunctionSymbol Fn, LyrType Signature)>();
-        foreach (var c in gp.Constraints)
+        foreach (var c in BoundsOf(gp))
         {
             if (c is not NamedType nt) continue;
             foreach (var (it, subst) in ClosureOfNode(nt))

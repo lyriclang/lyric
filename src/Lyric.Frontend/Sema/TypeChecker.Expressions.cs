@@ -698,7 +698,7 @@ public sealed partial class TypeChecker
         switch (target)
         {
             // a parameter an interface bounds: every instance has a type the test knows
-            case TypeParamType { Param.ValueType: null } tp when tp.Param.Constraints.Any(c => ConstraintInterface(c) is not null):
+            case TypeParamType { Param.ValueType: null } tp when BoundsOf(tp.Param).Any(c => ConstraintInterface(c) is not null):
                 return true;
             case TypeParamType tp:
                 _de.Report("LYR-SEM0131", Severity.Error, span,
@@ -1126,7 +1126,7 @@ public sealed partial class TypeChecker
     private bool IndexesThrough(LyrType target, TypeSymbol iface) => target switch
     {
         ArrayOf or SliceOf or InlineArrayOf or ErrorType or PrimitiveType or StringViewType => false,
-        TypeParamType tp => tp.Param.Constraints.Any(c => ConstraintInterface(c) is { } ci
+        TypeParamType tp => BoundsOf(tp.Param).Any(c => ConstraintInterface(c) is { } ci
             && Conformance.WithParents(ci, _binding).Any(p => ReferenceEquals(p, iface))),
         _ => TypeFacts.SymbolOf(target) is { } symbol && ConformsTo(symbol, iface),
     };

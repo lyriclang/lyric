@@ -872,8 +872,9 @@ public sealed partial class TypeChecker
         var perInstance = cif.Condition is ComptimeExpr chosenBy && _result.IsMetaSite(chosenBy) ? 1 : 0;
         _underInstanceChoice += perInstance;
         var assumed = AssumeConformance(cif.Condition, scope);
-        var thenType = CheckExpr(cif.Then, scope, expected);
-        Forget(assumed);
+        LyrType thenType;
+        try { thenType = CheckExpr(cif.Then, scope, expected); }
+        finally { Forget(assumed); }
         var elseType = CheckExpr(cif.Else, scope, expected ?? thenType);
         _underInstanceChoice -= perInstance;
         if (!thenType.IsError && !elseType.IsError && !LyrType.Equal(thenType, elseType))
@@ -882,25 +883,33 @@ public sealed partial class TypeChecker
         return thenType;
     }
 
-    /// <summary><c>comptime if (hasConformance&lt;F, I&gt;())</c>: in the branch <c>F :: I</c> holds
-    /// The bound stands beside the declared ones while the branch is checked;
-    /// <see cref="Forget"/> takes it away again.</summary>
-    private (GenericParamSymbol Param, TypeNode[] Declared)? AssumeConformance(Expr condition, SymbolTable scope)
+    /// <summary>The bounds that hold beside the declared ones in the branch being checked: a
+    /// <c>comptime if (hasConformance&lt;F, I&gt;())</c> adds <c>F :: I</c> for its branch. Read
+    /// where the question is about <c>F</c> itself (<see cref="BoundsOf"/>), never where a call
+    /// binds a parameter: the function's own declaration asks no more of its callers.</summary>
+    private readonly List<(GenericParamSymbol Param, TypeNode Bound)> _assumedBounds = [];
+
+    /// <summary>What a type parameter can do here: its declared bounds and the assumed ones.</summary>
+    private IEnumerable<TypeNode> BoundsOf(GenericParamSymbol param) =>
+        _assumedBounds.Count == 0 ? param.Constraints
+            : param.Constraints.Concat(_assumedBounds.Where(a => ReferenceEquals(a.Param, param)).Select(a => a.Bound)).ToArray();
+
+    /// <summary>Adds the bound a guard's condition asks about, where it is such a question.</summary>
+    private bool AssumeConformance(Expr condition, SymbolTable scope)
     {
         if (condition is not ComptimeExpr { Inner: CallExpr { TypeArguments: [var about, var iface] } call }
             || TargetSymbol(call.Callee) is not FunctionSymbol { Name: "hasConformance" } query || !IsMetaQuery(query))
-            return null;
+            return false;
         if (ResolveType(about, scope) is not TypeParamType { Param: { ValueType: null } param }
             || TypeFacts.KindOf(ResolveType(iface, scope)) != TypeSymbolKind.Interface)
-            return null;
-        var declared = param.Constraints;
-        param.Constraints = [.. declared, iface];
-        return (param, declared);
+            return false;
+        _assumedBounds.Add((param, iface));
+        return true;
     }
 
-    private static void Forget((GenericParamSymbol Param, TypeNode[] Declared)? assumed)
+    private void Forget(bool assumed)
     {
-        if (assumed is var (param, declared)) param.Constraints = declared;
+        if (assumed) _assumedBounds.RemoveAt(_assumedBounds.Count - 1);
     }
 
     private static readonly object NullMark = new();
