@@ -109,7 +109,7 @@ public class PoolAndSignalTests
                 user.close();
                 println("closed");
                 flush();
-                try sleep(Duration.ofSecs(3));
+                try sleep(Duration.ofSeconds(3));
                 println("still here");
             }
             """);

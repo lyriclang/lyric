@@ -147,7 +147,7 @@ import std.task { sleep, withTimeout, TimedOut };
 import std.time { Duration };
 
 fn main(): void throws Error {
-    let quick = try withTimeout(Duration.ofSecs(5), () => {
+    let quick = try withTimeout(Duration.ofSeconds(5), () => {
         try sleep(Duration.ofMillis(10));
         return "in time";
     });
@@ -155,7 +155,7 @@ fn main(): void throws Error {
 
     try {
         withTimeout(Duration.ofMillis(10), () => {
-            try sleep(Duration.ofSecs(5));
+            try sleep(Duration.ofSeconds(5));
         });
     } catch (_: TimedOut) {
         println("too slow");

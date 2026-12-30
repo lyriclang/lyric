@@ -11,7 +11,7 @@ namespace Lyric.Sema;
 ///
 /// <para>Where no name is a typo away, one made of the same words answers: a word more or less
 /// between the first and the last (<c>removeDirAll</c>, <c>removeAll</c>), or a word cut short
-/// (<c>ofSeconds</c>, <c>ofSecs</c>).</para>
+/// (<c>ofMicroseconds</c>, <c>ofMicros</c>).</para>
 /// </summary>
 internal static class NameSuggestion
 {
