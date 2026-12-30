@@ -1,0 +1,1 @@
+- `lyric fix` reads and fixes the tests under `tests/` too: it left them as they were and said nothing.

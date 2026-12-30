@@ -87,6 +87,17 @@ public class FixTests
         Assert.True(again == 0, said);
     }
 
+    /// <summary>The tests are the package's own files: 'fix' changes them as it changes src/.</summary>
+    [Fact]
+    public void Fix_changes_the_tests_too()
+    {
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", "pub fn two(): int {\n    return 2;\n}\n\nfn main(): void {}\n"),
+            ("tests/two.lyr", "import app.main { two };\n\n@Test\nfn twice(): void {\n    var n = two();\n    let _ = n;\n}\n"));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Contains("let n = two();", File.ReadAllText(Path.Combine(root, "tests", "two.lyr")));
+    }
+
     /// <summary>A package with programs and a library: what 'check' reads of it — every module
     /// under src/, the library's beside the programs' —, 'fix' reads too.</summary>
     [Fact]
