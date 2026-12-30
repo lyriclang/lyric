@@ -291,3 +291,34 @@ fn main(): void {
 ```
 
 An enum is Lyric's primary tool for modeling alternatives — parser tokens, AST nodes, state machines, and structured errors. The next chapter, [Patterns](patterns.md), explores everything you can do when taking values apart.
+
+## The collector
+
+An object of a class lives as long as something refers to it, and the garbage collector frees it afterwards. A program does not have to do anything for that. Where it wants to see or bound what the collector does, `std.gc` says how:
+
+```lyric
+import std.io { println };
+import std.gc;
+
+fn main(): void {
+    gc.setHeapLimit(256 * 1024 * 1024);
+    let before = gc.stats();
+    var lines = [""] * 100;
+    for (i in 0..10_000) {
+        lines[i % 100] = f"line {i}";
+    }
+    gc.collect();
+    let after = gc.stats();
+    println(f"{lines.length()} {after.fullCollections > before.fullCollections}");
+}
+```
+
+```output
+100 true
+```
+
+- `gc.stats()` gives every number at once, counted from the start: the collections (young and full), the pauses (total, longest, median and 99th percentile, the last two approximate) and the bytes of the heap. It starts no collection. The difference of two measures the stretch between them.
+- `gc.collect()` collects the whole heap now. A program rarely needs it.
+- `gc.setHeapLimit(bytes)` limits the collector's heap; `0` takes the limit away. The limit counts from the call on and the call does not fail: the next memory asked of the heap is given after a full collection, or the program ends with the panic `LYR-RT0005`. Stacks of tasks, memory a program manages itself and memory of C code do not count.
+
+With the collector `boehm` (`--gc boehm`) there are no young collections, the free room it already holds is used even above a limit set later, and `liveBytes` is what is not free rather than what the last collections found alive.

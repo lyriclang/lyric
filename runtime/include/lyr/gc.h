@@ -327,6 +327,11 @@ LYR_RT_API size_t lyr_gc_heap_size(void);
 /* Number of collections since start. */
 LYR_RT_API size_t lyr_gc_collections(void);
 
+/* Keeps the collector's heap below `bytes`; 0: no limit. It counts from now: what the heap already
+ * holds stays, and the next memory asked of the heap is given after a full collection or not at all
+ * (LYR-RT0005). */
+LYR_RT_API void lyr_gc_set_heap_limit(size_t bytes);
+
 /* The collector's numbers — internal until the header is public to hosts:
  * the collections, young and full; every pause's length, from the stop's request to the
  * restart, as a total, a maximum, two percentiles and a log2 histogram; what the collector holds and
