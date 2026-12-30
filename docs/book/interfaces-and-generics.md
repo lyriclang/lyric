@@ -300,7 +300,7 @@ fn main(): void {
 2 5
 ```
 
-The argument is a number, a `const`, or a value parameter of the surrounding declaration. Where it is left out it is read off the arguments: from a generic type, from the length of a `T[N]`, or from the elements of an array literal. `Ring<3>` and `Ring<4>` are different types.
+The argument is a number, a `const`, or a value parameter of the surrounding declaration. It may name its parameter, `Ring<N = 3>`; named arguments come after the positional ones, and what stays unwritten in a call or an initializer is inferred. Where it is left out it is read off the arguments: from a generic type, from the length of a `T[N]`, or from the elements of an array literal. `Ring<3>` and `Ring<4>` are different types.
 
 A value that becomes the length of an inline array is positive; the compiler refuses `0` where it is written, even if it is handed on through several declarations first. So far a value parameter is an `int`, has no default, and an argument is not an expression like `N + 1`.
 

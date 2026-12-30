@@ -393,13 +393,14 @@ public sealed partial class TypeChecker
     /// </summary>
     private Dictionary<GenericParamSymbol, LyrType>? AliasArguments(TypeSymbol alias, NamedType? use, SymbolTable scope, Span span)
     {
-        var written = use?.TypeArguments ?? [];
-        if (use?.ArgumentNames is { } names && names.Any(fixes => fixes is not null))
+        var written = use is null ? [] : WithValueNames(alias.Generics, use);
+        if (use?.ArgumentNames is { } names && names.Where((fixes, i) => fixes is not null && written[i] is not NamedArgumentNode).Any())
         {
             Report(span, "LYR-SEM0128", $"the alias '{alias.Name}' declares no associated type to fix — it names a type, and fixes go to that one");
             return null;
         }
-        var args = FillDefaults(alias, written.Select(a => ResolveType(a, scope)).ToArray());
+        written = InOrder(alias.Name, alias.Generics, written, span);
+        var args = FillDefaults(alias, written.Where(a => !IsPlaceholder(a)).Select(a => ResolveType(a, scope)).ToArray());
         var aliasAt = use is not null ? TypeArgsSpan(use.TypeArguments, use.NameSpan.File.IsValid ? use.NameSpan : span) : span;
         if (args.Length != alias.Generics.Length)
         {
@@ -411,7 +412,7 @@ public sealed partial class TypeChecker
             return null;
         }
         if (args.Any(ContainsError)) return null;
-        CheckConstraints(alias.Generics, args, aliasAt, writtenArgs: use?.TypeArguments);
+        CheckConstraints(alias.Generics, args, aliasAt, writtenArgs: written);
         var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < args.Length; i++) map[alias.Generics[i]] = args[i];
         return map;
@@ -450,8 +451,13 @@ public sealed partial class TypeChecker
         // interface; the positional ones are the type arguments.
         var positional = new List<LyrType>();
         List<(AssociatedTypeSymbol, LyrType)>? fixations = null;
-        for (var i = 0; i < n.TypeArguments.Length; i++)
+        var written = WithValueNames(ts.Generics, n);
+        var named = new List<TypeNode>();
+        var unnamed = new List<TypeNode>();
+        for (var i = 0; i < written.Length; i++)
         {
+            if (written[i] is NamedArgumentNode) { named.Add(written[i]); continue; }
+            if (named.Count > 0 && n.ArgumentNames?[i] is null) { named.Add(written[i]); continue; }
             _behindPointer = PointerTypes.IsPointer(ts);
             var resolved = ResolveType(n.TypeArguments[i], scope);
             if (n.ArgumentNames is { } names && i < names.Length && names[i] is { } fixes)
@@ -469,6 +475,13 @@ public sealed partial class TypeChecker
             if (resolved is NeverType && positional.Count < ts.Generics.Length)
                 CheckNeverArgument(ts.Generics[positional.Count], n.TypeArguments[i].Span);
             positional.Add(resolved);
+            unnamed.Add(n.TypeArguments[i]);
+        }
+        var ordered = n.TypeArguments;
+        if (named.Count > 0)
+        {
+            ordered = InOrder(ts.Name, ts.Generics, [.. unnamed, .. named], n.Span).Where(a => !IsPlaceholder(a)).ToArray();
+            positional = ordered.Select(a => ResolveType(a, scope)).ToList();
         }
         var args = FillDefaults(ts, positional.ToArray());
         var nNameAt = n.NameSpan.File.IsValid ? n.NameSpan : n.Span;
@@ -486,7 +499,7 @@ public sealed partial class TypeChecker
         // bounds with it: 'extend<I, E> MapIter<I, E>' is MapIter's, whatever its own list says.
         else if (args.Length > 0 && !args.Any(ContainsError) && !BlockTargets.Contains(n)
                  && !AliasBodies.Contains(n) && !_boundsChecked.Contains(n)
-                 && (CheckConstraints(ts.Generics, args, nNameAt, writtenArgs: n.TypeArguments) || !_de.IsMuted))
+                 && (CheckConstraints(ts.Generics, args, nNameAt, writtenArgs: ordered) || !_de.IsMuted))
             _boundsChecked.Add(n);
         if (args.Length == 0 && fixations is null) return new NamedRef(ts);
         return new GenericInstance(ts, args) { Fixations = fixations?.ToArray() };

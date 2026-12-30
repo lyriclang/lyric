@@ -394,6 +394,39 @@ public class ValueParamTests
         Assert.Equal("true\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    [Fact]
+    public void A_named_argument_stands_at_its_parameter()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            struct Ring<T, const N: int> {
+                items: T[N],
+
+                fn size(): int {
+                    return N;
+                }
+            }
+
+            type Square<const N: int> = int[N];
+
+            fn size<T, const N: int>(x: T): int {
+                return N;
+            }
+
+            fn main(): void {
+                println(f"{size<N = 8>(1)} {size<int, N = 4>(1)}");
+                let a = Ring<int, N = 3> { items = [1, 2, 3] };
+                let b: Ring<int, N = 3> = a;
+                let c = Ring<N = 2> { items = [1, 2] };
+                let e: Square<N = 2> = [7, 8];
+                let f = size<int, N = 6>;
+                println(f"{b.size()} {c.size()} {e} {f(0)}");
+            }
+            """));
+        Assert.Equal("8 4\n3 2 [7, 8] 6\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     private const string Declarations = """
         struct Ring<const N: int> {
             items: int[N],
@@ -415,6 +448,10 @@ public class ValueParamTests
     [InlineData("let a: ?Box<3> = null;", "'T' is a type parameter")]
     [InlineData("let a: ?Ring<0> = null;", "it cannot be 0")]
     [InlineData("let a = width<int>();", "'N' is a value parameter")]
+    [InlineData("let a = width<M = 1>();", "'width' has no value parameter 'M'")]
+    [InlineData("let a = width<N = 1, N = 2>();", "the value of 'N' is given twice")]
+    [InlineData("let a = width<N = 1, 2>();", "an argument without a name stands before the named ones")]
+    [InlineData("let a: ?Box<T = int> = null;", "declares no associated type 'T'")]
     [InlineData("let a: N = 1;", "unresolved type 'N'")]
     [InlineData("let limit = 4;\n    let a = width<limit>();", "'limit' is no 'const'")]
     [InlineData("let a: ?Ring<4> = null;\n    let b: ?Ring<5> = a;", "cannot assign")]

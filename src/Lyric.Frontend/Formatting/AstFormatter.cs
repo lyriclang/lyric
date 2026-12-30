@@ -1717,6 +1717,7 @@ public sealed class AstFormatter
         NamedType n => Doc.Of(Doc.From(string.Join(".", n.Path)), TypeArgsDoc(n.TypeArguments, n.ArgumentNames)),
         NullableType n => Doc.Of(Doc.From("?"), TypeDoc(n.Inner)),
         ValueTypeNode v => Src(v.Span),
+        NamedArgumentNode a => Doc.Of(Doc.From(a.Name + " = "), TypeDoc(a.Value)),
         PointerType n => Doc.Of(Doc.From(n.Mutable ? "*mut " : "*"), TypeDoc(n.Inner)),
         FieldTypeByInfo n => Doc.Of(TypeDoc(n.Owner), Doc.From(".[" + n.Info + "]")),
         ThrowingType n => Doc.Of(TypeDoc(n.Inner), ThrowsDoc(new ThrowsClause(n.Thrown, n.Span))),

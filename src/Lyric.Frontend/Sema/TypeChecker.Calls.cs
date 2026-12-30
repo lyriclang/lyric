@@ -999,6 +999,11 @@ public sealed partial class TypeChecker
                     : CheckMarked(mark, scope, fn, decl, i, ConcreteExpectation(expecting, decl, i, Spreads(call, given)))
                     : CheckExpr(given, scope, ConcreteExpectation(expecting, decl, i, Spreads(call, given)));
 
+        // a named argument stands at its parameter from here on
+        var typeArguments = call.TypeArguments is { } asWritten && fsym is { Generics.Length: > 0 }
+            ? InOrder(fsym.Name, fsym.Generics, asWritten, call.Callee.Span)
+            : call.TypeArguments;
+
         // Phase B: type arguments from the eagerly typed arguments.
         var substituted = fn;
         int? missingTypeArgs = null;
@@ -1016,7 +1021,7 @@ public sealed partial class TypeChecker
             //
             // They are needed where the arguments give nothing: a factory 'empty<T>(): List<T>' has
             // none and would not be callable without this route.
-            if (call.TypeArguments is { Length: > 0 } written && fsym is { Generics.Length: > 0 })
+            if (typeArguments is { Length: > 0 } written && fsym is { Generics.Length: > 0 })
             {
                 if (written.Length != fsym.Generics.Length)
                 {
@@ -1119,10 +1124,10 @@ public sealed partial class TypeChecker
                 foreach (var (param, bound) in ownerMap) map.TryAdd(param, bound);
 
             var callAnchor = call.Callee is MemberExpr cme ? cme.MemberSpan : call.Callee.Span;
-            var toCheck = call.TypeArguments is { Length: > 0 } w && !w.Any(IsPlaceholder) && openReceiver is null
+            var toCheck = typeArguments is { Length: > 0 } w && !w.Any(IsPlaceholder) && openReceiver is null
                 ? openInBlock
                 : inferable;
-            CheckInferredConstraints(toCheck, map, callAnchor, fsym?.Generics, call.TypeArguments);
+            CheckInferredConstraints(toCheck, map, callAnchor, fsym?.Generics, typeArguments);
             substituted = (FnType)Substitute(fn, map);
 
             // A type parameter the inference could not bind is reported HERE. Otherwise it silently
@@ -1142,7 +1147,7 @@ public sealed partial class TypeChecker
                 if (missingCount > 0)
                 {
                     var inferableMissing = !faulty
-                        && fsym.Generics.Skip(call.TypeArguments!.Length).All(map.ContainsKey);
+                        && fsym.Generics.Skip(typeArguments!.Length).All(map.ContainsKey);
                     notes =
                     [
                         DiagnosticNote.Suggest(
@@ -1153,10 +1158,10 @@ public sealed partial class TypeChecker
                     ];
                 }
                 else notes = [];
-                var writtenSpan = TypeArgsSpan(call.TypeArguments!, callAnchor);
+                var writtenSpan = TypeArgsSpan(typeArguments!, callAnchor);
                 _de.Report(new Diagnostic("LYR-SEM0026", Severity.Error, writtenSpan,
                     $"generic function '{fsym.Name}' expects {fsym.Generics.Length} type "
-                    + $"argument(s), got {call.TypeArguments!.Length}", notes)
+                    + $"argument(s), got {typeArguments!.Length}", notes)
                 {
                     Labels = GenericParamDeclLabel(fsym.Generics),
                 });
