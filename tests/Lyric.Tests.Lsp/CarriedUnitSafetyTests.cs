@@ -340,8 +340,13 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
         await harness.InitializeAsync();
         await harness.NotifyAsync(LspMethods.DidOpen, System.Text.Json.JsonSerializer.Serialize(new { textDocument = new { uri = libUri, languageId = "lyric", version = 1, text = Lib0 } }));
         await harness.NotifyAsync(LspMethods.DidOpen, System.Text.Json.JsonSerializer.Serialize(new { textDocument = new { uri = mainUri, languageId = "lyric", version = 1, text = Main0 } }));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var rounds = new List<string>();
         for (var v = 2; v <= 9; v++)
         {
+            var roundStarted = clock.Elapsed;
+            // what the server said meanwhile, to read where a wait that ran out was stuck
+            var said = new List<string>();
             await harness.NotifyAsync(LspMethods.DidChange, System.Text.Json.JsonSerializer.Serialize(new
             {
                 textDocument = new { uri = mainUri, version = v },
@@ -357,12 +362,41 @@ public sealed class CarriedUnitSafetyTests(ITestOutputHelper output) : IDisposab
             {
                 JsonElement message;
                 try { message = await harness.ReceiveAsync().WaitAsync(bound.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { throw new Xunit.Sdk.XunitException($"no answer to {string.Join(" and ", waiting.Select(i => i == hover ? "the hover" : i == tokens ? "the tokens" : "the pull of diagnostics"))} after edit {v}"); }
+                catch (OperationCanceledException)
+                {
+                    // a wait that runs out on a machine that is busy is told from a server that is stuck by the state around it
+                    ThreadPool.GetAvailableThreads(out var freeWorkers, out _);
+                    ThreadPool.GetMaxThreads(out var maxWorkers, out _);
+                    throw new Xunit.Sdk.XunitException(
+                        $"no answer to {string.Join(" and ", waiting.Select(i => i == hover ? "the hover" : i == tokens ? "the tokens" : "the pull of diagnostics"))} after edit {v}"
+                        + $", {(clock.Elapsed - roundStarted).TotalSeconds:F1} s into it ({clock.Elapsed.TotalSeconds:F1} s into the test, {Environment.ProcessorCount} processors)."
+                        + $" Earlier edits: {(rounds.Count == 0 ? "none" : string.Join(", ", rounds))}."
+                        + $" Thread pool: {ThreadPool.ThreadCount} threads, {maxWorkers - freeWorkers} busy of {maxWorkers}, {ThreadPool.PendingWorkItemCount} items queued, {ThreadPool.CompletedWorkItemCount} done."
+                        + $" Said by the server in this round: {(said.Count == 0 ? "nothing" : string.Join("; ", said))}");
+                }
+                if (message.TryGetProperty("method", out var said1))
+                    said.Add($"{(clock.Elapsed - roundStarted).TotalSeconds:F1} s {said1.GetString()}{Detail(message)}");
+                else if (message.TryGetProperty("id", out var answered))
+                    said.Add($"{(clock.Elapsed - roundStarted).TotalSeconds:F1} s answer {answered}");
                 if (message.TryGetProperty("method", out _) || !message.TryGetProperty("id", out var idProperty) || idProperty.ValueKind != JsonValueKind.Number) continue;
                 if (waiting.Remove(idProperty.GetInt32()))
                     Assert.False(message.TryGetProperty("error", out var error), "a request after edit " + v + " was answered with an error: " + error);
             }
+            rounds.Add($"{v}: {(clock.Elapsed - roundStarted).TotalSeconds:F1} s");
         }
+    }
+
+    /// <summary>What a notification of the server says of itself, short: the version a <c>publishDiagnostics</c> is of, the text of a log line.</summary>
+    private static string Detail(JsonElement message)
+    {
+        if (!message.TryGetProperty("params", out var parameters)) return "";
+        if (parameters.TryGetProperty("version", out var version)) return $" v{version}";
+        if (parameters.TryGetProperty("message", out var text) && text.ValueKind == JsonValueKind.String)
+        {
+            var said = text.GetString() ?? "";
+            return " '" + (said.Length > 90 ? said[..90] + "…" : said) + "'";
+        }
+        return "";
     }
 
     [Fact]

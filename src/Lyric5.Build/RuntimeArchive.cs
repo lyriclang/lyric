@@ -75,7 +75,7 @@ public static class RuntimeArchive
             using var step = BuildStatus.Begin("Compiling", $"the shared runtime ({target.Triple}, {rtProfile.Name})");
             var sharedRoot = Path.Combine(cache, "shared");
             var rtBuild = new CBuild(compiler, target, rtProfile, cache);
-            var objects = rtBuild.Compile(RuntimeLayout.Units(root, target, rtProfile.Gc));
+            var objects = rtBuild.Compile(RuntimeLayout.Units(root, compiler.Kind, target, rtProfile.Gc));
             // the library keeps its name, which the binaries ask for: one built for another CPU
             // than the baseline lies in a directory of its own
             var dir = Path.Combine(sharedRoot, target.Triple, rtProfile.Name);
@@ -138,7 +138,10 @@ public static class RuntimeArchive
         var root = SourceRoot()
             ?? throw new CBuildException("this toolchain carries no runtime source (runtime/include/lyr not found above it)");
         var cache = CacheDir(toolchainVersion);
-        var objects = new CBuild(compiler, target, profile, cache).Compile(RuntimeLayout.Units(root, target, profile.Gc));
+        // without the runtime's memset and memcmp: a static library would give its C host them too
+        var units = RuntimeLayout.Units(root, compiler.Kind, target, profile.Gc)
+            .Where(unit => Path.GetFileName(unit.Source) != RuntimeLayout.MemoryFunctions).ToList();
+        var objects = new CBuild(compiler, target, profile, cache).Compile(units);
         MarkUsed(cache);
         return objects;
     }

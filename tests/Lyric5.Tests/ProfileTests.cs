@@ -27,10 +27,10 @@ public class ProfileTests
     public void The_built_in_profiles_keep_their_flags()
     {
         BuildProfile Own(Profile p) => BuildProfile.Of(p) with { Gc = Collector.Immix };
-        Assert.Equal(["-O0", "-g", "-fno-strict-aliasing"], Own(Profile.Debug).Codegen);
+        Assert.Equal(["-O0", "-g", "-fno-strict-aliasing", "-UNDEBUG"], Own(Profile.Debug).Codegen);
         Assert.Equal(["-O2", "-g", "-fno-strict-aliasing", "-DNDEBUG"], Own(Profile.Release).Codegen);
-        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-fno-omit-frame-pointer"], Own(Profile.Asan).Codegen);
-        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-fno-omit-frame-pointer"], Own(Profile.Tsan).Codegen);
+        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-UNDEBUG", "-fno-omit-frame-pointer"], Own(Profile.Asan).Codegen);
+        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-UNDEBUG", "-fno-omit-frame-pointer"], Own(Profile.Tsan).Codegen);
         Assert.Equal(["-O2", "-g", "-fno-strict-aliasing", "-DNDEBUG", "-DLYR_GC_BOEHM"], (BuildProfile.Of(Profile.Release) with { Gc = Collector.Boehm }).Codegen);
     }
 

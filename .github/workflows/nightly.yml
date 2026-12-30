@@ -155,22 +155,28 @@ jobs:
   # run with `resume` (this run's id), which waits until this run has ended and then reruns its failed jobs
   # (`gh run rerun --failed`: the cancelled ones and what depends on them; what was green stays). The
   # rerun is the run's next attempt, which gets here again; the third attempt is the last, the next night
-  # takes up what is still missing.
+  # takes up what is still missing. The job reads the run's jobs itself: the outputs of a called workflow that
+  # ended with a cancelled job did not reach this one (run 52673446745). Where a Mac job is red, nothing is run
+  # again, for --failed would run it too.
   retry:
     name: Once more for what had no runner
     needs: [dev, release, stable]
-    if: >-
-      ${{ always() && github.event_name != 'push' && inputs.resume == '' && github.run_attempt < 3
-      && (needs.dev.outputs.kind == 'none' || needs.release.outputs.kind == 'none' || needs.stable.outputs.kind == 'none') }}
+    if: ${{ !cancelled() && github.event_name != 'push' && inputs.resume == '' && github.run_attempt < 3 }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       actions: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
       - name: Dispatch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]' > jobs.json
+          [ -n "$(python3 tooling/nightly/jobs.py --retry jobs.json)" ] || exit 0
           echo "::warning::a macOS check had no runner; its failed jobs are run again once this run has ended"
           gh workflow run nightly.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f resume="$GITHUB_RUN_ID"
 

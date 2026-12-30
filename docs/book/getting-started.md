@@ -150,7 +150,7 @@ Hello, world!
 
 | Profile | Optimization | Debug Info | Overflow Checks | Typical Use |
 |---|---|---|---|---|
-| `debug` (default) | None (`opt 0`) | Included (DWARF / PDB) | Enabled | Everyday development, fast rebuilds, debugging |
+| `debug` (default) | None (`opt 0`), std optimized | Included (DWARF / PDB) | Enabled | Everyday development, fast rebuilds, debugging |
 | `release` | Optimized | Stripped or minimal | Enabled | Production binaries and performance measurements |
 
 A large program's C is cut into many units, compiled side by side. One run of the C compiler, and the link, may each take 10 minutes; a package whose builds need longer says so in seconds:
@@ -165,6 +165,19 @@ linkTimeout = 1800    # the link
 > **Note:** Integer overflow checks stay enabled in both `debug` and `release` profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in [Values and types](values-and-types.md).
 
 A profile's fields are changed in `lyric.toml`, under `[profile.debug]`, `[profile.release]` or a profile of your own. One of them is deprecated: `gc = "boehm"` (and `--gc boehm`) chooses the collector Lyric began with. Since 5.2 it warns (`LYR-PKG0013`), and Lyric 6 has the built-in collector alone — leave `gc` out.
+
+### The standard library in a debug build
+
+A `debug` build compiles your code without optimization, so a debugger shows every variable as you wrote it, and compiles the standard library with `-O2`: maps, JSON, sorting and text run several times as fast. That covers std's generic code at your types — a `List<Point>` is std's code — but not your own generic functions and lambdas, and not the packages you depend on. The checks for overflow, indexes and `assert` stay on either way.
+
+To step through std with every value visible, or to compile it like your own code, name its level with `stdOpt`, 0 to 3 or `"size"`:
+
+```toml
+[profile.debug]
+stdOpt = 0
+```
+
+A profile that comes from `debug` gives std at least 2, whatever `opt` it has: `opt = 3` and `opt = "size"` apply to std too, and only `stdOpt` goes below 2. In other profiles std follows `opt` unless `stdOpt` says otherwise. A profile that `inherits` takes `stdOpt` along.
 
 ### The CPU a build may assume
 

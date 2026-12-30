@@ -129,6 +129,107 @@ public class FixTests
         Assert.Contains("--max-errors <n>", RunRaw("help", "fix").Out);
     }
 
+    /// <summary>Three programs and a module they share, each file with an import it does not use.</summary>
+    private static string ThreePrograms(string twice = "")
+    {
+        var use = "import app.shared { two };\nimport app.extra { extra };\n\nfn main(): void {\n    let _ = two();\n}\n";
+        return Package(("lyric.toml", TwoBins + "\n[[bin]]\nname = \"three\"\nentry = \"src/three.lyr\"\n"),
+            ("src/extra.lyr", "pub fn extra(): int {\n    return 0;\n}\n"),
+            ("src/shared.lyr", "import app.extra { extra };\n\npub fn two(): int {\n    return 2;\n}\n"),
+            ("src/one.lyr", use + twice), ("src/two.lyr", use), ("src/three.lyr", use));
+    }
+
+    /// <summary>A pass reads the programs in one compilation, as <c>check</c> does, not one by
+    /// one.</summary>
+    [Fact]
+    public void A_pass_reads_the_programs_of_a_package_once()
+    {
+        var root = ThreePrograms();
+        var programs = Lyric5.Build.Project.ProgramsOf(root, offline: true, locked: false)!.ToList();
+        int joint = 0, apart = 0;
+        var checks = Lyric5.Build.Pipeline.ChecksOf(programs)
+            .Select(Func<Lyric.Compiler.CompileResult> (check) => () => { apart++; return check(); }).ToList();
+        var exit = Lyric5.Build.FixRun.Run(checks, path => path.StartsWith(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase),
+            root, dryRun: false, TextWriter.Null, TextWriter.Null,
+            () => { joint++; return Lyric5.Build.Pipeline.ReadTogether(programs); });
+        Assert.Equal(0, exit);
+        // one pass that changes, one that finds nothing
+        Assert.Equal((2, 0), (joint, apart));
+        foreach (var file in new[] { "shared", "one", "two", "three" })
+            Assert.Equal(file == "shared" ? 0 : 1, Occurrences(File.ReadAllText(Path.Combine(root, "src", file + ".lyr")), "import "));
+    }
+
+    /// <summary>An error of one program keeps one compilation from linting any: what the others'
+    /// lints would change is changed all the same.</summary>
+    [Fact]
+    public void A_lint_of_one_program_is_fixed_beside_an_error_of_another()
+    {
+        var root = ThreePrograms("\npub fn wrong(): int {\n    return true;\n}\n");
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 1, error);
+        Assert.DoesNotContain("import app.extra", File.ReadAllText(Path.Combine(root, "src", "two.lyr")));
+        Assert.DoesNotContain("import app.extra", File.ReadAllText(Path.Combine(root, "src", "three.lyr")));
+    }
+
+    /// <summary>Which module an offered import names comes from what is loaded: it is asked of each
+    /// program.</summary>
+    [Fact]
+    public void An_offered_import_is_read_program_by_program()
+    {
+        var uses = "import app.shared { go };\n\nfn main(): void {\n    let _ = go();\n}\n";
+        var root = Package(("lyric.toml", TwoBins),
+            ("src/thing.lyr", "pub struct Thing {}\n"),
+            ("src/more.lyr", "import app.thing { Thing };\n\nextend Thing {\n    pub fn size(): int {\n        return 1;\n    }\n}\n"),
+            ("src/shared.lyr", "import app.thing { Thing };\n\npub fn go(): int {\n    return Thing {}.size();\n}\n"),
+            ("src/one.lyr", "import app.more;\n" + uses), ("src/two.lyr", uses));
+        var programs = Lyric5.Build.Project.ProgramsOf(root, offline: true, locked: false)!.ToList();
+        Assert.Null(Lyric5.Build.Pipeline.ReadTogether(programs));
+        var (exit, _, error) = RunRaw("fix", "-C", root, "--color", "never");
+        Assert.True(exit == 0, error);
+        Assert.Equal(1, Occurrences(File.ReadAllText(Path.Combine(root, "src", "shared.lyr")), "import app.more;"));
+    }
+
+    /// <summary>A module a build script writes is there for <c>fix</c> as for <c>check</c>: the
+    /// script runs once, before the first pass, and what it wrote is not changed.</summary>
+    [Theory]
+    [InlineData("src/main.lyr", "")]
+    [InlineData("src/lib.lyr", "")]
+    [InlineData("src/main.lyr", "src/main.lyr")]
+    public void The_build_script_runs_once_before_the_passes(string entry, string named)
+    {
+        const string script = "import std.build;\nimport std.fs;\nimport std.path;\n\nfn main(): void throws Error {\n"
+            + "    build.warn(\"the script ran\");\n"
+            + "    try fs.writeText(path.join(build.genDir(), \"answer.lyr\"),\n"
+            + "        \"import std.collections { List };\\n\\npub fn answer(): int { return 42; }\\n\");\n}\n";
+        var body = entry == "src/main.lyr" ? "fn main(): void {\n    let _ = answer();\n}\n" : "pub fn asked(): int {\n    return answer();\n}\n";
+        var root = Package(("lyric.toml", AppManifest), ("build.lyr", script),
+            (entry, "import app.gen.answer { answer };\nimport std.collections { List };\n\n" + body));
+        var (exit, _, error) = RunRaw([.. new[] { "fix", "-C", root, "--color", "never" },
+            .. named.Length == 0 ? Array.Empty<string>() : [Path.Combine(root, named)]]);
+        Assert.True(exit == 0, error);
+        Assert.DoesNotContain("std.collections", File.ReadAllText(Path.Combine(root, entry)));
+        Assert.Contains("std.collections", File.ReadAllText(Path.Combine(root, "gen", "answer.lyr")));
+        Assert.Equal(1, Occurrences(error, "the script ran"));
+    }
+
+    /// <summary>A script that fails stops <c>fix</c> before it reads anything, and says what it
+    /// wrote.</summary>
+    [Theory]
+    [InlineData("--dry-run")]
+    [InlineData(null)]
+    public void A_build_script_that_fails_stops_fix(string? option)
+    {
+        var source = "import std.collections { List };\n\nfn main(): void {}\n";
+        var root = Package(("lyric.toml", AppManifest), ("src/main.lyr", source),
+            ("build.lyr", "fn main(): void {\n    panic(\"no grammar file here\");\n}\n"));
+        var (exit, output, error) = RunRaw([.. new[] { "fix", "-C", root, "--color", "never" }, .. option is null ? Array.Empty<string>() : [option]]);
+        Assert.True(exit == 1, error);
+        Assert.Contains("LYR-BLD0002", error);
+        Assert.Contains("no grammar file here", error);
+        Assert.DoesNotContain("+++", output);
+        Assert.Equal(source, File.ReadAllText(Path.Combine(root, "src", "main.lyr")));
+    }
+
     [Fact]
     public void A_repair_that_needs_a_reader_is_left_alone_by_fix()
     {

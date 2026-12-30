@@ -355,6 +355,10 @@ public sealed record ErrorTrace(TempId Dest, IrType Type, int Stash, Span Span) 
 /// value is not dropped, and the value that comes out is not known in advance.</summary>
 public sealed record BlackBox(TempId Dest, TempId Value, IrType Type, Span Span) : IrOp(Span);
 
+/// <summary><c>std.ffi</c>'s <c>keepAlive(x)</c>: what <paramref name="Value"/> holds is still
+/// held where this stands. No work at run time; the value is read, never copied or written.</summary>
+public sealed record KeepAlive(TempId Value, IrType Type, Span Span) : IrOp(Span);
+
 /// <summary><c>std.ffi</c>'s memory: the place of a <paramref name="Type"/> at
 /// <paramref name="Address"/>, a <c>uint</c> C gave — read and written through
 /// <see cref="LoadPlace"/> and <see cref="StorePlace"/> as any place.</summary>

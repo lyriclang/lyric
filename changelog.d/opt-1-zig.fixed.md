@@ -1,0 +1,1 @@
+- **`opt = 1` means level 1 with zig:** zig compiled `-O1` as `-O2`, so `opt = 1` and `opt = 2` built the same program.
