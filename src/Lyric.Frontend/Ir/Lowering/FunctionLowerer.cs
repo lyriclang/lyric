@@ -1290,7 +1290,7 @@ internal sealed partial class FunctionLowerer
             _b.Seal(new Branch(again, span));
             return;
         }
-        var value = Coerce(LowerExpr(thrown), TypeOfExpr(thrown), ErrorType(span), span);
+        var value = Coerce(LowerExpr(thrown), TypeOfExpr(thrown), ErrorType(span), span, WrittenOf(thrown));
         var landing = ErrorLanding(span);
         _b.Seal(new Throw(value, landing, span));
     }
@@ -4886,11 +4886,15 @@ internal sealed partial class FunctionLowerer
         if (!IsVoid(expected) && SubstituteType(_types.TypeOf(expr)) is PrimitiveType { Kind: PrimitiveKind.Void })
         {
             var unit = LowerExprOrVoid(expr) ?? EmitConst(new BoolConst(false), TypeTable.Unit, expr.Span);
-            return Coerce(unit, TypeTable.Unit, expected, expr.Span);
+            return Coerce(unit, TypeTable.Unit, expected, expr.Span, new Sema.TupleOf([]));
         }
 
-        return Coerce(LowerExpr(expr), TypeOfExpr(expr), expected, expr.Span);
+        return Coerce(LowerExpr(expr), TypeOfExpr(expr), expected, expr.Span, WrittenOf(expr));
     }
+
+    /// <summary>The type of an expression as this instance has it: what a value made into an
+    /// interface value from it is told from others by.</summary>
+    private LyrType WrittenOf(Expr expr) => SubstituteType(_types.TypeOf(expr));
 
     /// <summary>A <c>null</c> without an expected type. Should never occur: every position where
     /// <c>null</c> is valid knows its target type and goes through <see cref="LowerExprAs"/>.</summary>
@@ -4939,7 +4943,7 @@ internal sealed partial class FunctionLowerer
     /// the optional around it second, or a class reference would be wrapped and <c>optget</c> would yield
     /// something no <c>callvirt</c> can run on.</para>
     /// </summary>
-    private TempId Coerce(TempId value, IrType from, IrType to, Span span)
+    private TempId Coerce(TempId value, IrType from, IrType to, Span span, LyrType? written = null)
     {
         // The optional levels the target has beyond the value: each becomes one 'optsome', from
         // the inside out — a 'T' where '??T' is expected is wrapped twice, a '?T' once.
@@ -4956,7 +4960,7 @@ internal sealed partial class FunctionLowerer
         if (target is IrOptionalType wantedOption && source is IrOptionalType givenOption
             && !IrType.Equal(wantedOption, givenOption))
         {
-            value = CoerceThrough(value, givenOption, wantedOption, span);
+            value = CoerceThrough(value, givenOption, wantedOption, span, written);
             from = source = target;
         }
 
@@ -5040,7 +5044,7 @@ internal sealed partial class FunctionLowerer
             if (source is IrStructType boxed && !_fresh.Contains(value))
                 value = CopyStructValue(value, boxed, span);
 
-            value = MakeInterfaceValue(value, source, iface, span);
+            value = MakeInterfaceValue(value, source, iface, span, written);
             from = iface;
         }
 
@@ -5058,7 +5062,7 @@ internal sealed partial class FunctionLowerer
 
     /// <summary>A <c>?T</c> where a <c>?U</c> is expected: tested, and its value, if any, coerced
     /// to <c>U</c> and wrapped again — in a branch, since an absent value has nothing to coerce.</summary>
-    private TempId CoerceThrough(TempId value, IrOptionalType given, IrOptionalType wanted, Span span)
+    private TempId CoerceThrough(TempId value, IrOptionalType given, IrOptionalType wanted, Span span, LyrType? written)
     {
         var result = _slots.DeclareSynthetic("through", wanted);
         var present = _slots.NewTemp(BoolType);
@@ -5077,7 +5081,7 @@ internal sealed partial class FunctionLowerer
         _b.SwitchTo(some);
         var inner = _slots.NewTemp(given.Inner);
         _b.Emit(new OptGet(inner, value, given.Inner, span));
-        var coerced = Coerce(inner, given.Inner, wanted.Inner, span);
+        var coerced = Coerce(inner, given.Inner, wanted.Inner, span, written is Optional held ? held.Inner : written);
         var wrapped = _slots.NewTemp(wanted);
         _b.Emit(new OptSome(wrapped, coerced, wanted.Inner, span));
         StoreValue(result, wrapped, span);
@@ -5117,12 +5121,26 @@ internal sealed partial class FunctionLowerer
         return dest;
     }
 
+    /// <summary>The box of a shape's value, named by the type it has here: the representation
+    /// alone does not say it.</summary>
+    private TypeId BoxOfShapeValue(IrType concrete, LyrType? written, Span span)
+    {
+        // a chain's value is the optional around the type its expression has
+        if (written is not null && written is not Optional && concrete is IrOptionalType) written = new Optional(written);
+        return written is null
+            ? throw NotSupported("a value of this shape made into an interface value here", span)
+            : _typeTable.BoxOfShape(concrete, "shape", InstanceNames.Identity(written, _typeTable.Compilation));
+    }
+
     /// <summary>Lifts an object reference to its interface type.</summary>
     private TempId MakeInterfaceValue(TempId value, IrType concrete, IrInterfaceType iface,
-        Span span)
+        Span span, LyrType? written)
     {
         var concreteId = concrete switch
         {
+            // A tuple is a shape as the others are: its struct is interned by its fields'
+            // representation, which two tuple types may share, so it goes into a box of its own.
+            IrStructType tuple when _typeTable.Defs[tuple.Type.Value].Name == "<tuple>" => BoxOfShapeValue(concrete, written, span),
             IrRefType r => r.Type,
             IrStructType v => v.Type,
             IrEnumType e => e.Type,
@@ -5130,7 +5148,7 @@ internal sealed partial class FunctionLowerer
             _ when _typeTable.BuiltinOfIr(concrete) is { } builtin => _typeTable.BoxOfBuiltin(concrete, builtin),
             // A shape's value, through the block that gave the shape the interface (05 §13 rule 6).
             IrArrayType or IrOptionalType or IrFunctionType or IrInlineArrayType or IrSliceType or IrCoroutineType
-                => _typeTable.BoxOfShape(concrete, "shape"),
+                => BoxOfShapeValue(concrete, written, span),
             _ => throw NotSupported(
                 "a value of this type cannot be used through an interface "
                 + "(only classes, structs, enums and the built-in types)",
@@ -5183,7 +5201,8 @@ internal sealed partial class FunctionLowerer
         _b.SwitchTo(whenSome);
         var unwrapped = _slots.NewTemp(left.Inner);
         _b.Emit(new OptGet(unwrapped, option, left.Inner, expr.Span));
-        _b.Emit(new StoreLocal(slot, Coerce(unwrapped, left.Inner, type, expr.Span), expr.Span));
+        var held = WrittenOf(expr.Left) is Optional present ? present.Inner : null;
+        _b.Emit(new StoreLocal(slot, Coerce(unwrapped, left.Inner, type, expr.Span, held), expr.Span));
         _b.Seal(new Branch(merge, expr.Span));
 
         _b.SwitchTo(whenNone);

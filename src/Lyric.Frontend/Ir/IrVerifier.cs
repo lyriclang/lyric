@@ -1238,13 +1238,13 @@ public static class IrVerifier
     {
         var concrete = TypeOf(m.Value) switch
         {
-            IrRefType r => (TypeId?)r.Type,
-            IrStructType v => v.Type,
-            IrEnumType e => e.Type,
-            // A built-in's value into its box: the box's one field is the value's type.
+            // A value into a box whose one field is its type: a built-in's, or a shape's — a tuple too.
             var value when m.Concrete.Value >= 0 && m.Concrete.Value < _module.Types.Count
                            && _module.Types[m.Concrete.Value] is { IsBuiltinBox: true, FieldTypes: [var payload] }
-                           && IrType.Equal(payload, value) => m.Concrete,
+                           && IrType.Equal(payload, value) => (TypeId?)m.Concrete,
+            IrRefType r => r.Type,
+            IrStructType v => v.Type,
+            IrEnumType e => e.Type,
             _ => null,
         };
 
