@@ -568,6 +568,9 @@ Verhältnisse gelten, die Prozessläufe streuten bis rund 1,5-fach.
 | SM5 | **Ganzzahl-Elemente: `+` prüft, `+%` läuft um** (T2). Die Prüfung rechnet als Vektor und prüft **einmal nach der Operation**; die Meldung nennt Operation und Zeile, nicht das Element. Division und Rest durch null prüfen vorher. Auch `+% -% *%` stehen auf `Vec` mit Ganzzahl-Elementen und auf der Sicht (08 Y4 ist angepasst) | Je Element zu prüfen und sofort abzubrechen verhindert die Vektorisierung. **Vorversuch** (L-Lauf, AVX2, 16.384 Elemente im Cache): Prüfung je Element rund 3,4-fach langsamer als umlaufend, als Vektor gesammelt 4–11 %; bei einer Million Elementen (speichergebunden) liegen alle innerhalb 10–25 %. Die Prüfung bleibt im Normalfall an | — |
 | SM7 | **Die Umdeutung zwischen `T[N]` und `Vec<T, N>` ist ausdrücklich** (`Vec.from(a)`, `v.toArray()`) und kostenlos (gleiches Layout, SM1 in 10). Ein Array-Literal darf direkt an einer `Vec`-Stelle stehen (der Weg dafür ist `FromArrayLiteral`, 10 K4, T3) | Sonst wäre `a + b` je nach Zieltyp Verkettung (SM3) oder Addition | — |
 
+**Stand zu SM7 (2026-12-29).** Die Umdeutung über `Vec.from(a)` und `v.toArray()` ist gebaut. Ein
+Array-Literal direkt an einer `Vec`-Stelle (`FromArrayLiteral`) **fehlt noch**.
+
 **Verworfen.**
 
 | Weg | Warum nicht |
