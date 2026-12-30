@@ -62,6 +62,40 @@ Notice how `Square.describe()` calls `Shape.describe(this)` to reuse and extend 
 
 > **Warning:** Always join multiple conformances with `&` (`:: Shape & Labelled`), never commas or brackets. In Lyric, `[A, B]` denotes an error union *set* (as in `throws [A, B]`), whereas `&` means *all of these interfaces*.
 
+## Operators on your own types
+
+An operator on a type of your own is a method of an interface of `std.core`: `a + b` is `a.add(b)` through `Add`, `a * b` is `a.mul(b)` through `Mul`, and so on. The compound forms follow from it: `a += b` is `a = a.add(b)` on any `var` place (a variable, a field, an element), and there is nothing more to declare. What leads to the place is evaluated once, so `xs[next()] += b` calls `next` once.
+
+```lyric
+import std.io { println };
+import std.core { Add };
+
+struct Money :: Add {
+    cents: int,
+    fn add(rhs: Money): Money {
+        return Money { cents = this.cents + rhs.cents };
+    }
+}
+
+struct Account {
+    var balance: Money,
+}
+
+fn main(): void {
+    var account = Account { balance = Money { cents = 100 } };
+    account.balance += Money { cents = 50 };
+
+    let drawers = [Money { cents = 1 }];
+    drawers[0] += Money { cents = 2 };
+
+    println(f"{account.balance.cents} {drawers[0].cents}");
+}
+```
+
+```output
+150 3
+```
+
 ## Automatic conformance synthesis
 
 For core structural interfaces, you do not have to write boilerplate field-by-field implementations by hand. Simply naming `Equatable`, `Hashable`, `Ordered`, `TotalOrder`, `Clone`, `Default`, `Display`, or `Debug` after `::` without defining its method tells the compiler to synthesize the implementation automatically from the type's fields or enum variants:
@@ -144,7 +178,51 @@ Many languages forbid implementing a foreign interface for a foreign type (an "o
 
 In exchange, Lyric enforces **whole-program coherence**: across the entire compiled program, there can be at most **one** conformance for any `(Type, Interface)` pair (and no overlapping generic/concrete specializations). If two `extend` blocks or a type's declaration and an `extend` block implement the same interface for overlapping types, the compiler rejects the build with `LYR-SEM0133`.
 
+A second package could write the same block for two foreign names, so the compiler warns about a conformance of another package's type to another package's interface (`foreign-conformance`). It stays quiet where a type of your own stands in the interface's argument, as in `extend float :: Mul<Matrix>`: nobody else can write that one.
+
 Conformance `extend` blocks also cannot carry `pub`, `internal`, or `private` visibility modifiers (`LYR-SEM0150`): a conformance is visible everywhere both the type and the interface are visible, ensuring `Set<Foo>` or `==` behaves identically throughout the entire program.
+
+## Operators on your own types
+
+`+`, `-`, `*`, `/` and `%` on your own types are methods of the `std.core` interfaces `Add`, `Sub`, `Mul`, `Div` and `Rem`. The interface's argument is the type of the right operand, `type Out` the type of the result, and a type may conform once for every right operand it takes. A scalar may stand on the left: `2.0 * v` asks the scalar's conformance, so write that block too. A generic block works on both sides.
+
+```lyric
+import std.io { println };
+import std.core { Mul };
+
+struct Pair<T> {
+    a: T,
+    b: T,
+}
+
+extend<T :: [Mul<T, Out = T>]> Pair<T> :: Mul<T> {
+    type Out = Pair<T>;
+
+    fn mul(rhs: T): Pair<T> {
+        return Pair { a = this.a.mul(rhs), b = this.b.mul(rhs) };
+    }
+}
+
+extend float :: Mul<Pair<float>> {
+    type Out = Pair<float>;
+
+    fn mul(rhs: Pair<float>): Pair<float> {
+        return rhs * this;
+    }
+}
+
+fn main(): void {
+    let p = Pair { a = 1.5, b = 4.0 };
+    let q = 2.0 * (p * 2.0);
+    println(f"{q.a} {q.b}");
+}
+```
+
+```output
+6.0 16.0
+```
+
+The operands are never swapped: `s * v` does not ask `v`'s conformance. A literal on the left is the scalar of its own type where that one has a fitting block, else it adapts to the one scalar that has; where two have, give it a type (`LYR-SEM0083`). A block on a scalar may also be generic in the operand alone, `extend<T> float :: Mul<Pair<T>>`.
 
 ## Generic functions and generic types
 
@@ -181,6 +259,8 @@ fn main(): void {
 max = 9
 max = plum
 ```
+
+Since every set of type arguments gets its own copy, a program has to ask for finitely many of them. A function or a type that uses itself with a type built from its own — `mk<(T, T)>` inside `mk<T>` — is refused (`LYR-SEM0197`), however small the numbers it would run with.
 
 Generic type parameters are **invariant**: `List<Circle>` is not a `List<Shape>` and `Pair<int, string>` is unrelated to `Pair<int8, string>`.
 
@@ -230,6 +310,8 @@ An interface can declare **associated types** (`type Item;`, `type Error :: Erro
 
 - `Iterator` declares `type Item;` and `type Error :: Error = never;` — every iterator chooses what element it yields and whether `next()` can fail.
 - `Closeable` declares `type Error :: Error = never;` — infallible closers omit `Error` and default to `never`.
+
+A conformance list may answer it where it stands, `struct V :: Add<Out = W>`; a `type Out` beside it then has to say the same (`LYR-SEM0042`). Through a bound, `T.Out` is the answer of the conformance that bound names: under `T :: Mul<float>` it is what `Mul<float>` answers. Under two bounds of one interface it is ambiguous unless both fix it alike (`LYR-SEM0128`).
 
 When implementing such an interface, bind the associated type with `type Name = ConcreteType;`. Outside interfaces, `type Alias = ...;` also defines concrete module-level type aliases to give complex or domain types readable names:
 

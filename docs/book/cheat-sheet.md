@@ -11,7 +11,7 @@ A dense one-page reference for Lyric 5 syntax, types, errors, imports, attribute
 | `let (a, b) = pair;` | Destructure tuple (or struct / enum pattern) |
 | `using let f = try open(...);` | Closes `Closeable` resource automatically in LIFO order on block exit |
 | `defer cleanup();` | Runs statement/block on any exit from the current block (LIFO) |
-| `&x` (parameter `&x: T`, lambda `&x => ...`) | Mutable place reference (scoped; cannot outlive the call) |
+| `&x` (parameter `&x: T`, lambda `(&x) => ...` or `{ &x => ... }`) | Mutable place reference (scoped; cannot outlive the call) |
 
 ## Types and numeric literals
 

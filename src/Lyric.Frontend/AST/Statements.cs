@@ -192,3 +192,7 @@ public sealed record CatchClause(string? BindingName, TypeNode? BindingType, Blo
 public sealed record ExprStmt(Expr Expr, Span Span) : Stmt(Span);
 
 public sealed record ErrorStmt(Span Span) : Stmt(Span); // recovery placeholder
+
+/// <summary><c>comptime assert(condition, "text")</c>: a condition of the translation, asked once
+/// for each instance where it names what an instance decides.</summary>
+public sealed record ComptimeAssertStmt(ComptimeExpr Condition, StringLiteralExpr Text, Span Span) : Stmt(Span);

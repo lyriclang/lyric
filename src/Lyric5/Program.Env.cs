@@ -59,14 +59,14 @@ public static partial class Program
         var ccEnv = Environment.GetEnvironmentVariable("LYRIC_CC");
         var chosenCc = !string.IsNullOrWhiteSpace(ccOverride) ? ccOverride : ccEnv;
         var home = LyricHome.Root;
-        var compiler = CCompiler.Locate(chosenCc, home);
+        var compiler = CCompiler.Locate(chosenCc, home, out var unstarted);
         var installed = CCompiler.InstalledZig(home);
         string Where(CCompiler found) => installed is not null && found.Path == installed.Path ? "installed" : "PATH";
         var ccOrigin = !string.IsNullOrWhiteSpace(ccOverride) ? "command line"
             : ccEnv is { Length: > 0 } ? "LYRIC_CC"
             : compiler is null ? "default"
             : Where(compiler);
-        settings.Add(new("cc", compiler?.ToString() ?? "none found", ccOrigin));
+        settings.Add(new("cc", compiler?.ToString() ?? unstarted?.Message ?? "none found", ccOrigin));
         var zig = installed ?? CCompiler.Locate(CCompilerKind.Zig);
         settings.Add(new("zig", zig?.ToString() ?? $"none found (lyric toolchain install zig installs {LyricHome.ZigVersion})", zig is null ? "default" : Where(zig)));
         var cache = Environment.GetEnvironmentVariable("LYRIC_CACHE");
@@ -89,13 +89,16 @@ public static partial class Program
             settings.Add(new($"profile.{field}", read(profile), origin));
         }
         static string Bool(bool on) => on ? "true" : "false";
-        Field("opt", "--opt", p => p.Opt.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Field("opt", "--opt", p => p.OptName);
+        // without a 'stdOpt' of the manifest's std's level follows 'opt', the command line's too
+        Field("stdOpt", written.StdOpt is null ? "--opt" : "--std-opt", p => p.StdOptName);
         Field("gc", "--gc", p => p.Gc.ToString().ToLowerInvariant());
         Field("debugInfo", "--debug-info", p => Bool(p.DebugInfo));
         Field("lto", "--lto", p => Bool(p.Lto));
         Field("denyWarnings", "--deny-warnings", p => Bool(p.DenyWarnings));
         Field("overflowChecks", "--overflow-checks", p => Bool(p.OverflowChecks));
         Field("fastMath", "--fast-math", p => Bool(p.FastMath));
+        Field("targetCpu", "--target-cpu", p => p.TargetCpu);
 
         Target target;
         try { target = values.TryGetValue("--target", out var triple) ? Target.Parse(triple) : Target.Host; }

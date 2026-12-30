@@ -257,6 +257,7 @@ public sealed class NameSpanTests
         nameof(FieldPattern),     // its span is the name in the form that binds
         nameof(BindingPattern),   // its span is the name
         nameof(MacroCallExpr),    // a use: the macro it expands is declared in another module (M9b S2)
+        nameof(NamedArgumentNode), // a use: the value parameter it fills is declared by what is named
     ];
 
     public static TheoryData<Type> NodeTypesWithAName()

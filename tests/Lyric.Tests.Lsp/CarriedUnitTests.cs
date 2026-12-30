@@ -51,6 +51,29 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         return found.Findings.Select(d => $"{d.Severity}|{d.Code}|{d.Message}|{found.Sources.LocateStart(d.Span).Line}:{found.Sources.LocateStart(d.Span).Column}").Order(StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>
+    /// What a service that compiles the package again says of the files it was given, once its analysis is over. The report of a file is not the end of
+    /// the analysis: a package is reported file by file, and a file is said as the analysis stands when its own turn comes. So every buffer is open before
+    /// the first analysis, and the end of the run is waited for after the reports: only then no file can still be said as the run before it left it.
+    /// </summary>
+    private async Task<AnalysisService> FreshAsync(IReadOnlyList<(string Path, string Text)> files, CancellationToken limit)
+    {
+        var documents = new DocumentStore();
+        var fresh = Service(documents, carry: false);
+        var opened = files.Select(f => documents.Set(DocumentUri.FromFilePath(f.Path), 1, f.Text)!).ToList();
+        fresh.Schedule(opened[0]);
+        await AwaitWholeAsync(fresh, documents, files.Select(f => f.Path).ToList(), limit);
+        return fresh;
+    }
+
+    /// <summary>The first version of every file is reported and the analysis that reported it has ended.</summary>
+    private static async Task AwaitWholeAsync(AnalysisService service, DocumentStore documents, List<string> paths, CancellationToken limit)
+    {
+        foreach (var path in paths)
+            await service.AwaitReportAsync(documents.ByPath(path)!, () => service.FindingsOf(path)?.Version == 1, limit);
+        foreach (var path in paths) await service.TailOf(path).WaitAsync(limit);
+    }
+
     [Fact]
     public async Task Each_edit_taken_in_the_carried_model_says_what_a_fresh_analysis_says()
     {
@@ -93,14 +116,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
             if (inPlace) Assert.Same(before, carried.CarriedFor(main));
 
             // a service that compiles the package again, with the same buffers
-            var freshDocuments = new DocumentStore();
-            using var fresh = Service(freshDocuments, carry: false);
-            foreach (var other in new[] { lib, main })
-            {
-                var doc = freshDocuments.Set(DocumentUri.FromFilePath(other), 1, texts[other])!;
-                fresh.Schedule(doc);
-                await fresh.AwaitReportAsync(doc, () => fresh.FindingsOf(other)?.Version == 1, limit.Token);
-            }
+            using var fresh = await FreshAsync([(lib, texts[lib]), (main, texts[main])], limit.Token);
             foreach (var other in new[] { lib, main })
                 Assert.Equal(Said(fresh, other), Said(carried, other));
         }
@@ -112,6 +128,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
     public static IEnumerable<object[]> EditSeeds()
     {
         yield return [20261228];
+        yield return [10015];
         yield return [(int)(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond % 100000)];
         if (int.TryParse(Environment.GetEnvironmentVariable("LYRIC_CARRY_SEEDS"), out var more))
             for (var i = 1; i <= more; i++) yield return [i];
@@ -136,6 +153,63 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
         ("the library as it was", true, (t, n) => Lib0),
         ("main as it was", false, (t, n) => Main0),
     ];
+
+    /// <summary>
+    /// A package is reported file by file, so the report of one file says nothing of the others: a service that compiles the package again said the
+    /// library as the analysis before it left it (the warning of a function nobody calls, made while main.lyr, read from the disk, was whole) when the
+    /// analysis that found main.lyr broken was between the report of main.lyr and its turn at util.lyr. A comparison that reads there compares with
+    /// something that is no analysis of these texts. The turn is held here, and what a reader that waits for the report alone sees is shown, then what
+    /// waiting for the end of the run gives.
+    /// </summary>
+    [Fact]
+    public async Task The_report_of_one_file_of_a_package_is_not_the_end_of_its_analysis_and_waiting_for_the_end_gives_the_whole_state()
+    {
+        var (lib, main) = Package();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var libText = Lib0 + "\nfn zzUnused(): int { return 1; }\n";
+        var broken = Main0 + "\nfn zzBad(: int {\n";
+        var documents = new DocumentStore();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hold = 0;
+        using var fresh = new AnalysisService(documents,
+            async (publish, _) =>
+            {
+                // the report of main.lyr that says it is broken: the analysis stops here, after main.lyr and before util.lyr
+                if (Volatile.Read(ref hold) == 1 && publish.Uri.ToString().EndsWith("main.lyr", StringComparison.Ordinal)
+                    && publish.Diagnostics.Any(d => d.Severity == Lyric.Lsp.Protocol.LspSeverity.Error))
+                {
+                    entered.TrySetResult();
+                    await release.Task;
+                }
+            },
+            (_, _, _) => Task.CompletedTask, TimeSpan.Zero);
+
+        // the first analysis: the library is open and says its unused function, main.lyr is read from the disk and whole
+        var libDoc = documents.Set(DocumentUri.FromFilePath(lib), 1, libText)!;
+        fresh.Schedule(libDoc);
+        await fresh.AwaitReportAsync(libDoc, () => fresh.FindingsOf(lib)?.Version == 1, limit.Token);
+        await fresh.TailOf(lib).WaitAsync(limit.Token);
+        Assert.Contains(Said(fresh, lib), line => line.Contains("zzUnused"));
+
+        // the second, which main.lyr broken makes: held after the report of main.lyr
+        Volatile.Write(ref hold, 1);
+        var mainDoc = documents.Set(DocumentUri.FromFilePath(main), 1, broken)!;
+        fresh.Schedule(mainDoc);
+        await entered.Task.WaitAsync(limit.Token);
+
+        // what a reader sees that waits for the report of main.lyr alone: the library as the first analysis said it
+        await fresh.AwaitReportAsync(mainDoc, () => fresh.FindingsOf(main)?.Version == 1, limit.Token);
+        Assert.Contains(Said(fresh, lib), line => line.Contains("zzUnused"));
+
+        // waiting for the end of the run does not return while the turn of util.lyr has not come
+        var whole = AwaitWholeAsync(fresh, documents, [lib, main], limit.Token);
+        await Task.Delay(300);
+        Assert.False(whole.IsCompleted);
+        release.SetResult();
+        await whole;
+        Assert.DoesNotContain(Said(fresh, lib), line => line.Contains("zzUnused"));
+    }
 
     [Theory]
     [MemberData(nameof(EditSeeds))]
@@ -166,14 +240,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
             texts[path] = text;
             foreach (var root in new[] { lib, main }) await carried.TailOf(root).WaitAsync(limit.Token);
 
-            var freshDocuments = new DocumentStore();
-            using var fresh = Service(freshDocuments, carry: false);
-            foreach (var other in new[] { lib, main })
-            {
-                var doc = freshDocuments.Set(DocumentUri.FromFilePath(other), 1, texts[other])!;
-                fresh.Schedule(doc);
-                await fresh.AwaitReportAsync(doc, () => fresh.FindingsOf(other)?.Version == 1, limit.Token);
-            }
+            using var fresh = await FreshAsync([(lib, texts[lib]), (main, texts[main])], limit.Token);
             foreach (var other in new[] { lib, main })
             {
                 var said = Said(carried, other);
@@ -417,6 +484,7 @@ public sealed class CarriedUnitTests(ITestOutputHelper output) : IDisposable
             fresh.Schedule(doc);
             await fresh.AwaitReportAsync(doc, () => fresh.FindingsOf(file)?.Version == 1, limit.Token);
             await AllReportedAsync(fresh, roots, roots.ToDictionary(r => r, r => (AnalysisService.FileFindings?)null), limit.Token);
+            foreach (var root in roots) await fresh.TailOf(root).WaitAsync(limit.Token);
             var tookFresh = clock.ElapsedMilliseconds;
             output.WriteLine($"{name}: carried {tookCarried} ms, compiled again {tookFresh} ms{(inPlace ? "" : " (not expected in place)")}");
             if (inPlace) Assert.Same(before, carried.CarriedFor(file));

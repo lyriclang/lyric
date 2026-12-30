@@ -569,6 +569,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
             case TupleType tu: return Variant(t, "Tuple", Types(tu.Elements), Strings(tu.Labels is { } labels ? labels.Select(x => x ?? "") : []), sp);
             case FunctionType f:
                 return Variant(t, "Fn", Types(f.Parameters), Boxed(bt => Type(f.ReturnType, bt)), OptTypes(f.Throws?.Types), Bools(f.Places), sp);
+            case PointerType p: return Variant(t, "Pointer", Boxed(bt => Type(p.Inner, bt)), B(p.Mutable), sp);
             case ThrowingType th:
                 return Variant(t, "Throwing", Boxed(bt => Type(th.Inner, bt)), OptTypes(th.Thrown.Length == 0 ? null : th.Thrown), sp);
             default:
@@ -643,6 +644,9 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
         switch (d)
         {
             case FunctionDecl f: return Variant(t, "Fn", ft => Fn(f, ft));
+            // 'std.syntax' has no form for a union, and a struct would be another declaration
+            case StructDecl { IsUnion: true } or StructDecl { Backing: not null }:
+                throw NoForm(d);
             case StructDecl s:
                 return Variant(t, "Struct", st => TypeDecl(s.Visibility, s.Name, s.NameSpan, s.Generics, s.Interfaces, s.Delegates, s.Members, s.Attributes, s.Span, st));
             case ClassDecl c:
@@ -1110,6 +1114,7 @@ public sealed class SyntaxBridge(IrModule module, SourceManager? sources = null)
                 return new FunctionType(Many(f[0], ft[0], TypeOf), BoxedType(f[1], ft[1]), NoSpan)
                     { Throws = ThrowsOf(f[2], ft[2]), Places = [.. ArrOf(f[3]).Select(BoolOf)] };
             case "Throwing": return new ThrowingType(BoxedType(f[0], ft[0]), ThrowsOf(f[1], ft[1])?.Types ?? [], NoSpan);
+            case "Pointer": return new PointerType(BoxedType(f[0], ft[0]), BoolOf(f[1]), NoSpan);
             default: throw ComptimeFailure.NotYet($"std.syntax: the type '{name}' has no form in the compiler yet");
         }
     }

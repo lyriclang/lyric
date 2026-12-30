@@ -91,6 +91,24 @@ public class CheckTogetherTests
         Assert.DoesNotContain("error[LYR-SEM0121]", said);
     }
 
+    /// <summary>Checked one by one, each program renders for itself: what is over the limit is one
+    /// count all the same.</summary>
+    [Fact]
+    public void Programs_checked_one_by_one_say_one_count_of_what_is_not_shown()
+    {
+        static string Wrong(string prefix) =>
+            string.Concat(Enumerable.Range(0, 3).Select(i => $"pub fn {prefix}{i}(): int {{\n    return true;\n}}\n\n"));
+        var dir = Package(("lyric.toml", TwoPrograms),
+            ("src/show.lyr", "pub interface Show {\n    fn show(): int;\n}\n\nextend int :: [Show] {\n    fn show(): int {\n        return this;\n    }\n}\n"),
+            ("src/main.lyr", "import app.show { Show };\n\nfn main(): void {\n    let _ = 3.show();\n}\n\n" + Wrong("a")),
+            ("src/other.lyr", "fn main(): void {\n    let _ = 3.show();\n}\n\n" + Wrong("b")));
+        var said = Says(dir, out var exit, "--max-errors", "2");
+        Assert.True(exit == 1, said);
+        Assert.True(said.Contains("program by program: "), said);
+        Assert.True(said.Split("not shown").Length == 2, said);
+        Assert.Contains("note: 5 more errors not shown", said);
+    }
+
     [Fact]
     public void A_conformance_beside_its_type_keeps_the_programs_together()
     {

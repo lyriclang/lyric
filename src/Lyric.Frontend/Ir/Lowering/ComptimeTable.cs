@@ -4,6 +4,10 @@ using Lyric.Sema;
 
 namespace Lyric.Ir.Lowering;
 
+/// <summary>Where an instance was asked for: the outermost request, the instances between it and
+/// the one asserting, and the values of the parameters the condition names.</summary>
+public sealed record Requirement(Span? At, IReadOnlyList<string> Chain, string Values);
+
 /// <summary>
 /// How the lowering treats a <c>comptime</c> site. Three modes, and the same site lowers
 /// differently under each:
@@ -35,6 +39,10 @@ public sealed class ComptimeTable
 
     /// <summary>The values of <see cref="InstanceSites"/>, for the real lowering.</summary>
     public IReadOnlyDictionary<(int Site, string Instance), IrConstValue>? InstanceValues { get; init; }
+
+    /// <summary>For each asserted condition that is one per instance: what asked for the
+    /// instance, and the values it was asked with.</summary>
+    public Dictionary<(int Site, string Instance), Requirement> Required { get; } = new();
 
     public bool Hoist { get; init; }
 

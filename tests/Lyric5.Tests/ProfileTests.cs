@@ -27,10 +27,10 @@ public class ProfileTests
     public void The_built_in_profiles_keep_their_flags()
     {
         BuildProfile Own(Profile p) => BuildProfile.Of(p) with { Gc = Collector.Immix };
-        Assert.Equal(["-O0", "-g", "-fno-strict-aliasing"], Own(Profile.Debug).Codegen);
+        Assert.Equal(["-O0", "-g", "-fno-strict-aliasing", "-UNDEBUG"], Own(Profile.Debug).Codegen);
         Assert.Equal(["-O2", "-g", "-fno-strict-aliasing", "-DNDEBUG"], Own(Profile.Release).Codegen);
-        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-fno-omit-frame-pointer"], Own(Profile.Asan).Codegen);
-        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-fno-omit-frame-pointer"], Own(Profile.Tsan).Codegen);
+        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-UNDEBUG", "-fno-omit-frame-pointer"], Own(Profile.Asan).Codegen);
+        Assert.Equal(["-O1", "-g", "-fno-strict-aliasing", "-UNDEBUG", "-fno-omit-frame-pointer"], Own(Profile.Tsan).Codegen);
         Assert.Empty(BuildProfile.Of(Profile.Release).ProgramFlags);
         Assert.Equal(["-O2", "-g", "-fno-strict-aliasing", "-DNDEBUG", "-DLYR_GC_BOEHM"], (BuildProfile.Of(Profile.Release) with { Gc = Collector.Boehm }).Codegen);
     }
@@ -296,7 +296,7 @@ public class ProfileTests
     }
 
     [Theory]
-    [InlineData(new[] { "--opt", "4" }, "'--opt' is a level from 0 to 3, not '4'")]
+    [InlineData(new[] { "--opt", "4" }, "'--opt' is a level from 0 to 3 or size, not '4'")]
     [InlineData(new[] { "--lto", "--no-lto" }, "'--lto' and '--no-lto' ask for opposite things")]
     [InlineData(new[] { "--profile", "fast" }, "unknown profile 'fast': debug, release, asan, tsan")]
     [InlineData(new[] { "--gc", "refcount" }, "'--gc' is immix or boehm, not 'refcount'")]

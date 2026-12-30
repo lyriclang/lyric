@@ -34,9 +34,10 @@ public class FingerprintCoverageTests
         "ClassDecl.Attributes", "ClassDecl.Delegates", "ClassDecl.Generics", "ClassDecl.Interfaces", "ClassDecl.Members", "ClassDecl.Name", "ClassDecl.Visibility",
         "EnumDecl.Attributes", "EnumDecl.Generics", "EnumDecl.Interfaces", "EnumDecl.Methods", "EnumDecl.Name", "EnumDecl.Statics", "EnumDecl.Types", "EnumDecl.Variants", "EnumDecl.Visibility",
         "EnumVariant.Attributes", "EnumVariant.Name", "EnumVariant.StructFields", "EnumVariant.TupleFields", "EnumVariant.Value",
+        "ComptimeAssertDecl.Assert", "EnumDecl.Asserts",
         "ExtendDecl.Attributes", "ExtendDecl.Generics", "ExtendDecl.Interfaces", "ExtendDecl.Methods", "ExtendDecl.Statics", "ExtendDecl.Target", "ExtendDecl.Types", "ExtendDecl.Visibility",
         "BindingStmt.FoldedNumber", "BindingStmt.IsConst", "BindingStmt.IsMutable", "BindingStmt.Name", "BindingStmt.Type", "ExternBlock.Visibility", "ExternSpec.Abi", "ExternSpec.Block", "ExternSpec.Symbol",
-        "FieldDecl.Attributes", "FieldDecl.Default", "FieldDecl.IsVar", "FieldDecl.Name", "FieldDecl.Type", "FieldDecl.Visibility",
+        "FieldDecl.Attributes", "FieldDecl.BitHigh", "FieldDecl.BitLow", "FieldDecl.Default", "FieldDecl.IsVar", "FieldDecl.Name", "FieldDecl.Recovered", "FieldDecl.Type", "FieldDecl.Visibility",
         "FieldTypeByInfo.Info", "FieldTypeByInfo.Owner",
         "FunctionDecl.Attributes", "FunctionDecl.CVariadic", "FunctionDecl.Extern", "FunctionDecl.Generics", "FunctionDecl.IsInline", "FunctionDecl.IsMacro",
         "FunctionDecl.IsMut", "FunctionDecl.IsPrivateHelper", "FunctionDecl.IsStatic", "FunctionDecl.Name", "FunctionDecl.Parameters", "FunctionDecl.ReturnGrouped",
@@ -48,10 +49,10 @@ public class FingerprintCoverageTests
         "InterfaceDecl.Attributes", "InterfaceDecl.Generics", "InterfaceDecl.Interfaces", "InterfaceDecl.IsSealed", "InterfaceDecl.Members", "InterfaceDecl.Name",
         "InterfaceDecl.Statics", "InterfaceDecl.Types", "InterfaceDecl.Visibility",
         "Module.Attributes", "Module.Declarations",
-        "NamedType.ArgumentNames", "NamedType.Path", "NamedType.TypeArguments", "NullableType.Inner",
+        "NamedType.ArgumentNames", "NamedType.Path", "NamedType.TypeArguments", "NullableType.Inner", "PointerType.Inner", "PointerType.Mutable",
         "Param.Attributes", "Param.Default", "Param.IsEllipsis", "Param.IsParams", "Param.IsPlace", "Param.Name", "Param.Type",
         "StaticBindingDecl.Attributes", "StaticBindingDecl.Binding", "StaticBindingDecl.Name", "StaticBindingDecl.Visibility",
-        "StructDecl.Attributes", "StructDecl.Delegates", "StructDecl.Generics", "StructDecl.Interfaces", "StructDecl.Members", "StructDecl.Name", "StructDecl.Visibility",
+        "StructDecl.Attributes", "StructDecl.Backing", "StructDecl.Delegates", "StructDecl.Generics", "StructDecl.Interfaces", "StructDecl.IsUnion", "StructDecl.Members", "StructDecl.Name", "StructDecl.OpaqueIn", "StructDecl.Visibility",
         "ThrowingType.Inner", "ThrowingType.Thrown", "ThrowsClause.Types", "TupleType.Elements", "TupleType.Labels",
         "TypeAliasDecl.Aliased", "TypeAliasDecl.Attributes", "TypeAliasDecl.Generics", "TypeAliasDecl.IsOpaque", "TypeAliasDecl.Name", "TypeAliasDecl.Visibility",
     ];
@@ -59,11 +60,13 @@ public class FingerprintCoverageTests
     /// <summary>Not in the text, and why.</summary>
     private static readonly Dictionary<string, string> NotWritten = new()
     {
+        ["Module.NamesPointers"] = "follows from the pointer types the declarations write",
         ["AssociatedTypeDecl.BoundsBracketed"] = "how the source wrote a list, for the formatter",
         ["ClassDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
         ["EnumDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
         ["ExtendDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
         ["InterfaceDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
+        ["ExternBlock.Head"] = "the ABI, which each function writes; a type in a block is a C one",
         ["StructDecl.InterfacesBracketed"] = "how the source wrote a list, for the formatter",
         ["GenericParam.ConstraintsBracketed"] = "how the source wrote a list, for the formatter",
         ["ClassDecl.IsPublic"] = "computed from the visibility, which is written",

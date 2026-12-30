@@ -43,6 +43,18 @@ public sealed class HoverTests
         return found.Markdown;
     }
 
+    /// <summary>A raw pointer reads as it is written — <c>Ptr&lt;T&gt;</c> too —, and a field
+    /// reached through one has its own type.</summary>
+    [Theory]
+    [InlineData("fn f(p$: *int32): void {}", "*int32")]
+    [InlineData("fn f(p$: ?*mut uint8): void {}", "?*mut uint8")]
+    [InlineData("import std.ffi { Ptr };\nfn f(p$: Ptr<int32>): void {}", "*mut int32")]
+    [InlineData("struct S { var n: int32 }\nfn f(p: *mut S): void { unsafe { p.n$ = 1i32; } }", "int32")]
+    public void A_raw_pointer_and_what_it_reaches_show_their_types(string program, string type)
+    {
+        Assert.Contains(type, Text(program + "\n"));
+    }
+
     [Fact]
     public void A_local_shows_its_binding_form_and_type()
     {
@@ -193,6 +205,14 @@ public sealed class HoverTests
             fn tick(): void { }
             fn main(): int { return 0; }
             """));
+    }
+
+    [Theory]
+    [InlineData("union UU { a: int }\nfn f(x: U$U): void { }\n", "union UU")]
+    [InlineData("bits B$B: uint32 { on: bool at 0 }\n", "bits BB")]
+    public void A_union_and_bits_are_named_by_their_word(string program, string shown)
+    {
+        Assert.Contains(shown, Text(program));
     }
 
     private const string AliasProgram =

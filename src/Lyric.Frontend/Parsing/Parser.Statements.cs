@@ -74,6 +74,7 @@ public sealed partial class Parser
         TokenKind.Identifier when AtConstDeclaration() => ParseBinding(),
         // a local 'fn'
         TokenKind.Fn when _buffer.Peek(1).TokenKind == TokenKind.Identifier => ParseLocalFunction(),
+        TokenKind.Comptime when AtComptimeAssert() => ParseComptimeAssert(),
         // 'comptime if' and 'comptime for'; 'comptime e;' is an
         // expression statement, as any other expression.
         TokenKind.Comptime when _buffer.Peek(1).TokenKind is TokenKind.If or TokenKind.For => ParseComptimeStatement(),
@@ -322,7 +323,10 @@ public sealed partial class Parser
     private Stmt ParseUnsafe()
     {
         var word = _buffer.Advance().Span;
-        var block = ParseBlock();
+        _unsafeBlocks++;
+        Block block;
+        try { block = ParseBlock(); }
+        finally { _unsafeBlocks--; }
         return block with { Unsafe = word, Span = Span.Union(word, block.Span) };
     }
 
@@ -529,6 +533,37 @@ public sealed partial class Parser
             : ParseForIn() is ForInStmt f
                 ? f with { Iterable = new ComptimeExpr(f.Iterable, f.Iterable.Span), Comptime = true, Span = Span.Union(kw.Span, f.Span) }
                 : throw new InvalidOperationException("a 'for' parsed as no for statement");
+    }
+
+    private bool AtComptimeAssert() =>
+        _buffer.Check(TokenKind.Comptime) && _buffer.Peek(1).TokenKind == TokenKind.Identifier
+        && _sm.Slice(_buffer.Peek(1).Span).SequenceEqual("assert") && _buffer.Peek(2).TokenKind == TokenKind.LParen;
+
+    /// <summary><c>comptime assert(condition, "text");</c> — a statement and a member, no
+    /// expression, with both arguments.</summary>
+    private ComptimeAssertStmt ParseComptimeAssert()
+    {
+        var kw = _buffer.Advance(); // comptime
+        _buffer.Advance();          // assert
+        _buffer.Advance();          // (
+        var condition = ParseExpr(0);
+        Expr? text = null;
+        if (_buffer.Match(TokenKind.Comma))
+        {
+            text = ParseExpr(0);
+            _buffer.Match(TokenKind.Comma);
+        }
+        _buffer.Expect(TokenKind.RParen, "LYR-PAR0068", "'comptime assert' takes a condition and a text, then ')'");
+        var semi = ExpectSemicolon();
+        if (text is not StringLiteralExpr literal)
+        {
+            if (text is not ErrorExpr)
+                _de.Report("LYR-PAR0068", Severity.Error, text?.Span ?? condition.Span,
+                    "'comptime assert' takes a condition and a text, the text written as a string literal");
+            literal = new StringLiteralExpr("", text?.Span ?? condition.Span);
+        }
+        return new ComptimeAssertStmt(new ComptimeExpr(condition, condition.Span) { AssertText = literal.Value }, literal,
+            Span.Union(kw.Span, semi.Span));
     }
 
     /// <summary>A chain of <c>if</c>s as one compile-time choice. A <c>let</c> condition binds a
@@ -865,9 +900,11 @@ public sealed partial class Parser
             or TokenKind.Fn or TokenKind.Struct or TokenKind.Class
             or TokenKind.Enum or TokenKind.Interface or TokenKind.Extend or TokenKind.Pub
             or TokenKind.Private or TokenKind.Internal or TokenKind.Import
-            || (cur.TokenKind == TokenKind.Identifier && (AtContextual("using") || AtContextual("mod") || AtContextual("type") || AtContextual("opaque")))
+            || (cur.TokenKind == TokenKind.Identifier && (AtContextual("using") || AtContextual("mod") || AtContextual("type") || AtContextual("opaque") || AtContextual("union") || AtContextual("bits")))
             || (prev.Span.File == cur.Span.File && _sm.LocateEnd(prev.Span).Line < _sm.LocateStart(cur.Span).Line);
-        if (unambiguous)
+        // no change where the line is broken already: what follows such an error is read by
+        // recovery, and a ';' there repairs nothing ('P { x 1 }' would get one before its '}')
+        if (unambiguous && !BrokenOnLine(anchor))
         {
             _de.Report(new Diagnostic("LYR-PAR0016", Severity.Error, anchor, message,
                 [DiagnosticNote.Suggest("insert ';'", new Replacement(anchor, ";", Applicability.Safe))]));
@@ -877,5 +914,16 @@ public sealed partial class Parser
             _de.Report("LYR-PAR0016", Severity.Error, anchor, message);
         }
         return new Token(TokenKind.Semicolon, anchor);
+    }
+
+    /// <summary>Whether a syntax error that carries no safe change stands on the line of
+    /// <paramref name="at"/>, before it.</summary>
+    private bool BrokenOnLine(Span at)
+    {
+        var line = _sm.LocateStart(at).Line;
+        return _de.Diagnostics.Any(d => d.Severity == Severity.Error && d.Span.File == at.File && d.Span.Start <= at.Start
+            && (d.Code.StartsWith("LYR-PAR", StringComparison.Ordinal) || d.Code.StartsWith("LYR-LEX", StringComparison.Ordinal))
+            && !(d.Notes ?? []).Any(n => n.Fix is { Applicability: Applicability.Safe })
+            && _sm.LocateStart(d.Span).Line == line);
     }
 }

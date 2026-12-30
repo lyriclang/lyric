@@ -13,6 +13,39 @@ public sealed class SaidFindings
     private readonly object _gate = new();
     private int _shownErrors;
 
+    private bool _holding;
+    private int _heldErrors;
+    private int _heldOthers;
+
+    /// <summary>From here to <see cref="Release"/>, what is over the limit is counted, not said.</summary>
+    public void Hold()
+    {
+        lock (_gate) _holding = true;
+    }
+
+    /// <summary>Counts what a render did not show; whether it is held for later.</summary>
+    public bool Keep(int errors, int others)
+    {
+        lock (_gate)
+        {
+            if (!_holding) return false;
+            _heldErrors += errors;
+            _heldOthers += others;
+            return true;
+        }
+    }
+
+    /// <summary>What was held, to be said now; nothing is held after it.</summary>
+    public (int Errors, int Others) Release()
+    {
+        lock (_gate)
+        {
+            var held = (_heldErrors, _heldOthers);
+            (_holding, _heldErrors, _heldOthers) = (false, 0, 0);
+            return held;
+        }
+    }
+
     /// <summary>Whether <paramref name="key"/> is said for the first time, and notes it.</summary>
     public bool First(string key)
     {

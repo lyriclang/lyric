@@ -345,6 +345,20 @@ internal sealed partial class TypeTable
     /// </summary>
     private readonly Stack<IReadOnlyDictionary<string, LyrType>> _substitutions = new();
 
+    /// <summary>The instances of generic types being laid out, each inside the one before it.</summary>
+    private readonly List<(TypeSymbol Symbol, string Name)> _interning = new();
+
+    /// <summary>The refusal of a type that grows: with the instances of functions that led to it,
+    /// or else with the types it was laid out inside of.</summary>
+    private UnsupportedConstructException Growing(TypeSymbol symbol) =>
+        TypeGrowth.Refusal(symbol.Name,
+            InstanceChain?.Invoke() is { Count: > 0 } instances ? instances : [.. _interning.Select(entry => entry.Name)],
+            SpanOf(symbol));
+
+    /// <summary>The instances of generic functions that led to the body being lowered, for the
+    /// refusal of a type that grows with them.</summary>
+    public Func<IReadOnlyList<string>>? InstanceChain { get; set; }
+
     /// <summary>One tuple layout per element sequence: <c>(int, int)</c> exists exactly once.</summary>
     private readonly List<(IrType[] Elements, TypeId Id)> _tuples = new();
 
@@ -475,7 +489,11 @@ internal sealed partial class TypeTable
         {
             if (written.TypeArguments.Length > 0 || definition.Generics.Length > 0)
             {
-                var resolved = written.TypeArguments.Select(a => Resolve(a, span)).ToList();
+                // 'Add<Out = T>': a named argument fixes an associated type and is no type
+                // argument of the interface.
+                var resolved = written.TypeArguments
+                    .Where((_, i) => written.ArgumentNames is not { } names || i >= names.Length || names[i] is null)
+                    .Select(a => Resolve(a, span)).ToList();
                 return new IrInterfaceType(Intern(definition, WithDefaults(definition, resolved, span)));
             }
             return InterfaceOf(definition);
@@ -644,6 +662,42 @@ internal sealed partial class TypeTable
             $"'{_defs[enumId.Value].Name}' has no variant '{variantName}'", span);
     }
 
+    private Action<TypeSymbol, IReadOnlyList<LyrType>, Core.Span>? _asserted;
+
+    /// <summary>The instances interned before anyone listened.</summary>
+    private readonly List<(TypeSymbol, IReadOnlyList<LyrType>, Core.Span)> _untold = [];
+
+    /// <summary>Where the type being resolved stands, for the instances it interns.</summary>
+    private Core.Span? _asking;
+
+    /// <summary>Told of every generic instance the hoisting pass interns, and where it was asked
+    /// for: the conditions of a type's body are asked for each.</summary>
+    public Action<TypeSymbol, IReadOnlyList<LyrType>, Core.Span> AssertedInstance
+    {
+        set
+        {
+            _asserted = value;
+            foreach (var (symbol, arguments, at) in _untold) value(symbol, arguments, at);
+            _untold.Clear();
+        }
+    }
+
+    private void Told(TypeSymbol symbol, IReadOnlyList<LyrType> arguments)
+    {
+        if (Comptime is not { Hoist: true }) return;
+        var at = _asking ?? SpanOf(symbol);
+        if (_asserted is null) _untold.Add((symbol, arguments.ToArray(), at));
+        else _asserted(symbol, arguments.ToArray(), at);
+    }
+
+    /// <summary>The type a field is declared with, as a value of it is held.</summary>
+    public IrType FieldTypeOf(FieldDecl field) => ValueOf(Lower(field.Type, field.Span));
+
+    private static IrScalar BackingScalar(string name) => name switch
+    {
+        "uint8" => IrScalar.U8, "uint16" => IrScalar.U16, "uint32" => IrScalar.U32, _ => IrScalar.U64,
+    };
+
     public TypeId Intern(TypeSymbol symbol) => Intern(symbol, []);
 
     /// <summary>
@@ -663,11 +717,26 @@ internal sealed partial class TypeTable
                     $"generic type '{symbol.Name}' needs {symbol.Generics.Length} type "
                     + $"argument(s), got {typeArguments.Count}", SpanOf(symbol));
 
+            // A type whose fields name ever larger instances of itself never stops being laid out:
+            // the arguments are bounded, and asked before anything is made of them (#1008).
+            if (TypeGrowth.Exceeded(typeArguments)) throw Growing(symbol);
+
             // By the types, not their names: 'Box<Cat>' of two modules' 'Cat's is two layouts,
             // and so is 'Box<int>' of two modules' 'Box'es — the key holds every path. The entry's
             // name leaves its own module out, which the entry carries beside it.
             var key = InstanceNames.Of(new GenericInstance(symbol, typeArguments.ToArray()), Compilation);
             if (_instances.TryGetValue(key, out var known)) return known;
+            // Laying out an instance lays out what its fields name, one inside the other: a type
+            // that comes back in itself with a further argument each time ends the stack long before
+            // its arguments are large, so the stack is asked as well as the count — with a reserve, since
+            // naming the next instance walks its arguments as deep as they are nested by then.
+            var inside = 0;
+            foreach (var outer in _interning)
+                if (ReferenceEquals(outer.Symbol, symbol)) inside++;
+            if (inside > 0 && (inside >= TypeGrowth.MaxNesting || !Core.StackGuard.HasRoomFor(256)))
+                throw Growing(symbol);
+
+            Told(symbol, typeArguments);
             var instanceName = InstanceNames.Entry(symbol, typeArguments, Compilation);
 
             var mapping = new Dictionary<string, LyrType>(StringComparer.Ordinal);
@@ -675,6 +744,8 @@ internal sealed partial class TypeTable
                 mapping[symbol.Generics[i].Name] = typeArguments[i];
 
             _substitutions.Push(mapping);
+            _interning.Add((symbol,
+                $"{symbol.Name}<{string.Join(", ", typeArguments.Select(a => InstanceNames.Of(a, Compilation)))}>"));
             try
             {
                 // Interfaces and enums have entry forms of their own — method slots and variants — and no
@@ -695,6 +766,7 @@ internal sealed partial class TypeTable
             }
             finally
             {
+                _interning.RemoveAt(_interning.Count - 1);
                 _substitutions.Pop();
             }
         }
@@ -792,8 +864,15 @@ internal sealed partial class TypeTable
                 types[i] = ValueOf(Lower(fields[i].Type, fields[i].Span));
             }
 
+            // a 'bits' value is its integer: the fields are read and written by shifting
+            if (symbol.Declaration is StructDecl { Backing: NamedType { Path: [var stored] } })
+                (types, names) = ([new IrScalarType(BackingScalar(stored))], ["raw"]);
+            var (packed, alignment) = TypeChecker.ShapeOf(symbol);
             _defs[id.Value] = new IrTypeDef(name, types, names)
             {
+                IsUnion = TypeChecker.IsUnion(symbol),
+                IsPacked = packed,
+                Alignment = alignment,
                 IsStruct = symbol.Kind == TypeSymbolKind.Struct,
                 IsClass = symbol.Kind == TypeSymbolKind.Class,
                 IsAddress = IsAddressType(symbol),
@@ -801,20 +880,31 @@ internal sealed partial class TypeTable
             };
             return id;
         }
-        catch (UnsupportedConstructException ex)
+        // The id is NOT given back: in the meantime a field type may have interned further types
+        // whose ids would otherwise shift. The failure is remembered instead — the module is discarded
+        // anyway, and the table only has to stay consistent until every function has reported.
+        catch (UnsupportedConstructException ex) when (NoteFailed(symbol, ex))
         {
-            // The id is NOT given back: in the meantime a field type may have interned further types
-            // whose ids would otherwise shift. The failure is remembered instead — the module is discarded
-            // anyway, and the table only has to stay consistent until every function has reported.
-            _failed[symbol] = ex;
             throw;
         }
     }
 
-    /// <summary>Whether <paramref name="symbol"/> is std.ffi's <c>Ptr</c> or <c>CStr</c>.</summary>
+    /// <summary>
+    /// Remembers that a type's layout failed, and catches nothing: a filter, always false. Layouts
+    /// nest as deep as their fields name each other, and catching and throwing again at every level
+    /// piles up stack while the refusal travels — the report of a type that grows without end ended
+    /// the process.
+    /// </summary>
+    private bool NoteFailed(TypeSymbol symbol, UnsupportedConstructException ex)
+    {
+        _failed[symbol] = ex;
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="symbol"/> is one of std.ffi's pointers or <c>CStr</c>.</summary>
     private bool IsAddressType(TypeSymbol symbol) =>
         Compilation?.FindModule(["std", "ffi"])?.Members is { } ffi
-        && (ReferenceEquals(ffi.LookupLocal("Ptr"), symbol) || ReferenceEquals(ffi.LookupLocal("CStr"), symbol));
+        && (PointerTypes.IsPointer(symbol) || ReferenceEquals(ffi.LookupLocal("CStr"), symbol));
 
     /// <summary>
     /// An enum becomes ONE enum entry plus ONE LAYOUT ENTRY PER VARIANT. Slot 0 of every variant is its
@@ -861,9 +951,8 @@ internal sealed partial class TypeTable
             _defs[id.Value] = new IrTypeDef(name, [], []) { Variants = variants, Module = ModuleNameOf(symbol) };
             return id;
         }
-        catch (UnsupportedConstructException ex)
+        catch (UnsupportedConstructException ex) when (NoteFailed(symbol, ex))
         {
-            _failed[symbol] = ex;
             throw;
         }
     }
@@ -1077,6 +1166,7 @@ internal sealed partial class TypeTable
         NamedType named => named.TypeArguments.Any(MentionsAssociated),
         ArrayType array => MentionsAssociated(array.Element),
         NullableType option => MentionsAssociated(option.Inner),
+        PointerType pointer => MentionsAssociated(pointer.Inner),
         AST.TupleType tuple => tuple.Elements.Any(MentionsAssociated),
         FunctionType fn => fn.Parameters.Any(MentionsAssociated) || MentionsAssociated(fn.ReturnType),
         _ => false,
@@ -1221,7 +1311,7 @@ internal sealed partial class TypeTable
     /// </remarks>
     private IrType LowerAnswer(AssocOf open, Core.Span span)
     {
-        var answer = TypeChecker.ResolveAssociated(open.Base, open.Member, types: Types);
+        var answer = TypeChecker.ResolveAssociated(open.Base, open.Member, open.Instance, Types);
         if (answer is AssocOf { Base: not (TypeParamType or AssocOf) })
         {
             var asked = open.Member.Owner is { } owner ? $"{owner.Name}.{open.Member.Name}" : open.Member.Name;
@@ -1255,6 +1345,9 @@ internal sealed partial class TypeTable
 
         if (node is NullableType option)
             return new IrOptionalType(ValueOf(Lower(option.Inner, option.Inner.Span)));
+
+        if (node is PointerType pointer)
+            return InstanceType(PointerOf(pointer, span, null), span);
 
         // 'Coroutine<int> throws E' is the same coroutine at runtime. What may come out of a pull
         // is a question the compiler answers and the machine never asks: the frame, its state and
@@ -1334,7 +1427,11 @@ internal sealed partial class TypeTable
             // instance ('Box<T>' in 'Pair<T>').
             if (bound is TypeSymbol generic && (named.TypeArguments.Length > 0 || generic.Generics.Length > 0))
             {
-                var id = Intern(generic, WithDefaults(generic, named.TypeArguments.Select(a => Resolve(a, span)).ToList(), span));
+                var arguments = WithDefaults(generic, named.TypeArguments.Select(a => Resolve(a, span)).ToList(), span);
+                var outer = _asking;
+                _asking = span;
+                var id = Intern(generic, arguments);
+                _asking = outer;
                 return generic.Kind switch
                 {
                     TypeSymbolKind.Struct => new IrStructType(id),
@@ -1372,6 +1469,13 @@ internal sealed partial class TypeTable
                 : "a type this lowering cannot resolve", node.Span);
     }
 
+    /// <summary>The library's struct a written pointer type stands for, at what it points at.</summary>
+    private GenericInstance PointerOf(PointerType written, Core.Span span, SymbolTable? fallbackScope) =>
+        new(PointerTypes.Definition(Compilation!, written.Mutable)
+                ?? throw new UnsupportedConstructException(LoweringDiagnostics.Untranslatable,
+                    "a pointer type needs the standard library's 'std.ffi'", written.Span),
+            [Resolve(written.Inner, span, fallbackScope)]);
+
     /// <summary>The IR type of an instance: a reference, a value, an enum or an interface, depending on
     /// what the definition is.</summary>
     public IrType InstanceType(GenericInstance instance, Core.Span span)
@@ -1379,7 +1483,10 @@ internal sealed partial class TypeTable
         // A value of an interface with its associated types fixed: an entry of its own.
         if (instance.Definition.Kind == TypeSymbolKind.Interface && instance.Fixations is { Length: > 0 })
             return new IrInterfaceType(InternFixedInterface(instance, span));
+        var outer = _asking;
+        _asking = span;
         var id = Intern(instance.Definition, instance.Arguments);
+        _asking = outer;
         return instance.Definition.Kind switch
         {
             TypeSymbolKind.Struct => new IrStructType(id),
@@ -1495,7 +1602,7 @@ internal sealed partial class TypeTable
         }
         var member = Declaring(interfaces, named.Path[1]);
         if (member is null) return null;
-        var reached = TypeChecker.ResolveAssociated(head, member, types: Types);
+        var reached = TypeChecker.ResolveAssociated(head, member, AskedInstance(named), Types);
         for (var i = 2; i < named.Path.Length; i++)
         {
             // Through the step before's bound, as the checker reads an open path; or what the
@@ -1511,6 +1618,18 @@ internal sealed partial class TypeTable
             reached = TypeChecker.ResolveAssociated(reached, member, types: Types);
         }
         return reached;
+    }
+
+    /// <summary>The conformance a constraint names for a written <c>T.Item</c>, at what the
+    /// parameters are here.</summary>
+    private LyrType? AskedInstance(NamedType named)
+    {
+        if (Types.PathInstance(named) is not { } asked || _substitutions.Count == 0) return null;
+        var here = _substitutions.Peek();
+        var map = new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+        foreach (var param in TypeChecker.ParamsIn(asked))
+            if (here.TryGetValue(param.Name, out var bound)) map[param] = bound;
+        return TypeChecker.Substitute(asked, map, Types);
     }
 
     /// <summary>The interfaces a type declares and its targeted blocks add, parents included.</summary>
@@ -1641,6 +1760,7 @@ internal sealed partial class TypeTable
         if (node is ArrayType { Length: { } n } inline) return new InlineArrayOf(Resolve(inline.Element, span, fallbackScope), n);
         if (node is ArrayType array) return new ArrayOf(Resolve(array.Element, span, fallbackScope));
         if (node is NullableType option) return new Optional(Resolve(option.Inner, span, fallbackScope));
+        if (node is PointerType pointer) return PointerOf(pointer, span, fallbackScope);
         if (node is ThrowingType throwing) return Resolve(throwing.Inner, span, fallbackScope);
 
         // A tuple as a type argument: 'Iterator<(int, T)>'. That is the signature of 'enumerate' and

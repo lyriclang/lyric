@@ -87,6 +87,15 @@ public static class AstChildren
                 if (f.Body is not null) yield return f.Body;
                 break;
 
+            case ComptimeAssertDecl a:
+                yield return a.Assert;
+                break;
+
+            case ComptimeAssertStmt a:
+                yield return a.Condition;
+                yield return a.Text;
+                break;
+
             case StaticBindingDecl s:
                 yield return s.Binding;
                 break;
@@ -94,12 +103,15 @@ public static class AstChildren
             case FieldDecl f:
                 yield return f.Type;
                 if (f.Default is not null) yield return f.Default;
+                if (f.BitLow is not null) yield return f.BitLow;
+                if (f.BitHigh is not null) yield return f.BitHigh;
                 break;
 
             case StructDecl s:
                 foreach (var a in s.Attributes) yield return a;
                 foreach (var g in s.Generics) yield return g;
                 foreach (var i in s.Interfaces) yield return i;
+                if (s.Backing is not null) yield return s.Backing;
                 foreach (var m in s.Members) yield return m;
                 break;
 
@@ -120,6 +132,7 @@ public static class AstChildren
                 foreach (var t in e.Types) yield return t;
                 foreach (var s in e.Statics) yield return s;
                 foreach (var m in e.Methods) yield return m;
+                foreach (var a in e.Asserts) yield return a;
                 break;
 
             case EnumVariant v:
@@ -521,6 +534,10 @@ public static class AstChildren
 
             // --- type expressions ---
             case NullableType n:
+                yield return n.Inner;
+                break;
+
+            case PointerType n:
                 yield return n.Inner;
                 break;
 

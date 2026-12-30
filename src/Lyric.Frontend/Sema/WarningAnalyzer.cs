@@ -262,11 +262,28 @@ internal sealed partial class WarningAnalyzer
     /// hides nothing then.</summary>
     private bool SameAsPrelude(string[] modulePath, ImportLeaf leaf, string boundName)
     {
-        if (leaf.IsSelf) return false;
-        var targetPath = leaf.Path.Length == 1 ? modulePath : (string[])[.. modulePath, .. leaf.Path[..^1]];
-        if (_comp.FindModule(targetPath)?.Members.LookupLocal(leaf.Path[^1]) is not { } found) return false;
+        var found = Imported(modulePath, leaf);
         var imported = found is ImportBindingSymbol binding ? binding.Target : found;
-        return ReferenceEquals(imported, _comp.PreludeMember(boundName));
+        return imported is not null && ReferenceEquals(imported, _comp.PreludeMember(boundName));
+    }
+
+    /// <summary>What an import leaf names; nothing for 'self'.</summary>
+    private Symbol? Imported(string[] modulePath, ImportLeaf leaf)
+    {
+        if (leaf.IsSelf) return null;
+        var targetPath = leaf.Path.Length == 1 ? modulePath : (string[])[.. modulePath, .. leaf.Path[..^1]];
+        return _comp.FindModule(targetPath)?.Members.LookupLocal(leaf.Path[^1]);
+    }
+
+    /// <summary>Whether the prelude's name is an attribute and what takes it is none: the two are
+    /// never meant for each other — only '@name' reaches an attribute, and that is said there.</summary>
+    private bool HidesOnlyAnAttribute(string name, Symbol? own)
+    {
+        var core = _comp.FindModule(["std", "core"])?.Members;
+        if (_comp.PreludeMember(name) is not TypeSymbol passed || !TypeChecker.IsAttribute(passed, core, _binding))
+            return false;
+        if (own is ImportBindingSymbol binding) own = binding.Target;
+        return !(own is TypeSymbol type && TypeChecker.IsAttribute(type, core, _binding));
     }
 
     /// <summary>
@@ -288,7 +305,8 @@ internal sealed partial class WarningAnalyzer
             {
                 switch (decl)
                 {
-                    case INamedDecl named when decl is not ImportDecl && names.Contains(named.Name):
+                    case INamedDecl named when decl is not ImportDecl && names.Contains(named.Name)
+                        && !HidesOnlyAnAttribute(named.Name, module.Members.LookupLocal(named.Name)):
                         _de.Report("LYR-SEM0153", Severity.Warning, named.NameSpan,
                             $"'{named.Name}' hides {Whose(named.Name)} in this module");
                         break;
@@ -296,7 +314,8 @@ internal sealed partial class WarningAnalyzer
                         var basePath = _comp.TryResolveImportPath(module, import.Path, out var p) ? p : import.Path;
                         WalkPrelude(basePath, selective.EffectiveItems());
                         break;
-                    case ImportDecl { Clause: ImportAlias alias } when names.Contains(alias.Alias):
+                    case ImportDecl { Clause: ImportAlias alias } when names.Contains(alias.Alias)
+                        && !HidesOnlyAnAttribute(alias.Alias, null):
                         _de.Report("LYR-SEM0153", Severity.Warning, alias.Span,
                             $"'{alias.Alias}' hides {Whose(alias.Alias)} in this module");
                         break;
@@ -315,7 +334,8 @@ internal sealed partial class WarningAnalyzer
                         break;
                     case ImportLeaf leaf:
                         var bound = leaf.BoundName(prefix);
-                        if (names.Contains(bound) && !SameAsPrelude(prefix, leaf, bound))
+                        if (names.Contains(bound) && !SameAsPrelude(prefix, leaf, bound)
+                            && !HidesOnlyAnAttribute(bound, Imported(prefix, leaf)))
                             _de.Report("LYR-SEM0153", Severity.Warning, leaf.NameSpan,
                                 $"'{bound}' hides {Whose(bound)} in this module");
                         break;
@@ -718,7 +738,8 @@ internal sealed partial class WarningAnalyzer
     /// <summary>
     /// A <c>Closeable</c> nobody closes: one a call makes and an
     /// expression statement drops, and one a plain <c>let</c> binds and uses only to call its other
-    /// methods — not closed, not <c>using</c>-bound, not stored, returned or passed on. The
+    /// methods — not closed, not <c>using</c>-bound, not stored, returned or passed on. A second
+    /// name for a value a variable closes is none: the close is at the first. The
     /// collector catches the rest; this catches the usual slip. A binding never used at all
     /// is the unused warning's.
     /// </summary>
@@ -732,6 +753,7 @@ internal sealed partial class WarningAnalyzer
         var bound = new Dictionary<Symbol, BindingStmt>(ReferenceEqualityComparer.Instance);
         var called = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
         var otherwise = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
+        var closed = new HashSet<Symbol>(ReferenceEqualityComparer.Instance);
 
         void Visit(Node node)
         {
@@ -740,6 +762,13 @@ internal sealed partial class WarningAnalyzer
                 // "let me = this" in a close() names the value being closed, not one to close
                 case BindingStmt { Cleanup: null, Initializer: not ThisExpr } b when _types.RefOf(b) is LocalSymbol l && IsCloseable(l.Type):
                     bound[l] = b;
+                    break;
+                case BindingStmt { Cleanup: not null } owner when _types.RefOf(owner) is LocalSymbol l:
+                    closed.Add(l);
+                    break;
+                case CallExpr { Callee: MemberExpr { Target: IdentifierExpr receiver, Member: "close" } }
+                    when _types.RefOf(receiver) is LocalSymbol shut:
+                    closed.Add(shut);
                     break;
                 case ExprStmt es when TypeChecker.Unmarked(es.Expr) is CallExpr made && IsCloseable(_types.TypeOf(made)):
                     _de.Report("LYR-SEM0144", Severity.Warning, made.Span,
@@ -774,8 +803,20 @@ internal sealed partial class WarningAnalyzer
             foreach (var decl in _comp.AstOf(module).Declarations) Visit(decl);
         }
         foreach (var root in _types.ReparsedRoots) Visit(root);
+        // 'let l = b', and 'b' is closed: by 'using', by a call of close(), or it is such a name itself
+        bool NamesAClosedValue(BindingStmt binding)
+        {
+            while (binding.Initializer is IdentifierExpr id && _types.RefOf(id) is LocalSymbol source)
+            {
+                if (closed.Contains(source)) return true;
+                if (!bound.TryGetValue(source, out var earlier)) return false;
+                binding = earlier;
+            }
+            return false;
+        }
+
         foreach (var (local, binding) in bound)
-            if (called.Contains(local) && !otherwise.Contains(local))
+            if (called.Contains(local) && !otherwise.Contains(local) && !NamesAClosedValue(binding))
                 _de.Report("LYR-SEM0144", Severity.Warning, binding.NameSpan,
                     $"'{binding.Name}' is a '{TypeFacts.Display(((LocalSymbol)local).Type)}' that is never closed — "
                     + "'using let' closes it when the scope is left");
@@ -1343,6 +1384,7 @@ internal sealed partial class WarningAnalyzer
             case TailExprStmt tail: WalkExpr(tail.Expr); break;
             case ReturnStmt { Value: { } v }: WalkExpr(v); break;
             case BreakStmt { Value: { } bv }: WalkExpr(bv); break;
+            case ComptimeAssertStmt a: WalkExpr(a.Condition); break;
             case YieldStmt { Value: { } v }: WalkExpr(v); break;
             case ThrowStmt t: WalkExpr(t.Value); break;
             case DeferStmt de: WalkStmt(de.Body); break;
@@ -1439,6 +1481,10 @@ internal sealed partial class WarningAnalyzer
                 WalkExpr(a.Value);
                 break;
             case CallExpr c:
+                // an inline array C writes through is written where it lies
+                foreach (var argument in c.Arguments)
+                    if (_types.ViewArgumentOf(argument) is true && _types.TypeOf(argument) is InlineArrayOf)
+                        MarkMutated(argument);
                 if (c.Callee is MemberExpr callee
                     && _types.RefOf(callee) is FunctionSymbol { IsMut: true })
                     MarkMutated(callee.Target);

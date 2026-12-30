@@ -580,6 +580,10 @@ public sealed class Compilation
     /// </summary>
     private static readonly string[] CancelledHome = ["std", "task"];
 
+    /// <summary>The home of the raw pointer types, what <c>*T</c> and <c>*mut T</c> stand
+    /// for.</summary>
+    private static readonly string[] PointerHome = ["std", "ffi"];
+
     /// <summary>
     /// Loads everything an <c>import</c> requires and that is not there yet, transitively.
     ///
@@ -603,6 +607,16 @@ public sealed class Compilation
         }
 
         LoadImports(0);
+
+        // '*T' names the library's pointer types without an import: loaded where one is written,
+        // and only there, since a module of the library costs every program that has it.
+        if (FindModule(PointerHome) is null && _modules.Any(m => AstOf(m).NamesPointers)
+            && ModuleLoader(PointerHome) is { } ffi)
+        {
+            var from = _modules.Count;
+            AddModule(ffi.Ast, string.Join('.', PointerHome), ffi.IsNative, ffi.Documentation);
+            LoadImports(from);
+        }
 
         if (FindModule(CancelledHome) is null && _modules.Any(m => !IsCached(m) && UsesCoroutines(AstOf(m)))
             && ModuleLoader(CancelledHome) is { } task)
@@ -937,6 +951,8 @@ public sealed class Compilation
                 foreach (var statement in block.Statements)
                     if (statement is BindingStmt { IsConst: true } constant) locals.Add(constant.Name);
             if (n is NamedType { IsArgument: true, TypeArguments.Length: 0, Path: [var name] }) arguments.Add(name);
+            if (n is BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 }, Right: IdentifierExpr count })
+                arguments.Add(count.Name);
             foreach (var c in Sema.NodeText.Children(n)) pending.Push(c);
         }
         return locals.Overlaps(arguments);

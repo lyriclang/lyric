@@ -509,6 +509,25 @@ public sealed partial class TypeChecker
             { NameSpan = call.Callee is MemberExpr m ? m.MemberSpan : call.Callee.Span };
     }
 
+    /// <summary><c>f(a &lt; b, c &gt; (d))</c> is a call of <c>a</c> with type arguments (02 §7 rule 1):
+    /// the message says how it was read, and where it is two comparisons — more than one type
+    /// argument — offers the parentheses that make the first one a comparison again.</summary>
+    private LyrType ReportReadAsTypeArguments(CallExpr call, LyrType calleeType, TypeNode[] read)
+    {
+        // the comparison begins where the call does and ends with the first type argument; behind an
+        // operator the parentheses would take too little, '(x + a < b)' being meant
+        var note = read is [NamedType { TypeArguments.Length: 0 } or ArrayType, _, ..]
+            && _comp.TextOf(new Span(call.Span.File, 0, call.Span.Start)).TrimEnd() is [.., '(' or ',' or '[' or '{' or '=']
+            && new Span(call.Span.File, call.Span.Start, read[0].Span.End) is var comparison
+                ? DiagnosticNote.Suggest("to compare, put the comparison in parentheses",
+                    new Replacement(comparison, $"({_comp.TextOf(comparison)})", Applicability.NeedsReview))
+                : DiagnosticNote.Help("where '<' compares, put the comparison in parentheses");
+        _de.Report("LYR-SEM0013", Severity.Error, call.Span,
+            $"'{TypeFacts.Display(calleeType)}' is not callable — '<' … '>' before '(' is read as the type arguments of a call",
+            note);
+        return LyrType.Error;
+    }
+
     /// <summary>The names of a callee written as a path, <c>geo.Shape.Rect</c>; <c>null</c> for anything else.</summary>
     private static string[]? NamePath(Expr callee) => callee switch
     {
@@ -681,6 +700,8 @@ public sealed partial class TypeChecker
     private LyrType CheckCall(CallExpr call, SymbolTable scope, LyrType? expected = null)
     {
         call = MeantAsNamed(call, scope);
+        foreach (var argument in call.Arguments)
+            if (argument is UnaryExpr { Operator: UnaryOp.Place }) _argumentMarks.Add(argument);
         var type = CheckCallAsMeant(call, scope, expected);
         foreach (var argument in call.Arguments)
             if (_assigningArguments.Remove(argument, out var assigns)) _de.Report(assigns);
@@ -878,7 +899,9 @@ public sealed partial class TypeChecker
                     CheckExpr(a, scope, new FnType([.. lambda.Parameters.Select(_ => LyrType.Error)], LyrType.Error));
                 else CheckOrphanArgument(a, scope);
             if (calleeType.IsError) return LyrType.Error;
-            return Report(call.Span, "LYR-SEM0013", $"'{TypeFacts.Display(calleeType)}' is not callable");
+            if (call.TypeArguments is not { Length: > 0 } read)
+                return Report(call.Span, "LYR-SEM0013", $"'{TypeFacts.Display(calleeType)}' is not callable");
+            return ReportReadAsTypeArguments(call, calleeType, read);
         }
 
         var fsym = TargetSymbol(call.Callee) as FunctionSymbol;
@@ -971,8 +994,9 @@ public sealed partial class TypeChecker
 
         for (var i = 0; i < args.Length; i++)
             if (args[i] is { } given && given is not LambdaExpr && !asTarget[i] && !asNumericLiteral[i])
-                argTypes[i] = given is UnaryExpr { Operator: UnaryOp.Place } mark && fn.PlaceAt(i)
-                    ? CheckPlaceArgument(mark, scope)
+                argTypes[i] = given is UnaryExpr { Operator: UnaryOp.Place } mark
+                    ? fn.PlaceAt(i) ? CheckPlaceArgument(mark, scope)
+                    : CheckMarked(mark, scope, fn, decl, i, ConcreteExpectation(expecting, decl, i, Spreads(call, given)))
                     : CheckExpr(given, scope, ConcreteExpectation(expecting, decl, i, Spreads(call, given)));
 
         // a named argument stands at its parameter from here on
@@ -987,6 +1011,8 @@ public sealed partial class TypeChecker
         if (inferable.Length > 0)
         {
             map ??= new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+            if (fsym is { Generics: [var first, ..] } && _givenTypeArgument.TryGetValue(call, out var fixedArgument))
+                map[first] = fixedArgument;
 
             // Explicitly written type arguments ('f<int>()') bind FIRST. The inference then runs
             // unchanged and only fills what is still open: 'UnifyInfer' uses 'TryAdd' and therefore
@@ -1012,6 +1038,10 @@ public sealed partial class TypeChecker
                 for (var i = 0; i < explicitArgs.Length; i++)
                 {
                     if (IsPlaceholder(written[i])) { placeholders = true; continue; }
+                    // 'p.cast<Hwnd>()' makes a pointer to a 'Hwnd' and no value of it, so a C type
+                    // without content may be written there
+                    _behindPointer = fsym.Name == "cast" && call.Callee is MemberExpr { Target: var pointer }
+                        && _result.TypeOf(pointer) is { } held && PointerTypes.TryRead(held, out _, out _);
                     explicitArgs[i] = ResolveType(written[i], scope);
                     map[fsym.Generics[i]] = explicitArgs[i];
                 }
@@ -1336,6 +1366,16 @@ public sealed partial class TypeChecker
                     _result.MarkCStrArgument(a);
                     continue;
                 }
+                // an array or a view where a C function takes a pointer: its first element's
+                // address, for the call
+                if ((decl?.Extern is { Abi: "C" } || fn.IsC) && argTypes[i] is { IsError: false } viewed
+                    && ViewForPointer(a, viewed, fn.Parameters[i]))
+                    continue;
+                // an address handed to C is good for the call; one handed to Lyric is the
+                // program's word that nothing keeps it too long
+                if (a is UnaryExpr { Operator: UnaryOp.Place } && _result.IsAddress(a)
+                    && !(decl?.Extern is { Abi: "C" } || fn.IsC))
+                    AddressInUnsafe(a.Span);
                 var p = ps is not null && i < ps.Length ? ps[i] : null;
                 CheckAssignable(a, argTypes[i]!, fn.Parameters[i], a.Span, p?.Name, p?.Type.Span);
                 continue;
@@ -1394,6 +1434,7 @@ public sealed partial class TypeChecker
                     _result.MarkCStrArgument(a);
                     continue;
                 }
+                WarnOfPointee(handed, a.Span);
                 if (CFault(handed, CSite.Parameter) is { } fault)
                     _de.Report("LYR-SEM0099", Severity.Error, a.Span,
                         $"a '{TypeFacts.Display(handed)}' does not cross into C among the variadic arguments of "
@@ -1587,9 +1628,14 @@ public sealed partial class TypeChecker
             {
                 // the mark is written before the name; only where the name is written (not a pattern, not a block's
                 // own 'it') is there a place to put it
+                // a bare 'p => …' has no list to hold the mark: it is written with one, '(&p) => …'
+                var bare = lam.Form == LambdaForm.Bare;
+                var marked = bare ? $"(&{p.Name})" : $"&{p.Name}";
                 DiagnosticNote[] mark = expFn.PlaceAt(i) && !p.Implicit && p.Pattern is null && p.Span.File.IsValid
-                    ? [DiagnosticNote.Suggest($"write '&{p.Name}'",
-                        new Replacement(new Span(p.Span.File, p.Span.Start, p.Span.Start), "&", Applicability.Safe))]
+                    ? [DiagnosticNote.Suggest($"write '{marked}'",
+                        bare
+                            ? new Replacement(p.Span, marked, Applicability.Safe)
+                            : new Replacement(new Span(p.Span.File, p.Span.Start, p.Span.Start), "&", Applicability.Safe))]
                     : [];
                 _de.Report("LYR-SEM0157", Severity.Error, p.Span, !expFn.PlaceAt(i)
                     ? $"'&{p.Name}' takes a place, and the function expected here is handed a value"
@@ -1597,7 +1643,7 @@ public sealed partial class TypeChecker
                         ? "this block is handed a place — name the parameter and mark it, '{ &n => … }', so the body shows what it may write"
                         : p.Pattern is not null
                             ? "this parameter is handed a place, and a pattern binds values — name it and mark it, '&pair'"
-                            : $"'{p.Name}' is handed a place: write '&{p.Name}', so the body shows what it may write", mark);
+                            : $"'{p.Name}' is handed a place: write '{marked}', so the body shows what it may write", mark);
                 places[i] = expFn.PlaceAt(i);
             }
             var ps = new ParameterSymbol(p.Name, pt, p) { IsPlace = places[i] };
@@ -2003,6 +2049,7 @@ public sealed partial class TypeChecker
                 case ForInStmt fo: WalkNode(fo.Iterable); WalkNode(fo.Body); return;
                 case ReturnStmt r: WalkNode(r.Value); return;
                 case BreakStmt br: WalkNode(br.Value); return;
+                case ComptimeAssertStmt a: WalkNode(a.Condition); return;
                 case YieldStmt y: WalkNode(y.Value); return;
                 case ThrowStmt t: WalkNode(t.Value); return;
                 case DeferStmt de: WalkNode(de.Body); return;

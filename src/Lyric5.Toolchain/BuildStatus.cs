@@ -27,6 +27,10 @@ public static class BuildStatus
         internal Step? Open;
         internal bool Drawn;
         internal int Warnings, Units, Cached;
+        // the C the build wrote: the units it made and those whose text the cache had not yet seen
+        internal int Emitted;
+        internal readonly List<string> NewUnits = [];
+        internal long Clock = Stopwatch.GetTimestamp();
         internal readonly List<(string Phase, TimeSpan Time)> ProfilePhases = [];
         internal readonly Dictionary<string, (TimeSpan Parse, TimeSpan Check)> ProfileModules = new(StringComparer.Ordinal);
         internal int ModulesChecked;
@@ -78,7 +82,15 @@ public static class BuildStatus
 
     /// <summary><c>--timings</c>: the command ends with the time of each phase and of each module
     /// (<see cref="WriteTimings"/>), whether or not the status lines are said.</summary>
-    public static bool Timings { get => Current.Timings; set => Own.Timings = value; }
+    public static bool Timings
+    {
+        get => Current.Timings;
+        set
+        {
+            Own.Timings = value;
+            Own.Clock = Stopwatch.GetTimestamp();
+        }
+    }
 
     private static object Gate => Current.Gate;
     private static List<(string Word, TimeSpan Time)> Times => Current.Times;
@@ -139,11 +151,12 @@ public static class BuildStatus
     /// <summary>A profile's key settings as the <c>Finished</c> line summarizes them.</summary>
     public static string ProfileSummary(BuildProfile profile)
     {
-        var details = new List<string> { $"opt {profile.Opt}" };
+        var details = new List<string> { $"opt {profile.OptName}" };
         if (profile.DebugInfo) details.Add("debug info");
         details.Add(profile.OverflowChecks ? "checked" : "wrapping");
         if (profile.Lto) details.Add("lto");
         if (profile.FastMath) details.Add("fast math");
+        if (profile.TargetCpu != TargetCpus.Baseline) details.Add($"cpu {profile.TargetCpu}");
         if (profile.Gc == Collector.Boehm) details.Add("boehm gc");
         if (profile.Runtime == RuntimeLinkage.Shared) details.Add("shared runtime");
         if (profile.DenyWarnings) details.Add("deny warnings");
@@ -212,6 +225,18 @@ public static class BuildStatus
         }
     }
 
+    /// <summary>One unit of the C a build wrote: <paramref name="isNew"/> when its text was not in the
+    /// cache yet, so it has to be compiled; <paramref name="what"/> says whose it is, for
+    /// <c>--timings</c>.</summary>
+    public static void Emitted(string what, bool isNew)
+    {
+        lock (Gate)
+        {
+            Current.Emitted++;
+            if (isNew) Current.NewUnits.Add(what);
+        }
+    }
+
     /// <summary>What a finished build leaves to read after <c>Finished</c>: the warnings and the
     /// cache, where there is something to say of them, and in a log, whose lines carry no time, the
     /// steps' times.</summary>
@@ -271,7 +296,23 @@ public static class BuildStatus
         writer.WriteLine("Timings:");
         foreach (var (phase, time) in report.Phases)
             writer.WriteLine($"  {phase,-10} {Seconds(time)}");
+        // what no phase names — the runtime's archive, the native parts, the lock, the start —
+        // and the whole, so the phases can be read against it
+        var total = Stopwatch.GetElapsedTime(Current.Clock);
+        var named = report.Phases.Aggregate(TimeSpan.Zero, (sum, p) => sum + p.Time);
+        writer.WriteLine($"  {"other",-10} {Seconds(total > named ? total - named : TimeSpan.Zero)}");
+        writer.WriteLine($"  {"total",-10} {Seconds(total)}");
         writer.WriteLine($"  modules checked: {report.ModulesChecked}");
+        int emitted, madeNew, units, cached;
+        List<string> fresh;
+        lock (Gate) (emitted, fresh, units, cached) = (Current.Emitted, [.. Current.NewUnits], _units, _cached);
+        madeNew = fresh.Count;
+        if (emitted > 0 || units > 0)
+        {
+            writer.WriteLine($"  units: {emitted} of C, {madeNew} with text not seen before; {units - cached} of {units} objects compiled, {cached} from the cache");
+            foreach (var what in fresh.Take(SlowestModules)) writer.WriteLine($"    new: {what}");
+            if (fresh.Count > SlowestModules) writer.WriteLine($"    new: … and {fresh.Count - SlowestModules} more");
+        }
         if (report.Modules.Count == 0) return;
         writer.WriteLine($"  slowest modules (parse, check){(report.Modules.Count > SlowestModules ? $", {SlowestModules} of {report.Modules.Count}" : "")}:");
         foreach (var (module, parse, check) in report.Modules.Take(SlowestModules))
@@ -324,6 +365,8 @@ public static class BuildStatus
             ProfilePhases.Clear();
             ProfileModules.Clear();
             _modulesChecked = 0;
+            Current.Emitted = 0;
+            Current.NewUnits.Clear();
             _warnings = _units = _cached = 0;
         }
         Flow.Value = null;

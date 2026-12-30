@@ -11,6 +11,10 @@ public sealed record Module(ModulePath? Header, Decl[] Declarations, Span Span) 
     /// them: at the top of such a file an attribute belongs to the first declaration.</summary>
     public AttributeNode[] Attributes { get; init; } = [];
 
+    /// <summary>Whether a pointer type is written anywhere in the file: what says that the
+    /// library's pointer types must be loaded, which no import need name.</summary>
+    public bool NamesPointers { get; init; }
+
     private readonly Decl[] _declarations = Declarations;
 
     /// <summary>A tree given other declarations may hold anything again.</summary>
@@ -247,14 +251,20 @@ public sealed record ExternSpec(string Abi, string? Symbol, Span Span) : Node(Sp
 /// </summary>
 public sealed record ExternBlock(VisibilityWord Visibility, Span Span) : Node(Span)
 {
-    /// <summary>The block's functions in their order.</summary>
-    public List<FunctionDecl> Members { get; } = [];
+    /// <summary>The block's functions and types without content, in their order.</summary>
+    public List<Decl> Members { get; } = [];
+
+    /// <summary>The ABI as written, and where.</summary>
+    public required ExternSpec Head { get; init; }
 }
 
 /// <summary>A <c>static let</c> constant in the body of a struct or class, reachable as
 /// <c>Type.NAME</c>; syntactically the same binding as a module <c>let</c>.</summary>
 /// <remarks>The name is the wrapped binding's. A symbol declares from THIS node rather than from the
 /// binding inside it, so the two spans have to be reachable from here as well.</remarks>
+/// <summary>A <c>comptime assert</c> among a module's declarations or a type's members.</summary>
+public sealed record ComptimeAssertDecl(ComptimeAssertStmt Assert, Span Span) : Decl(Span);
+
 public sealed record StaticBindingDecl(VisibilityWord Visibility, BindingStmt Binding, Span Span) : Decl(Span), INamedDecl
 {
     public bool IsPublic => Visibility == VisibilityWord.Pub;
@@ -269,7 +279,16 @@ public sealed record StaticBindingDecl(VisibilityWord Visibility, BindingStmt Bi
 
 public sealed record FieldDecl(string Name, TypeNode Type, Expr? Default, Span Span) : Decl(Span), INamedDecl
 {
+    /// <summary>The first bit of a field of a <c>bits</c> type, <c>at 3</c>, or of <c>at 1..=3</c>.</summary>
+    public Expr? BitLow { get; init; }
+
+    /// <summary>The last bit of <c>at 1..=3</c>.</summary>
+    public Expr? BitHigh { get; init; }
+
     public required Span NameSpan { get; init; }
+
+    /// <summary>The parser read this from a line it had refused: no missing field is reported for it.</summary>
+    public bool Recovered { get; init; }
 
     /// <summary>Since 2.1; the sema admits only <c>@Deprecated</c> on a member.</summary>
     public AttributeNode[] Attributes { get; init; } = [];
@@ -287,6 +306,17 @@ public sealed record FieldDecl(string Name, TypeNode Type, Expr? Default, Span S
 // --- type declarations ---
 public sealed record StructDecl(VisibilityWord Visibility, string Name, GenericParam[] Generics, TypeNode[] Interfaces, Decl[] Members, Span Span) : Decl(Span), INamedDecl
 {
+    /// <summary>The extern block of a <c>type Name;</c>: a C struct of which only the name is
+    /// known. It has no members, and it stands only behind a pointer.</summary>
+    public ExternBlock? OpaqueIn { get; init; }
+
+    /// <summary>A <c>union</c>: its fields share one storage, laid out as C's union.</summary>
+    public bool IsUnion { get; init; }
+
+    /// <summary>The integer a <c>bits Name: uint32 { … }</c> is stored in; its fields are ranges of
+    /// that integer's bits.</summary>
+    public TypeNode? Backing { get; init; }
+
     /// <summary>Whether the one interface after <c>::</c> stood in brackets, <c>:: [I]</c> — the
     /// formatter writes what was written, and a node built rather than parsed has them. Several are
     /// joined by <c>&amp;</c>.</summary>
@@ -325,6 +355,9 @@ public sealed record ClassDecl(VisibilityWord Visibility, string Name, GenericPa
 
 public sealed record EnumDecl(VisibilityWord Visibility, string Name, GenericParam[] Generics, TypeNode[] Interfaces, EnumVariant[] Variants, FunctionDecl[] Methods, Span Span) : Decl(Span), INamedDecl
 {
+    /// <summary>The body's <c>comptime assert</c>s.</summary>
+    public ComptimeAssertDecl[] Asserts { get; init; } = [];
+
     /// <summary>Whether the one interface after <c>::</c> stood in brackets, <c>:: [I]</c> — the
     /// formatter writes what was written, and a node built rather than parsed has them. Several are
     /// joined by <c>&amp;</c>.</summary>

@@ -285,6 +285,116 @@ public class ValueParamTests
     }
 
     [Fact]
+    public void A_pointer_reaches_an_array_of_any_length()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.ffi;
+            import std.io { println };
+
+            extern "C" {
+                fn strlen(s: *uint8): uint;
+            }
+
+            struct Ring<const N: int> {
+                var items: int32[N],
+            }
+
+            fn bump<const N: int>(p: *mut Ring<N>): int32 {
+                var sum = 0i32;
+                unsafe {
+                    for (i in 0..N) {
+                        p.items[i] += 1i32;
+                        sum += p.items[i];
+                    }
+                }
+                return sum;
+            }
+
+            fn last<const N: int>(a: *int32[N]): int32 {
+                unsafe {
+                    return a[0][N - 1];
+                }
+            }
+
+            fn length<const N: int>(bytes: uint8[N]): uint {
+                return strlen(bytes);
+            }
+
+            fn main(): void {
+                let rings: Ring<2>[] = [Ring<2> { items = [1i32, 2i32] }];
+                var ring = Ring { items = [1i32, 2i32, 3i32] };
+                let p: *mut Ring<2> = rings.asPtr();
+                unsafe {
+                    println(f"{bump(p)} {rings[0].items} {last(&ring.items)}");
+                }
+                let text: uint8[3] = [104u8, 105u8, 0u8];
+                println(f"{length(text)}");
+            }
+            """));
+        Assert.Equal("5 [2, 3] 3\n2\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    /// <summary>The array on the left is read before the call on the right writes it.</summary>
+    [Fact]
+    public void The_left_operand_is_the_array_it_was()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            struct Holder<const N: int> {
+                var items: int[N],
+
+                mut fn replace(with: int[N]): int[N] {
+                    let old = this.items;
+                    this.items = with;
+                    return old;
+                }
+            }
+
+            fn probe<const N: int>(start: int[N], other: int[N]): bool {
+                var h = Holder<N> { items = start };
+                let held = h.items == h.replace(other);
+                return held && h.items == other;
+            }
+
+            fn main(): void {
+                println(f"{probe([1, 2, 3], [9, 9, 9])}");
+            }
+            """));
+        Assert.Equal("true\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    /// <summary>A receiver without 'mut' is read before its argument writes the place.</summary>
+    [Fact]
+    public void The_receiver_is_the_array_it_was()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
+            import std.io { println };
+
+            struct Holder<const N: int> {
+                var items: int[N],
+
+                mut fn replace(with: int[N]): int[N] {
+                    let old = this.items;
+                    this.items = with;
+                    return old;
+                }
+            }
+
+            fn probe<const N: int>(start: int[N], other: int[N]): bool {
+                var h = Holder<N> { items = start };
+                let held = h.items.equals(h.replace(other));
+                return held && h.items == other;
+            }
+
+            fn main(): void {
+                println(f"{probe([1, 2, 3], [9, 9, 9])}");
+            }
+            """));
+        Assert.Equal("true\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    [Fact]
     public void A_named_argument_stands_at_its_parameter()
     {
         var dir = Package(("lyric.toml", AppManifest), ("src/main.lyr", """
@@ -387,6 +497,53 @@ public class ValueParamTests
             "import std.io { println };\n\nfn main(): void {\n    println(f\"{count<0>()}\");\n}\n\nfn count<const N: int>(): int {\n    return N;\n}\n"));
         Assert.Equal("0\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
+
+    [Fact]
+    public void A_repetition_takes_a_count_that_is_fixed_when_compiling()
+    {
+        var dir = Package(("lyric.toml", AppManifest), ("src/sizes.lyr", "pub const side = 2;\npub const wide = two();\n\nfn two(): int {\n    return 2;\n}\n\npub struct S {\n    pub const n = 3;\n}\n"),
+            ("src/main.lyr", """
+            import std.io { println };
+            import app.sizes;
+            import app.sizes { side, wide, S };
+
+            const depth = 4;
+
+            struct Grid {
+                cells: int[4],
+            }
+
+            fn fill<const N: int>(x: int): int[N] {
+                return [x] * N;
+            }
+
+            fn main(): void {
+                const two = 2;
+                var a: int[4] = [1] * depth;
+                var b: int[depth] = [2] * (two * two);
+                let c: int[2] = [3] * side;
+                let d: int[3] = [4] * S.n;
+                let e: int[2] = [5] * sizes.side;
+                let f: int[2] = [6] * wide;
+                let g = Grid { cells = [7] * depth };
+                let h: int[] = [8] * depth;
+                println(f"{a} {b} {c} {d} {e} {f} {g.cells} {h} {fill<3>(9)}");
+            }
+
+            """));
+        Assert.Equal("[1, 1, 1, 1] [2, 2, 2, 2] [3, 3] [4, 4, 4] [5, 5] [6, 6] [7, 7, 7, 7] [8, 8, 8, 8] [9, 9, 9]\n",
+            BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
+    [Theory]
+    [InlineData("fn f<const N: int, const M: int>(x: int): int[N] {\n    return [x] * M;\n}\n", "holds N elements; the repetition makes M")]
+    [InlineData("fn f<const N: int>(): int[N] {\n    return [0] * 4;\n}\n", "holds N elements; the repetition makes 4")]
+    [InlineData("const depth = 4;\n\nfn f(): void {\n    let a: int[3] = [0] * depth;\n}\n", "holds 3 elements; the repetition makes 4")]
+    [InlineData("fn f(n: int): void {\n    let a: int[4] = [0] * n;\n}\n", "cannot assign 'int[]' to 'int[4]'")]
+    [InlineData("const c: uint8 = 200;\n\nfn f(): void {\n    let a: int[400] = [0] * (c + c);\n}\n", "arithmetic overflow in 'uint8'")]
+    [InlineData("const c: int8 = 100;\n\nfn f(): void {\n    let a: int[2] = [0] * ((c + c) / c);\n}\n", "arithmetic overflow in 'int8'")]
+    public void A_repetition_of_another_length_is_refused(string declaration, string expected)
+        => Says(declaration + "\nfn main(): void {}\n", expected);
 
     private static void Says((string, string) main, (string, string) lib, string expected)
     {

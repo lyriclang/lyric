@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -14,97 +15,194 @@ public class LspCommandTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
-    /// <summary>The binary under test, through the host that runs this test: <c>lyric.dll</c>
-    /// beside it, started as an editor starts it.</summary>
-    private static Process Start()
-    {
-        var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
-        var start = new ProcessStartInfo(host)
-        {
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric.dll"));
-        start.ArgumentList.Add("lsp");
-        start.ArgumentList.Add("--stdio");
-        return Process.Start(start)!;
-    }
+    /// <summary>How long a failure waits on, past its limit, to say whether the message was only
+    /// late: it fails either way.</summary>
+    private static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
 
-    private static void Send(Process server, string json)
+    /// <summary>
+    /// The binary under test, through the host that runs this test: <c>lyric.dll</c> beside it,
+    /// started as an editor starts it. Both of its streams are read on threads of their own, as they
+    /// come: the thread pool of a test run is busy, and a read that waits for a thread of it says
+    /// "no answer" about an answer that is there. What a server that stays silent looked like is
+    /// part of the failure.
+    /// </summary>
+    private sealed class Server : IDisposable
     {
-        var body = Encoding.UTF8.GetBytes(json);
-        var input = server.StandardInput.BaseStream;
-        input.Write(Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n"));
-        input.Write(body);
-        input.Flush();
-    }
+        private readonly Process _process;
+        private readonly BlockingCollection<JsonElement> _messages = new();
+        private readonly List<string> _read = [];
+        private readonly StringBuilder _errors = new();
+        private readonly Thread _output;
+        private readonly Thread _error;
+        private Exception? _broken;
 
-    /// <summary>The next message, read by its <c>Content-Length</c>.</summary>
-    private static JsonElement Receive(Process server)
-    {
-        var output = server.StandardOutput.BaseStream;
-        var header = new StringBuilder();
-        while (!header.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
+        public Server()
         {
-            var b = output.ReadByte();
-            Assert.True(b >= 0, "the server closed its output");
-            header.Append((char)b);
+            var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+            var start = new ProcessStartInfo(host)
+            {
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "lyric.dll"));
+            start.ArgumentList.Add("lsp");
+            start.ArgumentList.Add("--stdio");
+            _process = Process.Start(start)!;
+            _output = Own("the server's output", () =>
+            {
+                try
+                {
+                    while (Receive(_process.StandardOutput.BaseStream) is { } message) _messages.Add(message);
+                }
+                // an exception that leaves a thread of its own ends the test host
+                catch (Exception exception) { _broken = exception; }
+                finally { _messages.CompleteAdding(); }
+            });
+            _error = Own("the server's errors", () =>
+            {
+                try
+                {
+                    var chunk = new char[4096];
+                    int read;
+                    while ((read = _process.StandardError.Read(chunk, 0, chunk.Length)) > 0)
+                        lock (_errors) _errors.Append(chunk, 0, read);
+                }
+                catch (Exception exception) { lock (_errors) _errors.Append(exception.Message); }
+            });
         }
-        var length = int.Parse(header.ToString().Split("\r\n")
-            .First(l => l.StartsWith("Content-Length:", StringComparison.Ordinal))["Content-Length:".Length..].Trim());
-        var body = new byte[length];
-        for (var read = 0; read < length;) read += output.Read(body, read, length - read);
-        return JsonDocument.Parse(body).RootElement.Clone();
-    }
 
-    /// <summary>The next message that carries <paramref name="method"/>, or answers the request with
-    /// <paramref name="id"/>.</summary>
-    private static JsonElement ReceiveUntil(Process server, Func<JsonElement, bool> wanted)
-    {
-        var task = Task.Run(() =>
+        private static Thread Own(string name, ThreadStart read)
         {
+            var thread = new Thread(read) { IsBackground = true, Name = name };
+            thread.Start();
+            return thread;
+        }
+
+        /// <summary>The next message, read by its <c>Content-Length</c>; <c>null</c> where the
+        /// output ends between two.</summary>
+        private static JsonElement? Receive(Stream output)
+        {
+            var header = new StringBuilder();
+            while (!header.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
+            {
+                var b = output.ReadByte();
+                if (b < 0) return header.Length == 0 ? null : throw new EndOfStreamException("the output ended in a header");
+                header.Append((char)b);
+            }
+            var length = int.Parse(header.ToString().Split("\r\n")
+                .First(l => l.StartsWith("Content-Length:", StringComparison.Ordinal))["Content-Length:".Length..].Trim());
+            var body = new byte[length];
+            output.ReadExactly(body);
+            return JsonDocument.Parse(body).RootElement.Clone();
+        }
+
+        public void Send(string json)
+        {
+            var body = Encoding.UTF8.GetBytes(json);
+            var input = _process.StandardInput.BaseStream;
+            input.Write(Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n"));
+            input.Write(body);
+            input.Flush();
+        }
+
+        /// <summary>The next message <paramref name="wanted"/> takes, within
+        /// <paramref name="limit"/> — a minute where none is given.</summary>
+        public JsonElement ReceiveUntil(Func<JsonElement, bool> wanted, TimeSpan? limit = null)
+        {
+            var within = limit ?? Timeout;
+            if (Next(wanted, within) is { } found) return found;
+            var report = new StringBuilder($"the server did not answer within {within.TotalSeconds:0} s");
+            report.Append(State());
+            var late = Stopwatch.StartNew();
+            report.Append(Next(wanted, Grace) is null
+                ? $"\nand nothing {late.Elapsed.TotalSeconds:0} s later"
+                : $"\nthe message came {late.Elapsed.TotalSeconds:0.0} s after the limit");
+            report.Append(State());
+            Assert.Fail(report.ToString());
+            return default;
+        }
+
+        private JsonElement? Next(Func<JsonElement, bool> wanted, TimeSpan limit)
+        {
+            var watch = Stopwatch.StartNew();
             while (true)
             {
-                var message = Receive(server);
+                var left = limit - watch.Elapsed;
+                if (!_messages.TryTake(out var message, left > TimeSpan.Zero ? left : TimeSpan.Zero)) return null;
+                _read.Add(Named(message));
                 if (wanted(message)) return message;
             }
-        });
-        Assert.True(task.Wait(Timeout), "the server did not answer");
-        return task.Result;
+        }
+
+        private static string Named(JsonElement message)
+        {
+            if (!message.TryGetProperty("method", out var method))
+                return message.TryGetProperty("id", out var id) ? $"the answer to {id}" : "a message without a method";
+            return method.GetString() == "textDocument/publishDiagnostics"
+                ? $"{method.GetString()} of {message.GetProperty("params").GetProperty("uri").GetString()}"
+                : method.GetString()!;
+        }
+
+        /// <summary>The server and what it has said, as they are now.</summary>
+        private string State()
+        {
+            var report = new StringBuilder();
+            report.Append(_process.HasExited
+                ? $"\n--- the server has ended with {_process.ExitCode}"
+                : "\n--- the server is running:" + Lyric5.Toolchain.ProcessRunner.Describe(_process));
+            report.Append($"\nread from it: {(_read.Count == 0 ? "nothing" : string.Join(", ", _read))}");
+            if (_broken is not null) report.Append($"\nits output could not be read: {_broken.Message}");
+            lock (_errors) report.Append($"\nits errors: {(_errors.Length == 0 ? "none" : "\n" + _errors)}");
+            return report.ToString();
+        }
+
+        public int End()
+        {
+            if (!_process.WaitForExit(Timeout)) Assert.Fail("the server did not end" + State());
+            return _process.ExitCode;
+        }
+
+        /// <summary>A server a test left running is ended: a failed test leaves none behind.</summary>
+        public void Dispose()
+        {
+            try
+            {
+                if (!_process.HasExited) _process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException) { }
+            _process.WaitForExit(TimeSpan.FromSeconds(15));
+            _output.Join(TimeSpan.FromSeconds(15));
+            _error.Join(TimeSpan.FromSeconds(15));
+            _process.Dispose();
+        }
     }
 
     private static bool Answers(JsonElement message, int id) =>
         message.TryGetProperty("id", out var got) && got.ValueKind == JsonValueKind.Number && got.GetInt32() == id;
 
-    private static int End(Process server)
-    {
-        Assert.True(server.WaitForExit(Timeout), "the server did not end");
-        return server.ExitCode;
-    }
-
     [Fact]
     public void The_server_answers_the_editor_and_ends_with_zero_after_shutdown()
     {
-        using var server = Start();
-        Send(server, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
-        var initialized = ReceiveUntil(server, m => Answers(m, 1));
+        using var server = new Server();
+        server.Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
+        var initialized = server.ReceiveUntil(m => Answers(m, 1));
         Assert.True(initialized.GetProperty("result").GetProperty("capabilities").TryGetProperty("hoverProvider", out _));
 
-        Send(server, """{"jsonrpc":"2.0","method":"initialized","params":{}}""");
-        Send(server, """{"jsonrpc":"2.0","id":2,"method":"shutdown"}""");
-        ReceiveUntil(server, m => Answers(m, 2));
-        Send(server, """{"jsonrpc":"2.0","method":"exit"}""");
-        Assert.Equal(0, End(server));
+        server.Send("""{"jsonrpc":"2.0","method":"initialized","params":{}}""");
+        server.Send("""{"jsonrpc":"2.0","id":2,"method":"shutdown"}""");
+        server.ReceiveUntil(m => Answers(m, 2));
+        server.Send("""{"jsonrpc":"2.0","method":"exit"}""");
+        Assert.Equal(0, server.End());
     }
 
     [Fact]
     public void Without_a_shutdown_the_exit_is_one()
     {
-        using var server = Start();
-        Send(server, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
-        ReceiveUntil(server, m => Answers(m, 1));
-        Send(server, """{"jsonrpc":"2.0","method":"exit"}""");
-        Assert.Equal(1, End(server));
+        using var server = new Server();
+        server.Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
+        server.ReceiveUntil(m => Answers(m, 1));
+        server.Send("""{"jsonrpc":"2.0","method":"exit"}""");
+        Assert.Equal(1, server.End());
     }
 
     [Fact]
@@ -117,27 +215,27 @@ public class LspCommandTests
             ("src/main.lyr", "import app.util { value };\n\nfn main(): int {\n    return value();\n}\n"));
         var main = Path.Combine(root, "src", "main.lyr");
 
-        using var server = Start();
-        Send(server, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
-        ReceiveUntil(server, m => Answers(m, 1));
-        Send(server, """{"jsonrpc":"2.0","method":"initialized","params":{}}""");
-        Send(server, JsonSerializer.Serialize(new
+        using var server = new Server();
+        server.Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
+        server.ReceiveUntil(m => Answers(m, 1));
+        server.Send("""{"jsonrpc":"2.0","method":"initialized","params":{}}""");
+        server.Send(JsonSerializer.Serialize(new
         {
             jsonrpc = "2.0", method = "textDocument/didOpen",
             @params = new { textDocument = new { uri = new Uri(main).AbsoluteUri, languageId = "lyric", version = 1, text = File.ReadAllText(main) } },
         }));
 
-        var published = ReceiveUntil(server, m =>
+        var published = server.ReceiveUntil(m =>
             m.TryGetProperty("method", out var method) && method.GetString() == "textDocument/publishDiagnostics"
             // the server writes the URI of a path in its own form; the file's name is enough here
             && m.GetProperty("params").GetProperty("uri").GetString()!.EndsWith("/src/util.lyr", StringComparison.Ordinal));
         var finding = Assert.Single(published.GetProperty("params").GetProperty("diagnostics").EnumerateArray());
         Assert.StartsWith("LYR-SEM", finding.GetProperty("code").GetString());
 
-        Send(server, """{"jsonrpc":"2.0","id":2,"method":"shutdown"}""");
-        ReceiveUntil(server, m => Answers(m, 2));
-        Send(server, """{"jsonrpc":"2.0","method":"exit"}""");
-        Assert.Equal(0, End(server));
+        server.Send("""{"jsonrpc":"2.0","id":2,"method":"shutdown"}""");
+        server.ReceiveUntil(m => Answers(m, 2));
+        server.Send("""{"jsonrpc":"2.0","method":"exit"}""");
+        Assert.Equal(0, server.End());
     }
 
     /// <summary>A fact that needs git, as a package read from a repository does: skipped, and said so,
@@ -187,11 +285,11 @@ public class LspCommandTests
         File.WriteAllText(Path.Combine(root, "src", "util.lyr"), "pub fn value(): int {\n    return \"one\";\n}\n");
         var entry = Path.Combine(root, "src", "main.lyr");
 
-        using var server = Start();
-        Send(server, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
-        ReceiveUntil(server, m => Answers(m, 1));
-        Send(server, """{"jsonrpc":"2.0","method":"initialized","params":{}}""");
-        Send(server, JsonSerializer.Serialize(new
+        using var server = new Server();
+        server.Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}""");
+        server.ReceiveUntil(m => Answers(m, 1));
+        server.Send("""{"jsonrpc":"2.0","method":"initialized","params":{}}""");
+        server.Send(JsonSerializer.Serialize(new
         {
             jsonrpc = "2.0", method = "textDocument/didOpen",
             @params = new { textDocument = new { uri = new Uri(entry).AbsoluteUri, languageId = "lyric", version = 1, text = main } },
@@ -201,23 +299,14 @@ public class LspCommandTests
         // to be unreadable on its manifest: that publish ends the wait as well, and fails below. The
         // limit is for a loaded machine, on which the first analysis alone takes its time.
         var seen = new List<(string Uri, JsonElement Diagnostics)>();
-        var task = Task.Run(() =>
+        server.ReceiveUntil(message =>
         {
-            while (true)
-            {
-                var message = Receive(server);
-                if (!message.TryGetProperty("method", out var method) || method.GetString() != "textDocument/publishDiagnostics") continue;
-                var parameters = message.GetProperty("params");
-                lock (seen) seen.Add((parameters.GetProperty("uri").GetString()!, parameters.GetProperty("diagnostics").Clone()));
-                if (seen[^1].Uri.EndsWith("/src/util.lyr", StringComparison.Ordinal)
-                    || seen[^1].Uri.EndsWith("/lyric.toml", StringComparison.Ordinal)) return;
-            }
-        });
-        var answered = task.Wait(TimeSpan.FromMinutes(3));
-        if (!answered) server.Kill(entireProcessTree: true);
-        string[] uris;
-        lock (seen) uris = seen.Select(p => p.Uri).ToArray();
-        Assert.True(answered, "no analysis of the package within 3 minutes; published so far: " + string.Join(", ", uris));
+            if (!message.TryGetProperty("method", out var method) || method.GetString() != "textDocument/publishDiagnostics") return false;
+            var parameters = message.GetProperty("params");
+            seen.Add((parameters.GetProperty("uri").GetString()!, parameters.GetProperty("diagnostics").Clone()));
+            return seen[^1].Uri.EndsWith("/src/util.lyr", StringComparison.Ordinal)
+                || seen[^1].Uri.EndsWith("/lyric.toml", StringComparison.Ordinal);
+        }, TimeSpan.FromMinutes(3));
 
         Assert.DoesNotContain(seen, p => p.Uri.EndsWith("/lyric.toml", StringComparison.Ordinal));
         var finding = Assert.Single(seen[^1].Diagnostics.EnumerateArray());
@@ -225,9 +314,9 @@ public class LspCommandTests
         foreach (var published in seen.Where(p => p.Uri.EndsWith("/src/main.lyr", StringComparison.Ordinal)))
             Assert.Empty(published.Diagnostics.EnumerateArray());
 
-        Send(server, """{"jsonrpc":"2.0","id":2,"method":"shutdown"}""");
-        ReceiveUntil(server, m => Answers(m, 2));
-        Send(server, """{"jsonrpc":"2.0","method":"exit"}""");
-        Assert.Equal(0, End(server));
+        server.Send("""{"jsonrpc":"2.0","id":2,"method":"shutdown"}""");
+        server.ReceiveUntil(m => Answers(m, 2));
+        server.Send("""{"jsonrpc":"2.0","method":"exit"}""");
+        Assert.Equal(0, server.End());
     }
 }

@@ -121,7 +121,10 @@ lyric test --json
 ```
 
 - `-f <text>` / `--filter <text>` runs only tests whose full name contains `<text>`; given more
-  than once, those that contain one of them. `lyric bench` takes it the same way.
+  than once, those that contain one of them. `lyric bench` takes it the same way. A filter that no
+  test's name contains is refused with exit code 2 (`LYR-CLI0003`), so a typo never gives a run that
+  checked nothing and passed; of several filters, those that choose nothing are named in a warning
+  and the run goes on with the tests the others choose.
   With `-f` only what the chosen tests reach is compiled: a module none of them imports is not
   checked, and the run says how many there are (`-v` names them, `--json` lists them in an
   `unchecked` event). Without `-f` every module of the package is checked.
@@ -130,6 +133,9 @@ lyric test --json
   be stopped from outside, so the test program ends and starts again for the tests that are left:
   what a test left in the program's memory is gone then. A test program run by hand (`--no-run`)
   ends the run there instead.
+- A test that ends the process itself, with `exit` or by a crash, fails too, with its exit code
+  (`the process ended with exit code 0 during the test`), and the tests after it run. A test
+  program that ends where no test is running, before its count, fails the run with exit code 1.
 - `--no-run` compiles the test binary and prints its path without executing it (useful under a
   debugger).
 - `--json` emits one JSON object per test (`{"type":"test",...}`) and a closing summary line.
@@ -309,7 +315,9 @@ lyric api --diff main --json
   - **Rename** follows a name through every module, pattern, shorthand, import clause, named argument, named type argument (`Seq<Item = int>`) and documentation link (also `[Box.grow]` for a method of an `extend` block), renames an interface method together with its implementations, refuses a macro (its calls are written before the program is expanded), and refuses, naming the
     declaration, when the new name would collide.
   - **Quick fixes** write the repair a diagnostic names. `lyric fix` applies the safe ones from the
-    command line; the others wait for your choice in the editor.
+    command line; the others wait for your choice in the editor. *Implement missing members* writes the methods an interface requires and its `static let` constants
+    (with `panic("not written yet")` as the value); a `const`, an associated type and a generic type's constants
+    are left to you.
   - **Extract function** (with whole statements or one expression selected) moves them into a new function
     and calls it; what they read becomes parameters, what they write is passed as a place, what is used after
     them is returned.

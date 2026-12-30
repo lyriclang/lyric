@@ -27,6 +27,7 @@ public sealed partial class Parser
 
     /// <summary>Set while the FIRST primary of a match-arm guard is parsed: a '(' there opens a
     /// group, not a lambda, because the arm's '=>' follows the guard.</summary>
+    private int _unsafeBlocks; // how many 'unsafe { … }' enclose what is parsed
     private bool _guardHead;
 
     /// <summary>Set while a match-arm guard is parsed, outside any delimiter: a bare name before
@@ -167,6 +168,7 @@ public sealed partial class Parser
     internal const int MaxNesting = 192;
 
     private int _depth;
+    private bool _namesPointers;
 
     /// <summary>
     /// Thrown when the bound is reached and caught in <c>ParseModule</c>, which reports it once.
@@ -240,9 +242,11 @@ public sealed partial class Parser
 
         while (true)
         {
-            var op = _buffer.Current.TokenKind;
+            var word = WordOperator(left);
+            var op = word ?? _buffer.Current.TokenKind;
             var (leftBp, rightBp) = BindingPower(op);
             if (leftBp < minBp) break; // covers (-1, -1) as well
+            if (word is not null) ReportWordOperator();
 
             // 'as': the right-hand side is a type, not an expression.
             if (op == TokenKind.As)
@@ -308,6 +312,100 @@ public sealed partial class Parser
         }
 
         return left;
+    }
+
+    /// <summary><c>and</c> or <c>or</c> behind an operand, on its line and before another: another
+    /// language's <c>&amp;&amp;</c> and <c>||</c>. Both are names here, and no name stands there.</summary>
+    private TokenKind? WordOperator(Expr left)
+    {
+        var cur = _buffer.Current;
+        if (cur.TokenKind != TokenKind.Identifier) return null;
+        var text = _sm.Slice(cur.Span);
+        var op = text.SequenceEqual("and") ? TokenKind.AmpAmp
+            : text.SequenceEqual("or") ? TokenKind.PipePipe
+            : (TokenKind?)null;
+        if (op is null || !(OperandFollows() || _buffer.Peek(1).TokenKind == TokenKind.LParen)) return null;
+        return _sm.LocateEnd(Whole(left)).Line == _sm.LocateStart(cur.Span).Line ? op : null;
+    }
+
+    private void ReportWordOperator()
+    {
+        var span = _buffer.Current.Span;
+        var word = _sm.Slice(span).ToString();
+        var written = word == "and" ? "&&" : "||";
+        _de.Report(new Diagnostic("LYR-PAR0016", Severity.Error, span, $"'{word}' is written '{written}'",
+            [DiagnosticNote.Suggest($"write '{written}'", new Replacement(span, written, Applicability.Safe))]));
+    }
+
+    /// <summary>Whether what follows the name at the cursor begins an operand of its own, which Lyric
+    /// never writes behind a name. 'with {' continues the name: it copies the value the name holds.</summary>
+    private bool OperandFollows()
+    {
+        var next = _buffer.Peek(1);
+        return BeginsOperand(next) && !(next.TokenKind == TokenKind.Identifier && _sm.Slice(next.Span).SequenceEqual("with")
+                                        && _buffer.Peek(2).TokenKind == TokenKind.LBrace);
+    }
+
+    /// <summary>A token that begins an operand.</summary>
+    private static bool BeginsOperand(Token token) => token.TokenKind is TokenKind.Identifier or TokenKind.IntLiteral
+        or TokenKind.FloatLiteral or TokenKind.StringLiteral or TokenKind.CharLiteral or TokenKind.True
+        or TokenKind.False or TokenKind.Null or TokenKind.Exclamation;
+
+    /// <summary><c>not x</c>, another language's <c>!x</c>. Not <c>not(x)</c>, which calls a function
+    /// of that name, nor <c>not!</c>, which unwraps a value of that name.</summary>
+    private bool NotAhead() =>
+        _sm.Slice(_buffer.Current.Span).SequenceEqual("not") && OperandFollows()
+        && _buffer.Peek(1).TokenKind != TokenKind.Exclamation
+        && _sm.LocateEnd(_buffer.Current.Span).Line == _sm.LocateStart(_buffer.Peek(1).Span).Line;
+
+    /// <summary>Said once and read as <c>!x</c>. The change waits for a reader where a comparison
+    /// follows: 'not a == b' negates the comparison elsewhere, '!a == b' negates 'a'.</summary>
+    private UnaryExpr ParseNot()
+    {
+        var word = _buffer.Advance();
+        var after = _buffer.Current.Span;
+        var operand = ParsePrefix();
+        var compared = ChainLevel(_buffer.Current.TokenKind) is not null;
+        _de.Report(new Diagnostic("LYR-PAR0002", Severity.Error, word.Span, "'not' is written '!'",
+            [DiagnosticNote.Suggest("write '!'", new Replacement(new Span(word.Span.File, word.Span.Start, after.Start), "!",
+                compared ? Applicability.NeedsReview : Applicability.Safe))]));
+        return new UnaryExpr(UnaryOp.Not, operand, Span.Union(word.Span, Whole(operand)));
+    }
+
+    /// <summary><c>C::R</c>, another language's <c>C.R</c>: said, and read as the '.' it stands for.
+    /// '::' is the interfaces a type carries, and no member follows it.</summary>
+    private bool MatchDoubleColon()
+    {
+        if (!_buffer.Check(TokenKind.ColonColon) || _buffer.Peek(1).TokenKind != TokenKind.Identifier) return false;
+        var span = _buffer.Advance().Span;
+        _de.Report(new Diagnostic("LYR-PAR0002", Severity.Error, span,
+            "a member is written behind '.' — '::' names the interfaces a type carries",
+            [DiagnosticNote.Suggest("write '.'", new Replacement(span, ".", Applicability.Safe))]));
+        return true;
+    }
+
+    /// <summary>Whether <c>-&gt;</c> follows the parentheses at the cursor: a function type written
+    /// without its <c>fn</c>.</summary>
+    private bool ArrowBehindParentheses()
+    {
+        var depth = 0;
+        for (var i = 0; ; i++)
+        {
+            var kind = _buffer.Peek(i).TokenKind;
+            if (kind == TokenKind.LParen) depth++;
+            else if (kind == TokenKind.RParen && --depth == 0) return _buffer.Peek(i + 1).TokenKind == TokenKind.Arrow;
+            else if (kind is TokenKind.Eof or TokenKind.LBrace or TokenKind.RBrace or TokenKind.Semicolon) return false;
+        }
+    }
+
+    private FunctionType ParseFunctionTypeWithoutWord()
+    {
+        var at = _buffer.Current.Span;
+        var fn = ParseFunctionType(wordless: true);
+        var written = "fn" + _sm.Slice(fn.Span).ToString();
+        _de.Report(new Diagnostic("LYR-PAR0011", Severity.Error, fn.Span, $"a function type begins with 'fn' — write '{written}'",
+            [DiagnosticNote.Suggest("write 'fn'", new Replacement(new Span(at.File, at.Start, at.Start), "fn", Applicability.Safe))]));
+        return fn;
     }
 
     /// <summary>
@@ -411,14 +509,23 @@ public sealed partial class Parser
             return new TryExpr(marked, Span.Union(kw.Span, end))
                 { KeywordSpan = keyword, Kind = kind, Catches = catches.ToArray(), Reach = reach };
         }
-        // '&x' marks the argument of a place parameter and stands nowhere else:
-        // there is no address as a value. ParseArguments takes the mark before it gets here; one
-        // that arrives is read past, so it gives one message and the rest still parses.
+        // '&x' marks the argument of a place parameter; ParseArguments takes the mark before it
+        // gets here. Elsewhere it is an address, which only an 'unsafe' block has — the checker
+        // asks what expects it. One outside is read past, so it gives one message and the rest
+        // still parses.
         if (op is TokenKind.Amp)
         {
             var mark = _buffer.Advance();
-            _de.Report("LYR-PAR0054", Severity.Error, mark.Span,
-                "'&' marks the argument of a place parameter and stands nowhere else — there is no address as a value");
+            if (_unsafeBlocks > 0)
+            {
+                var place = ParsePrefix();
+                return new UnaryExpr(UnaryOp.Place, place, Span.Union(mark.Span, Whole(place)));
+            }
+            _de.Report(new Diagnostic("LYR-PAR0054", Severity.Error, mark.Span,
+                "'&' stands here as a value: the address of its operand, which only an 'unsafe { … }' block gives")
+            {
+                Notes = [DiagnosticNote.Help("where no pointer is meant, remove it — '&x' marks an argument")],
+            });
             return ParsePrefix(atStart);
         }
         // '^' at the start of an operand is the from-end index; between operands it
@@ -429,6 +536,7 @@ public sealed partial class Parser
             var operand = ParsePrefix();
             return new UnaryExpr(Operators.MapPrefix(op), operand, Span.Union(opTok.Span, Whole(operand)));
         }
+        if (op is TokenKind.Identifier && NotAhead()) return ParseNot();
         if (op is TokenKind.Throw) // 'x ?? throw e': a prefix, so 'throw e ?? f' is not 'throw (e ?? f)'
         {
             var kw = _buffer.Advance();
@@ -480,9 +588,13 @@ public sealed partial class Parser
     private bool LooksLikeCallTypeArguments()
     {
         var depth = 0;
+        var open = new OpenBrackets();
 
         for (var offset = 0; ; offset++)
         {
+            // a ')' or ']' that closes nothing opened behind the '<' ends the list unbalanced (02 §7
+            // rule 1): 'f((a < b), c > (d))' is two comparisons
+            if (!open.Count(_buffer.Peek(offset).TokenKind)) return false;
             switch (_buffer.Peek(offset).TokenKind)
             {
                 case TokenKind.Less:
@@ -492,14 +604,14 @@ public sealed partial class Parser
                 case TokenKind.Greater:
                     depth--;
                     // Closed: the next token alone decides now.
-                    if (depth == 0) return _buffer.Peek(offset + 1).TokenKind == TokenKind.LParen;
+                    if (depth == 0) return open.None && _buffer.Peek(offset + 1).TokenKind == TokenKind.LParen;
                     break;
 
                 // '>>' closes two: 'read<List<int>>()' (the
                 // lexer's one token read as an operator here, and the '<' became a comparison)
                 case TokenKind.Shr:
                     depth -= 2;
-                    if (depth == 0) return _buffer.Peek(offset + 1).TokenKind == TokenKind.LParen;
+                    if (depth == 0) return open.None && _buffer.Peek(offset + 1).TokenKind == TokenKind.LParen;
                     if (depth < 0) return false;
                     break;
 
@@ -516,9 +628,11 @@ public sealed partial class Parser
                 case TokenKind.LParen:
                 case TokenKind.RParen:
                     break;
+                case TokenKind.Star or TokenKind.Mut or TokenKind.QuestionQuestion when IsTypeMarkAt(offset):
+                    break;
                 case TokenKind.StringLiteral when IsExternAbiAt(offset):
                     break;
-                case TokenKind.IntLiteral when offset > 0 && IsValueArgumentAt(offset):
+                case TokenKind.IntLiteral when offset > 0 && (IsValueArgumentAt(offset) || IsArrayLengthAt(offset)):
                     break;
                 case TokenKind.Equal when offset > 1 && IsArgumentNameAt(offset):
                     break;
@@ -532,6 +646,25 @@ public sealed partial class Parser
             // scanning half the buffer before giving up.
             if (offset > 64) return false;
         }
+    }
+
+    /// <summary>The parentheses and brackets a lookahead over type arguments has passed and not
+    /// seen closed.</summary>
+    private struct OpenBrackets
+    {
+        private int _parens, _brackets;
+
+        public readonly bool None => _parens == 0 && _brackets == 0;
+
+        /// <summary>False where <paramref name="token"/> closes one that was not opened.</summary>
+        public bool Count(TokenKind token) => token switch
+        {
+            TokenKind.LParen => ++_parens > 0,
+            TokenKind.RParen => --_parens >= 0,
+            TokenKind.LBracket => ++_brackets > 0,
+            TokenKind.RBracket => --_brackets >= 0,
+            _ => true,
+        };
     }
 
     private Expr ParsePostfix(Expr operand)
@@ -563,6 +696,13 @@ public sealed partial class Parser
                         break;
                     }
                     operand = new FieldByInfoExpr(operand, info, Span.Union(Whole(operand), close.Span));
+                    break;
+                }
+                case TokenKind.ColonColon when MatchDoubleColon():
+                {
+                    var member = _buffer.Advance();
+                    operand = new MemberExpr(operand, _sm.Slice(member.Span).ToString(), false,
+                        Span.Union(Whole(operand), member.Span)) { MemberSpan = member.Span };
                     break;
                 }
                 case TokenKind.Dot:
@@ -617,7 +757,10 @@ public sealed partial class Parser
                 // give nothing: a factory 'empty<T>(): List<T>' has none.
                 case TokenKind.Less when LooksLikeCallTypeArguments():
                 {
+                    var around = _calleeOfTypeArguments;
+                    _calleeOfTypeArguments = Whole(operand);
                     var typeArguments = ParseExpressionTypeArguments(out _);
+                    _calleeOfTypeArguments = around;
                     _buffer.Expect(TokenKind.LParen, "LYR-PAR0008",
                         "expected '(' after type arguments");
                     var typedArgs = ParseArguments(out var typedNames, out var typedSpreads);
@@ -947,6 +1090,31 @@ public sealed partial class Parser
     /// <summary>An operand as it is written: with its parentheses, where it has them.</summary>
     private Span Whole(Expr operand) => _grouped.TryGetValue(operand, out var written) ? written : operand.Span;
 
+    /// <summary>While the type arguments of a call are read, where its callee begins.</summary>
+    private Span? _calleeOfTypeArguments;
+
+    /// <summary>What is added to a bad array length inside a call's type arguments: <c>a &lt; b[0]</c>
+    /// before a later <c>&gt; (</c> is read as one (02 §7 rule 1), so say that and how to compare.
+    /// Asked with the ']' current. The parentheses are offered where a ',' follows and the callee
+    /// is compared with the first type argument itself.</summary>
+    private DiagnosticNote[] ReadAsTypeArguments()
+    {
+        if (_calleeOfTypeArguments is not { } callee) return [];
+        const string read = "'<' … '>' before '(' is read as the type arguments of a call";
+        var bracket = _buffer.Current;
+        if (bracket.TokenKind == TokenKind.RBracket && _buffer.Peek(1).TokenKind == TokenKind.Comma)
+        {
+            var comparison = Span.Union(callee, bracket.Span);
+            var text = _sm.Slice(comparison).ToString();
+            // behind an operator the parentheses would take too little: '(x + a < b)' is meant
+            var before = _sm.Slice(new Span(callee.File, 0, callee.Start)).TrimEnd();
+            if (before is [.., '(' or ',' or '[' or '{' or '='] && !text.Contains(',') && text.IndexOf('<') == text.LastIndexOf('<'))
+                return [DiagnosticNote.Suggest($"{read}; to compare, put the comparison in parentheses",
+                    new Replacement(comparison, $"({text})", Applicability.NeedsReview))];
+        }
+        return [DiagnosticNote.Help($"{read}; where '<' compares, put the comparison in parentheses")];
+    }
+
     /// <summary>The span of a body that is an expression or a block.</summary>
     private Span End(Node body) => body is Expr expression ? Whole(expression) : body.Span;
 
@@ -1275,11 +1443,21 @@ public sealed partial class Parser
         _buffer.Peek(offset - 1).TokenKind is TokenKind.Less or TokenKind.Comma or TokenKind.Equal
         && _buffer.Peek(offset + 1).TokenKind is TokenKind.Greater or TokenKind.Shr or TokenKind.Comma;
 
+    /// <summary>Whether the number at <paramref name="offset"/> is the length of an inline array,
+    /// as in <c>read&lt;int[4]&gt;()</c>: in brackets behind the end of a type.</summary>
+    private bool IsArrayLengthAt(int offset) =>
+        offset > 1 && _buffer.Peek(offset - 1).TokenKind == TokenKind.LBracket
+        && _buffer.Peek(offset + 1).TokenKind == TokenKind.RBracket
+        && _buffer.Peek(offset - 2).TokenKind is TokenKind.Identifier or TokenKind.Greater or TokenKind.Shr
+            or TokenKind.RBracket or TokenKind.RParen;
+
     private int SkipTypeArgs(int start)
     {
         var depth = 0;
+        var open = new OpenBrackets();
         for (var i = start; ; i++)
         {
+            if (!open.Count(_buffer.Peek(i).TokenKind)) return -1;
             switch (_buffer.Peek(i).TokenKind)
             {
                 case TokenKind.Less: depth++; break;
@@ -1291,13 +1469,15 @@ public sealed partial class Parser
                     break; // type-like, depth unchanged
                 // a value argument stands whole between the separators: 'Vec<float32, 8>'
                 case TokenKind.Equal when i > 1 && IsArgumentNameAt(i):
-                case TokenKind.IntLiteral when IsValueArgumentAt(i):
+                case TokenKind.IntLiteral when IsValueArgumentAt(i) || IsArrayLengthAt(i):
                     break;
                 case TokenKind.StringLiteral when IsExternAbiAt(i):
                     break; // the ABI of 'extern "C" fn(…)'
+                case TokenKind.Star or TokenKind.Mut or TokenKind.QuestionQuestion when IsTypeMarkAt(i):
+                    break;
                 default: return -1; // ';', '{', a literal or an operator is no type argument
             }
-            if (depth == 0) return i + 1; // closed cleanly
+            if (depth == 0) return open.None ? i + 1 : -1; // closed cleanly
             if (depth < 0) return -1;      // over-closed
         }
     }
@@ -1999,6 +2179,8 @@ public sealed partial class Parser
                     or TokenKind.Fn or TokenKind.Arrow or TokenKind.Less or TokenKind.Greater
                     or TokenKind.Shr or TokenKind.IntLiteral:
                     break; // type-like
+                case TokenKind.Star or TokenKind.Mut or TokenKind.QuestionQuestion when IsTypeMarkAt(j):
+                    break;
                 default: return false; // ';', a literal or an operator is no lambda tail
             }
         }
@@ -2025,12 +2207,18 @@ public sealed partial class Parser
         // '?T', and since Lyric 5 '??T': an optional of an optional is
         // a type. The lexer hands '??' over as one token, the coalesce operator; in type
         // position it is two levels.
-        var qTok = _buffer.Current;
-        var levels = 0;
+        // '*T' and '*mut T' are prefixes beside '?', applied from the inside out as written.
+        List<(Token At, bool? Pointer)>? prefixes = null;
         while (true)
         {
-            if (_buffer.Match(TokenKind.Question)) levels++;
-            else if (_buffer.Match(TokenKind.QuestionQuestion)) levels += 2;
+            var at = _buffer.Current;
+            if (_buffer.Match(TokenKind.Question)) (prefixes ??= []).Add((at, null));
+            else if (_buffer.Match(TokenKind.QuestionQuestion)) { (prefixes ??= []).Add((at, null)); prefixes.Add((at, null)); }
+            else if (_buffer.Match(TokenKind.Star))
+            {
+                (prefixes ??= []).Add((at, _buffer.Match(TokenKind.Mut)));
+                _namesPointers = true;
+            }
             else break;
         }
 
@@ -2076,7 +2264,8 @@ public sealed partial class Parser
                 var text = _sm.Slice(sizeTok.Span).ToString().Replace("_", "");
                 if (!int.TryParse(text, out var n) || n <= 0)
                     _de.Report("LYR-PAR0043", Severity.Error, sizeTok.Span,
-                        "the length of an inline array is a positive decimal literal");
+                        "the length of an inline array is a positive decimal literal",
+                        ReadAsTypeArguments());
                 else length = n;
             }
             else if (!_buffer.Check(TokenKind.RBracket) && LengthAhead() is var taken and > 0)
@@ -2105,8 +2294,12 @@ public sealed partial class Parser
             type = new ThrowingType(type, thrown.Types, Span.Union(type.Span, thrown.Types is [.., var last] ? last.Span : thrown.Span));
         }
 
-        for (var i = 0; i < levels; i++)
-            type = new NullableType(type, Span.Union(qTok.Span, type.Span));
+        for (var i = (prefixes?.Count ?? 0) - 1; i >= 0; i--)
+        {
+            var (at, pointer) = prefixes![i];
+            var span = Span.Union(at.Span, type.Span);
+            type = pointer is { } mutable ? new PointerType(type, mutable, span) : new NullableType(type, span);
+        }
         return type;
     }
 
@@ -2193,7 +2386,20 @@ public sealed partial class Parser
     /// alone: <c>Coroutine&lt;int&gt; throws</c> before a ',', a ')' or an '=' throws anything.</summary>
     private bool StartsType() => _buffer.Current.TokenKind
         is TokenKind.Identifier or TokenKind.Fn or TokenKind.LParen or TokenKind.Question
-            or TokenKind.QuestionQuestion;
+            or TokenKind.QuestionQuestion or TokenKind.Star;
+
+    /// <summary>Whether a '*', the 'mut' behind one or a '??' at <paramref name="i"/> stands where a
+    /// type begins, so that a lookahead over a type may pass it. After a name or a number a '*' is
+    /// a multiplication and a '??' is the operator.</summary>
+    private bool IsTypeMarkAt(int i)
+    {
+        var before = _buffer.Peek(i - 1).TokenKind;
+        return _buffer.Peek(i).TokenKind == TokenKind.Mut
+            ? before == TokenKind.Star
+            : before is TokenKind.Less or TokenKind.Comma or TokenKind.LParen or TokenKind.Star
+                or TokenKind.Question or TokenKind.QuestionQuestion or TokenKind.Mut or TokenKind.Arrow
+                or TokenKind.Colon;
+    }
 
     /// <param name="returned">Whether the type stands, without parentheses, where a 'throws'
     /// behind it is somebody else's: as the return type of a declaration, of a lambda or of a
@@ -2221,6 +2427,8 @@ public sealed partial class Parser
                 var fn = ParseFunctionType(returned);
                 return fn with { Abi = abi, AbiSpan = abiTok.Span, Span = Span.Union(word, fn.Span) };
             }
+            case TokenKind.LParen when ArrowBehindParentheses():
+                return ParseFunctionTypeWithoutWord();
             case TokenKind.LParen:
                 return ParseParenthesizedType();
             case TokenKind.LBracket when ParseForeignArrayType() is { } written:
@@ -2257,9 +2465,9 @@ public sealed partial class Parser
         }
     }
 
-    private FunctionType ParseFunctionType(bool returned = false)
+    private FunctionType ParseFunctionType(bool returned = false, bool wordless = false)
     {
-        var start = _buffer.Advance(); // 'fn'
+        var start = wordless ? _buffer.Current : _buffer.Advance(); // 'fn', or the '(' where it was left out
         _buffer.Expect(TokenKind.LParen, "LYR-PAR0008", "expected '(' after 'fn' in function type");
         var parameters = new List<TypeNode>();
         // 'fn(&int) -> void': the mark at the parameter's start, the type unmarked.

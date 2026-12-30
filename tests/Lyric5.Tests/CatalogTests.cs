@@ -93,7 +93,6 @@ public partial class CatalogTests
     /// and reported nowhere yet.</summary>
     private static readonly Dictionary<string, string> NoTriggerYet = new(StringComparer.Ordinal)
     {
-        ["LYR-SEM0214"] = "deprecated-edition: there is no edition yet to retire a construct",
     };
 
     /// <summary>

@@ -364,14 +364,28 @@ public static class Pipeline
             {
                 var fileName = Path.GetFileName(path);
                 var isInst = fileName.StartsWith("inst-", StringComparison.Ordinal);
+                // std's own flags stand behind the program's, so its level wins
+                var std = fileName.StartsWith("mod-std-", StringComparison.Ordinal) || fileName.StartsWith("inst-std-", StringComparison.Ordinal);
                 return new CUnit(path, [], isInst ? [runtimeInclude] : [runtimeInclude, hdrDir],
-                    ExtraFlags: [.. profile.ProgramFlags, .. paths])
+                    ExtraFlags: [.. profile.ProgramFlags, .. paths, .. std ? profile.StdFlags : []])
                 {
                     Shown = isInst
                         ? $"{project.BinaryName} (a generic instance)"
                         : shownMap.GetValueOrDefault(path, project.BinaryName),
                 };
             }).ToList();
+            // A program built for more than the baseline asks its CPU first: without that, one
+            // that lacks an instruction ends at it with 'illegal instruction'.
+            if (request.Target.Arch == "x86_64" && TargetCpus.Level(profile.TargetCpu) is > 1 and var level)
+            {
+                var check = Path.Combine(cacheDir, $"cpu-check-{profile.TargetCpu}.c");
+                var text = TargetCpus.CheckSource(profile.TargetCpu, level);
+                if (!File.Exists(check) || File.ReadAllText(check) != text) File.WriteAllText(check, text);
+                sources.Add(check);
+                // the first object of the link: where a priority does not order constructors across
+                // objects (Mach-O), the order of the link does
+                units.Insert(0, new CUnit(check, [], [], Instrument: false, ExtraFlags: paths) { Baseline = true, Shown = "the CPU check" });
+            }
             NativeLink? read;
             try { read = Native(project, request.Target, paths, RuntimeLayout.IncludeDir(runtimeRoot), directives, error); }
             catch (ManifestException refused)
@@ -445,6 +459,9 @@ public static class Pipeline
                 return (0, file);
             }
             var executable = project.Executable(profile, request.Target);
+            // console = false: a Windows program of the other subsystem; no other system has the question
+            if (project.Window && request.Target.Os == TargetOs.Windows)
+                linkPaths = linkPaths with { Args = [.. linkPaths.Args ?? [], "-Wl,--subsystem,windows"] };
             string[] inputs = [.. objects, .. prebuilt, archive];
             var record = Path.Combine(cacheDir, $"{project.BinaryName}-{Key(executable)}.link");
             // a prebuilt file is held by its bytes: one replaced under the same time is a new link
@@ -512,12 +529,20 @@ public static class Pipeline
                 if (piece.Kind == CEmitter.PieceKind.Header)
                 {
                     hdrDir = Path.Combine(cacheDir, "hdr", Key(Placeless(project, piece.Text)));
-                    WriteOnce(Path.Combine(hdrDir, "prog.h"), piece.Text);
+                    BuildStatus.Emitted("the program header", WriteOnce(Path.Combine(hdrDir, "prog.h"), piece.Text));
                     continue;
                 }
                 var prefix = piece.Kind switch { CEmitter.PieceKind.Entry => "entry", CEmitter.PieceKind.Module => "mod", _ => "inst" };
+                // the name says whose code it is: the unit list is all a build that is up to date reads
+                if (piece.Std) prefix += "-std";
                 var path = Path.Combine(cacheDir, "units", $"{prefix}-{Key(Placeless(project, piece.Text))}.c");
-                WriteOnce(path, piece.Text);
+                var fresh = WriteOnce(path, piece.Text);
+                BuildStatus.Emitted(piece.Kind switch
+                {
+                    CEmitter.PieceKind.Entry => "the entry unit",
+                    CEmitter.PieceKind.Module => $"module {piece.Name}",
+                    _ => $"a generic instance ({piece.Name})",
+                }, fresh);
                 if (piece.Kind == CEmitter.PieceKind.Entry) entryPath = path;
                 else if (piece.Kind == CEmitter.PieceKind.Module) modules.Add((piece with { Text = "" }, path));
                 else instances.Add(path);
@@ -882,26 +907,14 @@ public static class Pipeline
 
     /// <summary>
     /// A library built by itself: every module under its <c>src/</c> through
-    /// the front end and the lowering, one compilation — a check; there is no program to build. Exit
-    /// 0 when it holds, 1 after reporting.
+    /// the build scripts, the front end and the lowering, one compilation — a check; there is no
+    /// program to build. Exit 0 when it holds, 1 after reporting.
     /// </summary>
-    public static int CheckLibrary(LibraryException library, TextWriter error, BuildProfile? profile = null, LintArgs? lints = null)
+    public static int CheckLibrary(LibraryException library, TextWriter error, BuildProfile profile, Target target, string version,
+        LintArgs lints)
     {
-        var manifest = library.Manifest;
-        var roots = SourcesOf(manifest);
-        // the library's packages at their own levels, the command line's in front of the library's
-        var levels = library.Graph.Packages.ToDictionary(p => p.Key,
-            p => new LintSettings(p.Key == manifest.Name ? (lints ?? LintArgs.None).Rules : [], p.Value.Lints), StringComparer.Ordinal);
-        var options = new CompilerOptions
-        {
-            StdlibRoot = StdlibRoot, PackageRoots = library.Graph.SourceRoots,
-            EmbedMissing = EmbedMissing(library.Graph),
-            PackageDependencies = library.Graph.Declared,
-            PackageBindingRoots = Bindings.Roots(Path.Combine(manifest.Root, "out", "cache"), library.Graph, null),
-            LintLevels = LintLevelsOf(levels, manifest.Name, profile), RootPackage = manifest.Name,
-            WarnDeps = (lints ?? LintArgs.None).WarnDeps,
-        };
-        var result = SourceCompiler.CheckProject(roots, options);
+        var (exit, result) = CheckPackage(library.Manifest, library.Graph, error, profile, target, version, lints);
+        if (result is null) return exit;
         return result.Render(error) ? 0 : 1;
     }
 
@@ -930,13 +943,29 @@ public static class Pipeline
     public static int CheckLibraryBeside(Project program, BuildProfile profile, Target target, TextWriter error)
     {
         var manifest = program.Manifest!;
-        if (!File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"))) return 0;
+        if (!HasLibrary(manifest)) return 0;
         using var held = OutLock.Take(program.OutDir, error);
         BuildStatus.Say("Checking", $"{manifest.Name} v{manifest.Version} (its library)");
-        var roots = SourcesOf(manifest);
-        var result = SourceCompiler.CheckProject(roots, OptionsFor(program, profile, target) with { Library = true });
+        var result = LibraryBeside(program, profile, target);
         BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
         return result.Render(error) ? 0 : 1;
+    }
+
+    private static bool HasLibrary(Manifest manifest) =>
+        File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"));
+
+    private static CompileResult LibraryBeside(Project program, BuildProfile? profile, Target? target) =>
+        SourceCompiler.CheckProject(SourcesOf(program.Manifest!), OptionsFor(program, profile, target) with { Library = true });
+
+    /// <summary>What <c>lyric check</c> of a package with programs reads, one compilation each,
+    /// nothing rendered: what <c>lyric fix</c> reads. Each program with what it imports and, where
+    /// <c>src/lib.lyr</c> is, every module under <c>src/</c> —
+    /// <see cref="CheckLibraryBeside"/>'s. <paramref name="programs"/> is all of the package's.</summary>
+    public static IReadOnlyList<Func<CompileResult>> ChecksOf(IReadOnlyList<Project> programs)
+    {
+        List<Func<CompileResult>> checks = [.. programs.Select(program => (Func<CompileResult>)(() => Check(program)))];
+        if (HasLibrary(programs[0].Manifest!)) checks.Add(() => LibraryBeside(programs[0], null, null));
+        return checks;
     }
 
     /// <summary>
@@ -951,11 +980,10 @@ public static class Pipeline
     public static int? CheckTogether(IReadOnlyList<Project> programs, BuildProfile profile, Target target, string version,
         TextWriter error)
     {
+        if (!MayBeOne(programs)) return null;
         var first = programs[0];
         var manifest = first.Manifest!;
-        var library = File.Exists(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"));
-        var entries = programs.Select(p => p.Module).ToList();
-        if ((programs.Count < 2 && !library) || entries.Distinct(StringComparer.Ordinal).Count() != entries.Count) return null;
+        var library = HasLibrary(manifest);
 
         using var held = OutLock.Take(first.OutDir, error);
         if (CCompiler.Locate() is { } compiler)
@@ -966,14 +994,9 @@ public static class Pipeline
             }
         BuildStatus.Say("Checking", $"{manifest.Name} v{manifest.Version} ({programs.Count} program{(programs.Count == 1 ? "" : "s")}"
             + $"{(library ? " and its library" : "")})");
-        // the library's modules hold the programs' entries; without it, the entries are the roots
-        var roots = library ? SourcesOf(manifest) : programs.Select(SourceOf).ToList();
         CompileResult result;
         using (var phases = new StatusProgress())
-            result = SourceCompiler.CheckProject(roots, OptionsFor(first, profile, target) with
-            {
-                ProgramEntries = entries, LibraryRoots = library, Progress = phases,
-            });
+            result = InOne(programs, OptionsFor(first, profile, target) with { Progress = phases });
         ReportProfile(result);
         if (result.Apart is { } why)
         {
@@ -992,6 +1015,42 @@ public static class Pipeline
         return 0;
     }
 
+    /// <summary>Whether the programs can be one compilation at all: more than one thing to read,
+    /// and each its own entry.</summary>
+    private static bool MayBeOne(IReadOnlyList<Project> programs) =>
+        (programs.Count > 1 || HasLibrary(programs[0].Manifest!))
+        && programs.Select(p => p.Module).Distinct(StringComparer.Ordinal).Count() == programs.Count;
+
+    /// <summary>The programs of a package, and its library, as one compilation: what <c>check</c>
+    /// and <c>fix</c> read. Whether it stands for them, the result says.</summary>
+    private static CompileResult InOne(IReadOnlyList<Project> programs, CompilerOptions options)
+    {
+        var manifest = programs[0].Manifest!;
+        var library = HasLibrary(manifest);
+        // the library's modules hold the programs' entries; without it, the entries are the roots
+        var roots = library ? SourcesOf(manifest) : programs.Select(SourceOf).ToList();
+        return SourceCompiler.CheckProject(roots, options with
+        {
+            ProgramEntries = programs.Select(p => p.Module).ToList(), LibraryRoots = library,
+        });
+    }
+
+    /// <summary>What a pass of <c>lyric fix</c> reads of all the programs at once, or <c>null</c>
+    /// where it reads each by itself (<see cref="ChecksOf"/>): where one compilation would not say
+    /// what they say, and where a finding offers to write an import — which module it names comes
+    /// from what is loaded, and together is more than each loads.</summary>
+    public static CompileResult? ReadTogether(IReadOnlyList<Project> programs)
+    {
+        if (!MayBeOne(programs)) return null;
+        var result = InOne(programs, OptionsFor(programs[0], null, null) with { Lower = false });
+        if (result.Apart is not null || (result.Diagnostics.HasErrors && !result.Standing)) return null;
+        return result.Diagnostics.Diagnostics.SelectMany(d => d.Notes ?? []).Any(note => note.Fix is
+                { Applicability: Lyric.Core.Applicability.Safe } fix && fix.Span.Start == fix.Span.End
+                && fix.Text.TrimStart().StartsWith("import ", StringComparison.Ordinal))
+            ? null
+            : result;
+    }
+
     /// <summary>The front end on a program's source, nothing rendered: what <c>lyric fix</c> reads.</summary>
     public static CompileResult Check(Project project) =>
         SourceCompiler.Check(SourceOf(project), OptionsFor(project, null, null));
@@ -1000,27 +1059,54 @@ public static class Pipeline
     /// editor checks a single file with.</summary>
     public static CompilerOptions CheckOptions(Project project) => OptionsFor(project, null, null);
 
-    /// <summary>The front end on a library's modules, nothing rendered: what <c>lyric fix</c> reads.</summary>
+    /// <summary>The front end on a library's modules, nothing rendered: what <c>lyric fix</c> reads.
+    /// No build script runs, as none does for a program <c>fix</c> reads.</summary>
     public static CompileResult Check(LibraryException library, LintArgs? lints) =>
-        CheckPackage(library.Manifest, library.Graph, lints);
+        ModulesOf(PackageItself(library.Manifest, library.Graph, lints), null, null);
 
-    /// <summary>The front end on every module under a package's <c>src/</c>, a program's as a
-    /// library's, nothing rendered: what <c>lyric doc</c> reads.</summary>
-    public static CompileResult CheckPackage(Manifest manifest, PackageGraph graph, LintArgs? lints = null)
+    /// <summary>
+    /// A package's modules checked as a whole, where no program is compiled — <c>check</c> and
+    /// <c>build</c> of a library, <c>doc</c>, <c>api</c> —: its packages' build scripts first, as
+    /// before a program, for what they write into <c>gen/</c>, then every module under <c>src/</c>
+    /// in one compilation, nothing rendered. No result, and the exit code, where a script stopped it.
+    /// </summary>
+    public static (int Exit, CompileResult? Result) CheckPackage(Manifest manifest, PackageGraph graph, TextWriter error,
+        BuildProfile? profile = null, Target? target = null, string version = ScriptVersion, LintArgs? lints = null)
     {
-        var roots = SourcesOf(manifest);
-        var levels = graph.Packages.ToDictionary(p => p.Key,
-            p => new LintSettings(p.Key == manifest.Name ? (lints ?? LintArgs.None).Rules : [], p.Value.Lints), StringComparer.Ordinal);
-        return SourceCompiler.CheckProject(roots, new CompilerOptions
+        var package = PackageItself(manifest, graph, lints);
+        using var held = OutLock.Take(package.OutDir, error);
+        if (CCompiler.Locate() is { } compiler)
         {
-            StdlibRoot = StdlibRoot, PackageRoots = graph.SourceRoots,
-            EmbedMissing = EmbedMissing(graph),
-            PackageDependencies = graph.Declared,
-            PackageBindingRoots = Bindings.Roots(Path.Combine(manifest.Root, "out", "cache"), graph, null),
-            LintLevels = LintLevelsOf(levels, manifest.Name, null), RootPackage = manifest.Name,
-            WarnDeps = (lints ?? LintArgs.None).WarnDeps,
-        });
+            var (ran, directives) = BuildScripts.Run(package, target ?? Target.Host,
+                profile ?? BuildProfile.Of(Lyric5.Toolchain.Profile.Debug), compiler, version, error);
+            if (directives is null) return (ran, null);
+        }
+        return (0, ModulesOf(package, profile, target));
     }
+
+    /// <summary>The build scripts of the project's packages, as <c>check</c> runs them before it
+    /// reads a program: for what they write into <c>gen/</c>. The exit code where one stopped it,
+    /// else null. <c>fix</c> runs them once, before its first pass.</summary>
+    public static int? RunBuildScripts(Project project, BuildProfile profile, string version, TextWriter error)
+    {
+        if (CCompiler.Locate() is not { } compiler) return null;
+        using var held = OutLock.Take(project.OutDir, error);
+        var (ran, directives) = BuildScripts.Run(project, Target.Host, profile, compiler, version, error);
+        return directives is null ? ran : null;
+    }
+
+    /// <summary>The project that stands for a package as a whole: no program's entry, its modules
+    /// all of them.</summary>
+    public static Project PackageItself(Manifest manifest, PackageGraph graph, LintArgs? lints) =>
+        new(Path.Combine(manifest.SourceRoot, $"{Lyric.Resolver.Compilation.RootModuleFile}.lyr"), manifest.Name, manifest.Name,
+            manifest.Root, manifest)
+        {
+            Graph = graph,
+            LintArgs = lints ?? LintArgs.None,
+        };
+
+    private static CompileResult ModulesOf(Project package, BuildProfile? profile, Target? target) =>
+        SourceCompiler.CheckProject(SourcesOf(package.Manifest!), OptionsFor(package, profile, target));
 
     /// <summary>Every module under a package's <c>src/</c>.</summary>
     private static List<ScriptSource> SourcesOf(Manifest manifest) => Directory.Exists(manifest.SourceRoot)
@@ -1043,15 +1129,16 @@ public static class Pipeline
     }
 
     /// <summary>A content-named file is written once: a second writer of the same path writes
-    /// the same bytes, and the first to move wins.</summary>
-    private static void WriteOnce(string path, string text)
+    /// the same bytes, and the first to move wins. True when this call wrote it.</summary>
+    private static bool WriteOnce(string path, string text)
     {
-        if (File.Exists(path)) return;
+        if (File.Exists(path)) return false;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var partial = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         File.WriteAllText(partial, text);
         try { File.Move(partial, path, overwrite: false); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException && File.Exists(path)) { File.Delete(partial); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && File.Exists(path)) { File.Delete(partial); return false; }
+        return true;
     }
 
     /// <summary>A file's content as a key: what an embedded file was when the program read it.</summary>

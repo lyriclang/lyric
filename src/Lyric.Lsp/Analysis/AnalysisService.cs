@@ -209,18 +209,61 @@ public sealed class AnalysisService : IDisposable
 
     /// <summary>
     /// How long an edit may take in a carried model, under its write lease: the check of the edit, not what is said after it (the warnings, the
-    /// sites, the lints), which runs under a read lease and is withdrawn by the next edit. A request that comes while the model changes waits for the change, so an edit that takes
-    /// longer than this makes the package one that is not carried: it is compiled whole, as it is without the switch, and the requests are answered
-    /// from the last model while it runs.
+    /// sites, the lints), which runs under a read lease and is withdrawn by the next edit. A request that comes while the model changes waits for the change, so
+    /// two edits in a row that take longer than this make the package one that is not carried: it is compiled whole, as it is without the switch, and the
+    /// requests are answered from the last model while it runs.
+    ///
+    /// <para>Set by hand (<c>LYRIC_LSP_CARRY_BUDGET_MS</c> or the owner of the service) it is that and nothing else. Otherwise it follows from the package:
+    /// a tenth of what the last full compile of it took, and never less than <see cref="CarryFloor"/>, so that a package whose edits take seconds but whose
+    /// full compile takes minutes keeps its model; and never less than what the edits took that were given up for a full compile that then cost more
+    /// than they did (<see cref="BudgetOf"/>). There is no upper limit: an edit that is a tenth of a full compile waits for a request as long as that
+    /// tenth, and what the limit would refuse is a full compile that costs ten times as much, with the requests answered from the last model meanwhile.</para>
     /// </summary>
-    public TimeSpan CarryBudget { get; init; } =
-        int.TryParse(Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY_BUDGET_MS"), out var budgetMs) ? TimeSpan.FromMilliseconds(budgetMs) : TimeSpan.FromSeconds(3);
+    public TimeSpan? CarryBudget { get; init; } =
+        int.TryParse(Environment.GetEnvironmentVariable("LYRIC_LSP_CARRY_BUDGET_MS"), out var budgetMs) ? TimeSpan.FromMilliseconds(budgetMs) : null;
+
+    /// <summary>The least that an edit may take in a carried model when nothing else is known of the package.</summary>
+    public TimeSpan CarryFloor { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>What the last full compile of each package took; kept when its model is dropped.</summary>
+    private readonly ConcurrentDictionary<string, TimeSpan> _wholeTook = new(DocumentUri.PathComparer);
+
+    /// <summary>The slowest of the two edits in a row that made a package give up its model, until the full compile after it says whether that paid.</summary>
+    private readonly ConcurrentDictionary<string, TimeSpan> _givenUp = new(DocumentUri.PathComparer);
+
+    /// <summary>What a package's edits may take, learned: the edits that were given up for a full compile that cost more than they did.</summary>
+    private readonly ConcurrentDictionary<string, TimeSpan> _learned = new(DocumentUri.PathComparer);
+
+    private TimeSpan BudgetOf(string unitKey)
+    {
+        if (CarryBudget is { } set) return set;
+        var budget = CarryFloor;
+        if (_wholeTook.TryGetValue(unitKey, out var whole) && TimeSpan.FromTicks(whole.Ticks / 10) > budget) budget = TimeSpan.FromTicks(whole.Ticks / 10);
+        if (_learned.TryGetValue(unitKey, out var learned) && learned > budget) budget = learned;
+        return budget;
+    }
+
+    /// <summary>The package was compiled whole in <paramref name="took"/>. Where its model had been given up for edits that were slower than that was, the
+    /// edits were cheaper than the compile that replaced them: giving it up did not pay, and edits as slow as those are carried from now on.</summary>
+    private void NoteWholeCompile(string unitKey, TimeSpan took)
+    {
+        _wholeTook[unitKey] = took;
+        if (_givenUp.TryRemove(unitKey, out var slowest) && took > slowest)
+            _learned.AddOrUpdate(unitKey, slowest, (_, known) => known > slowest ? known : slowest);
+    }
 
     /// <summary>For tests: said at the stages of an edit that is taken in a carried model (<c>begin</c>, <c>applied</c>, <c>refused</c>,
     /// <c>released</c>) with the token of the analysis, and run where it is said.</summary>
     public Action<string, CancellationToken>? InPlaceStage { get; init; }
 
+    /// <summary>For tests: what the times of the work are taken as. Asked with <c>edit</c> (the check of an edit taken in a carried model, under its
+    /// write lease) or <c>full</c> (the package compiled whole) and the time it took, and answers the time to count; the clock is not waited on.</summary>
+    public Func<string, TimeSpan, TimeSpan> Measured { get; init; } = (_, real) => real;
+
     private readonly ConcurrentDictionary<string, int> _slowInARow = new(StringComparer.Ordinal);
+
+    /// <summary>The slowest of the edits in a row that were over the limit so far.</summary>
+    private readonly ConcurrentDictionary<string, TimeSpan> _slowest = new(DocumentUri.PathComparer);
 
     private readonly ConcurrentDictionary<string, CarriedUnit> _carried = new(DocumentUri.PathComparer);
 
@@ -927,10 +970,14 @@ public sealed class AnalysisService : IDisposable
             inPlace = result is not null;
             InPlaceStage?.Invoke("released", token);
         }
+        var compiledWhole = result is null;
+        var wholeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         result ??= await Task.Run(() => SourceCompiler.CheckProject(scripts, options), token).ConfigureAwait(false);
+        var wholeTook = compiledWhole ? Measured("full", System.Diagnostics.Stopwatch.GetElapsedTime(wholeStarted)) : TimeSpan.Zero;
         if (!inPlace && CarryModels)
         {
             _slowInARow.TryRemove(unitKey, out _);
+            if (compiledWhole) NoteWholeCompile(unitKey, wholeTook);
             StoreCarried(unitKey, result, roots, stamps);
         }
 
@@ -1680,14 +1727,17 @@ public sealed class AnalysisService : IDisposable
             files[path] = file;
             if (file.IsValid) mapped[path] = DiagnosticMapper.ForFile(carried.Sources, sorted, file, _toolVersion);
         }
-        var took = TimeSpan.FromMilliseconds(checkedIn + snapshotsIn);
+        var took = Measured("edit", TimeSpan.FromMilliseconds(checkedIn + snapshotsIn));
         await SafeLogAsync($"an edit is taken in the model: waited {waited} ms, check {checkedIn} ms, snapshots {snapshotsIn} ms", MessageType.Log).ConfigureAwait(false);
         // the requests that came meanwhile have waited this long; two slow edits in a row make the next ones compiled whole, which holds nothing
-        if (took <= CarryBudget) _slowInARow.TryRemove(unitKey, out _);
-        else if (_slowInARow.AddOrUpdate(unitKey, 1, (_, n) => n + 1) >= 2)
+        var budget = BudgetOf(unitKey);
+        if (took <= budget) { _slowInARow.TryRemove(unitKey, out _); _slowest.TryRemove(unitKey, out _); }
+        else if (_slowest.AddOrUpdate(unitKey, took, (_, known) => known > took ? known : took) is var slowest && _slowInARow.AddOrUpdate(unitKey, 1, (_, n) => n + 1) >= 2)
         {
             _carried.TryRemove(unitKey, out _);
-            await SafeLogAsync($"the model of {Path.GetFileName(unitKey)} is not kept: two edits in a row took longer than {CarryBudget.TotalMilliseconds:F0} ms in it", MessageType.Log).ConfigureAwait(false);
+            _givenUp[unitKey] = slowest;
+            _slowest.TryRemove(unitKey, out _);
+            await SafeLogAsync($"the model of {Path.GetFileName(unitKey)} is not kept: two edits in a row took longer than {budget.TotalMilliseconds:F0} ms in it", MessageType.Log).ConfigureAwait(false);
         }
         return (new CompileResult(carried.Sources, carried.Diagnostics, null, model), new InPlaceDone(sorted, files, mapped, carried, model, carried.Generation));
     }

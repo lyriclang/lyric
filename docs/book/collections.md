@@ -196,4 +196,54 @@ after scope
 
 > **Note:** Generator functions can also declare `throws` (`fn lines(): Coroutine<string> throws IoError`). The errors belong to `.next()` pulls (and `.close()` if cleanup throws), not to the initial call that creates the coroutine. See [Tasks and coroutines](tasks-and-coroutines.md) for concurrent tasks and `Channel<T>`.
 
+## Vectors
+
+`std.simd` computes with several numbers at once. A `Vec<T, N>` is `N` numbers of one type side by side, `T` an integer
+type, `float32` or `float`; `+ - * / %` work on each of them, and a number beside a vector stands for a vector of that
+number. A comparison such as `lt` gives a `Mask`, which chooses between two vectors with `select`; masks combine with `& | ^` and `~` negates one. `load` reads `N`
+elements of a slice, and `loadPartial` the rest of a slice that is shorter than the vector.
+
+Every `load` checks that its elements lie in the slice. In a loop, take a window once and load at written places inside
+it, as `dot` does below: the C compiler then drops most of those checks.
+
+```lyric
+import std.io { println };
+import std.simd { Vec };
+
+fn dot(a: Slice<float32>, b: Slice<float32>): float32 {
+    var total = Vec<float32, 4>.splat(0.0);
+    var i = 0;
+    while (i + 8 <= a.length()) {
+        let x = a[i..i + 8];
+        let y = b[i..i + 8];
+        total = total + Vec<float32, 4>.load(x, at: 0) * Vec<float32, 4>.load(y, at: 0);
+        total = total + Vec<float32, 4>.load(x, at: 4) * Vec<float32, 4>.load(y, at: 4);
+        i += 8;
+    }
+    while (i < a.length()) {
+        let (x, _) = Vec<float32, 4>.loadPartial(a, at: i);
+        let (y, _) = Vec<float32, 4>.loadPartial(b, at: i);
+        total = total + x * y;
+        i += 4;
+    }
+    return total.sum();
+}
+
+fn main(): void {
+    let a = [2.0 as float32] * 19;
+    let b = [0.5 as float32] * 19;
+    println(f"{dot(a[..], b[..])}");
+
+    let v = Vec<int32, 4>.from([1, -2, 3, -4]);
+    let zero = Vec<int32, 4>.splat(0);
+    let positive = v.lt(zero).select(-v, v);
+    println(f"{positive.sum()} {v.lt(zero).count()}");
+}
+```
+
+```output
+19.0
+10 2
+```
+
 The final chapter of Part II, [Modules and packages](modules-and-packages.md), shows how to organize code across files, visibility boundaries, capability guards, and external packages.

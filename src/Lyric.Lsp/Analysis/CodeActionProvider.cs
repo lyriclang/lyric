@@ -143,7 +143,7 @@ public static class CodeActionProvider
                 }
                 if (snapshot.Root.Header is { } header && finding.Span.File == snapshot.File)
                 {
-                    var moduleTarget = snapshot.Root.Attributes.Length > 0 ? snapshot.Root.Attributes[0].Span : header.Span;
+                    var moduleTarget = header.Span; // at the first '@' of its attributes
                     var lineStart = text.LastIndexOf('\n', Math.Max(0, moduleTarget.Start - 1)) + 1;
                     var indent = text[lineStart..moduleTarget.Start];
                     if (indent.All(c => c is ' ' or '\t'))
@@ -504,6 +504,19 @@ public static class CodeActionProvider
 
         var stubs = new List<string>();
         var queued = new HashSet<(string, int)>();
+        var queuedStatics = new HashSet<string>(StringComparer.Ordinal);
+        IEnumerable<string> declaredStatics = decl switch
+        {
+            StructDecl s => s.Members.OfType<StaticBindingDecl>().Select(b => b.Name),
+            ClassDecl c => c.Members.OfType<StaticBindingDecl>().Select(b => b.Name),
+            EnumDecl e => e.Statics.Select(b => b.Name),
+            ExtendDecl x => x.Statics.Select(b => b.Name),
+            _ => [],
+        };
+        var staticNames = declaredStatics.ToHashSet(StringComparer.Ordinal);
+        // A generic type's constants are folded where they are read, so a call cannot give one.
+        var generic = decl is StructDecl { Generics.Length: > 0 } or ClassDecl { Generics.Length: > 0 }
+            or EnumDecl { Generics.Length: > 0 } or ExtendDecl { Generics.Length: > 0 };
         foreach (var node in ifaceNodes)
         {
             if (Conformance.InterfaceOf(node, binding) is not { } direct) continue;
@@ -518,13 +531,29 @@ public static class CodeActionProvider
                     if (existing.Has(im.Name, im.Parameters.Length) || !queued.Add((im.Name, im.Parameters.Length))) continue;
                     if (FormatMethodStub(snapshot.Sources, im, visibilityPrefix, argMap) is { } stub) stubs.Add(stub);
                 }
+                // The constants it requires, <c>static let label: string;</c>: the interface's own type, and a
+                // value that stops the program where the author has not said one yet: before 'main', for a type's static is
+                // bound at the start.
+                // An associated type (<c>type Item;</c>) is not written: no type stands for it that is not a guess.
+                // Neither is a 'const': its value is folded in translation, and any other would be a guess.
+                foreach (var required in idecl.Statics)
+                {
+                    if (generic || required.Binding.IsConst || required.Binding.Initializer is not null
+                        || required.Binding.Type is not { } requiredType) continue;
+                    if (staticNames.Contains(required.Name) || queuedStatics.Contains(required.Name)) continue;
+                    if (TypeText(snapshot.Sources, requiredType, argMap) is { } typeText)
+                    {
+                        queuedStatics.Add(required.Name);
+                        stubs.Add($"{visibilityPrefix}static let {required.Name}: {typeText} = panic(\"not written yet\");");
+                    }
+                }
             }
         }
 
         if (stubs.Count == 0) return null;
 
         var closeBrace = text.LastIndexOf('}', Math.Min(text.Length - 1, Math.Max(0, decl.Span.End - 1)));
-        var openBrace = text.IndexOf('{', decl.Span.Start);
+        var openBrace = text.IndexOf('{', Attributed.TextStart(text, decl)); // not an attribute's
         if (openBrace < 0 || closeBrace <= openBrace) return null;
 
         var declIndent = LineIndentAt(text, decl.Span.Start);
@@ -593,7 +622,9 @@ public static class CodeActionProvider
 
         return new CodeAction
         {
-            Title = stubs.Count == 1 ? "Implement missing method" : "Implement missing methods",
+            Title = queuedStatics.Count > 0
+                ? "Implement missing members"
+                : stubs.Count == 1 ? "Implement missing method" : "Implement missing methods",
             Kind = "quickfix",
             Diagnostics = [shown],
             IsPreferred = false,
@@ -665,13 +696,15 @@ public static class CodeActionProvider
         return "";
     }
 
-    private static Dictionary<string, string> BuildInterfaceArgMap(
+    private static Dictionary<string, TypeArgumentText> BuildInterfaceArgMap(
         TypeSymbol iface, NamedType? written, AnalysisSnapshot snapshot)
     {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var map = new Dictionary<string, TypeArgumentText>(StringComparer.Ordinal);
         if (written is not { TypeArguments.Length: > 0 }) return map;
         for (var i = 0; i < iface.Generics.Length && i < written.TypeArguments.Length; i++)
-            map[iface.Generics[i].Name] = snapshot.Sources.Slice(written.TypeArguments[i].Span).ToString().Trim();
+            map[iface.Generics[i].Name] = new TypeArgumentText(
+                snapshot.Sources.Slice(written.TypeArguments[i].Span).ToString().Trim(),
+                written.TypeArguments[i] is NullableType or FunctionType or ThrowingType or PointerType);
         return map;
     }
 
@@ -682,7 +715,7 @@ public static class CodeActionProvider
     /// interface's type parameters. <c>null</c> where the text is not at hand.
     /// </summary>
     private static string? FormatMethodStub(
-        SourceManager sources, FunctionDecl im, string visibilityPrefix, Dictionary<string, string> argMap)
+        SourceManager sources, FunctionDecl im, string visibilityPrefix, Dictionary<string, TypeArgumentText> argMap)
     {
         var at = im.Span;
         if (!at.File.IsValid || im.KeywordSpan.File != at.File) return null;
@@ -712,21 +745,56 @@ public static class CodeActionProvider
         // the interface's type parameters, where the conformance fixes them
         if (argMap.Count > 0)
         {
-            var uses = new List<(int From, int To, string With)>();
-            Collect(im);
+            var uses = Substitutions(im, argMap, at.File)
+                .Where(u => u.From >= start && u.To <= start + signature.Length);
             foreach (var (from, to, with) in uses.OrderByDescending(u => u.From))
                 signature = signature[..(from - start)] + with + signature[(to - start)..];
-
-            void Collect(Node node)
-            {
-                if (node is NamedType { Path: [var only], TypeArguments.Length: 0 } named
-                    && argMap.TryGetValue(only, out var written)
-                    && named.Span.File == at.File && named.Span.Start >= start && named.Span.End <= start + signature.Length)
-                    uses.Add((named.Span.Start, named.Span.End, written));
-                foreach (var child in AstChildren.Of(node)) Collect(child);
-            }
         }
         return visibilityPrefix + signature + " { panic(\"not written yet\"); }";
+    }
+
+    /// <summary>The text of a type as the interface wrote it, with the type arguments the conformance names put in
+    /// the place of the interface's type parameters; <c>null</c> where the text is not at hand.</summary>
+    private static string? TypeText(SourceManager sources, TypeNode type, Dictionary<string, TypeArgumentText> argMap)
+    {
+        var at = type.Span;
+        if (!at.File.IsValid) return null;
+        var text = sources.GetText(at.File);
+        if (at.End > text.Length || at.End <= at.Start) return null;
+        var written = text[at.Start..at.End];
+        foreach (var (from, to, with) in Substitutions(type, argMap, at.File).OrderByDescending(u => u.From))
+            written = written[..(from - at.Start)] + with + written[(to - at.Start)..];
+        return written.Trim();
+    }
+
+    /// <summary>A type argument as the conformance wrote it; <c>Loose</c> where something written beside it
+    /// would take only its last part, as <c>[]</c> behind <c>?int</c> or behind <c>fn() -&gt; int</c>.</summary>
+    private readonly record struct TypeArgumentText(string Text, bool Loose);
+
+    /// <summary>Where the interface's type parameters stand in <paramref name="root"/>, and what stands there for
+    /// each: the argument's text, in parentheses where the place around it binds tighter than the argument.</summary>
+    private static List<(int From, int To, string With)> Substitutions(
+        Node root, Dictionary<string, TypeArgumentText> argMap, FileId file)
+    {
+        var uses = new List<(int From, int To, string With)>();
+        Collect(root, tight: false);
+        return uses;
+
+        void Collect(Node node, bool tight)
+        {
+            if (node is NamedType { Path: [var only], TypeArguments.Length: 0 } named
+                && argMap.TryGetValue(only, out var argument) && named.Span.File == file)
+                uses.Add((named.Span.Start, named.Span.End, tight && argument.Loose ? $"({argument.Text})" : argument.Text));
+            foreach (var child in AstChildren.Of(node))
+                Collect(child, node switch
+                {
+                    ArrayType or NullableType or ThrowingType or PointerType => true,
+                    // a 'throws' behind the return type would be taken by a function type written there
+                    FunctionType { Throws: not null } f => ReferenceEquals(child, f.ReturnType),
+                    FunctionDecl { Throws: not null } d => ReferenceEquals(child, d.ReturnType),
+                    _ => false,
+                });
+        }
     }
 
     /// <summary>Whether the text holds the separator outside its comments: a comma in a trailing
@@ -1153,12 +1221,19 @@ public static class CodeActionProvider
         return cut >= 0 ? trimmed[..cut].Trim() : trimmed;
     }
 
+    /// <summary>The edits that can stand in one batch: one change asked twice — by two findings — is
+    /// made once, and an insertion goes before a replacement that begins at its place, the order the
+    /// protocol takes them in.</summary>
     private static List<TextEdit> NonOverlappingAny(List<TextEdit> edits)
     {
-        var sorted = edits.OrderBy(e => e.Range.Start.Line).ThenBy(e => e.Range.Start.Character).ToList();
+        var sorted = edits.OrderBy(e => e.Range.Start.Line).ThenBy(e => e.Range.Start.Character)
+            .ThenBy(e => e.Range.End.Line).ThenBy(e => e.Range.End.Character).ToList();
         var kept = new List<TextEdit>(sorted.Count);
+        var taken = new HashSet<(int, int, int, int, string)>();
         foreach (var e in sorted)
         {
+            if (!taken.Add((e.Range.Start.Line, e.Range.Start.Character, e.Range.End.Line, e.Range.End.Character, e.NewText)))
+                continue;
             if (kept.Count > 0)
             {
                 var prev = kept[^1].Range.End;

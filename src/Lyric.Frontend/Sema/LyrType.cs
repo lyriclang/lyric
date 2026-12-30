@@ -46,7 +46,9 @@ public abstract record LyrType
                                                   && SameFixations(x.Fixations, y.Fixations)
                                                   && (x.Throws is null) == (y.Throws is null)
                                                   && (x.Throws is null || Equal(x.Throws, y.Throws!)),
-        (AssocOf x, AssocOf y) => Equal(x.Base, y.Base) && ReferenceEquals(x.Member, y.Member),
+        // An instance unsaid, inside an interface's own declaration, agrees with any.
+        (AssocOf x, AssocOf y) => Equal(x.Base, y.Base) && ReferenceEquals(x.Member, y.Member)
+                                  && (x.Instance is null || y.Instance is null || Equal(x.Instance, y.Instance)),
         (Optional x, Optional y) => Equal(x.Inner, y.Inner),
         (ArrayOf x, ArrayOf y) => Equal(x.Element, y.Element),
         (SliceOf x, SliceOf y) => Equal(x.Element, y.Element),
@@ -157,7 +159,13 @@ public sealed record ThrownSet : LyrType
 /// <see cref="Base"/> turns out to be — a type parameter until its binding is known, then the
 /// conformer's answer. <see cref="Base"/> is a type parameter or <c>Self</c>; a concrete base
 /// resolves to its binding and never stays here.</summary>
-public sealed record AssocOf(LyrType Base, AssociatedTypeSymbol Member) : LyrType;
+public sealed record AssocOf(LyrType Base, AssociatedTypeSymbol Member) : LyrType
+{
+    /// <summary>The instance of a generic interface the question is asked of — <c>Mul&lt;float&gt;</c>'s
+    /// <c>Out</c> and <c>Mul&lt;Vec&gt;</c>'s are two (05 §8 rule 3); <c>null</c> where the interface has
+    /// no parameters or none is said.</summary>
+    public LyrType? Instance { get; init; }
+}
 public sealed record Optional(LyrType Inner) : LyrType;              // ?T
 public sealed record ArrayOf(LyrType Element) : LyrType;             // T[]
 public sealed record SliceOf(LyrType Element) : LyrType;             // Slice<T>: a view of T[]

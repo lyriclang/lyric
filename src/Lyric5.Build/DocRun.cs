@@ -16,7 +16,8 @@ public static class DocRun
     /// <paramref name="warnings"/> off the findings are said only where the check fails.</summary>
     public static Surface? PackageSurface(Manifest manifest, PackageGraph graph, TextWriter error, bool warnings = true)
     {
-        var result = Pipeline.CheckPackage(manifest, graph);
+        var (_, result) = Pipeline.CheckPackage(manifest, graph, error);
+        if (result is null) return null;
         if (!(warnings ? result.Render(error) : result.Ok || result.Render(error)) || CompilationOf(result) is not { } compilation)
             return null;
         var root = Path.GetFullPath(manifest.SourceRoot) + Path.DirectorySeparatorChar;

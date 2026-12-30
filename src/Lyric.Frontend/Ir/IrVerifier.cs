@@ -817,6 +817,10 @@ public static class IrVerifier
                         Report(block, index, $"blackbox {b.Value} is {Show(TypeOf(b.Value))}, annotated {Show(b.Type)}");
                     RequireDestType(b.Dest, b.Type, "blackbox", block, index);
                     break;
+                case KeepAlive k:
+                    if (!IrType.Equal(TypeOf(k.Value), k.Type))
+                        Report(block, index, $"keepalive {k.Value} is {Show(TypeOf(k.Value))}, annotated {Show(k.Type)}");
+                    break;
                 case PlaceAt p:
                     if (!IrType.Equal(TypeOf(p.Address), new IrScalarType(IrScalar.U64)))
                         Report(block, index, $"placeat {p.Address} is {Show(TypeOf(p.Address))}, expected an address, u64");
@@ -1711,8 +1715,8 @@ public static class IrVerifier
 
     private void CheckCopyValue(CopyValue c, BlockId block, int index)
     {
-        if (c.Type is not IrInlineArrayType)
-            Report(block, index, $"copyvalue copies an inline array; {Show(c.Type)} is not one");
+        if (!Lowering.HeldValues.IsHeldByPlace(c.Type))
+            Report(block, index, $"copyvalue copies a value held by place; {Show(c.Type)} is not one");
         if (!IrType.Equal(c.Type, TypeOf(c.Value)))
             Report(block, index, $"copyvalue of {Show(c.Type)} takes {c.Value}, which is {Show(TypeOf(c.Value))}");
         RequireDestType(c.Dest, c.Type, "copyvalue", block, index);

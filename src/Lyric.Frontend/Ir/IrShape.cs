@@ -86,6 +86,7 @@ public static class IrShape
         CurrentError or ClearError or StashError or RestoreError or SuppressError
             or SuppressedErrors or ErrorTrace => Array.Empty<TempId>(),
         BlackBox b => new[] { b.Value },
+        KeepAlive k => new[] { k.Value },
         CountedLoopHead => Array.Empty<TempId>(),
         StripBlock s => new[] { s.Cursor, s.Last },
         PlaceAt p => new[] { p.Address },
@@ -162,6 +163,7 @@ public static class IrShape
         AddrGlobal a => a.Dest,
         LoadPlace l => l.Dest,
         StorePlace => null,
+        KeepAlive => null,
         MakeClosure m => m.Dest,
         CallIndirect c => c.Dest,
         CallVirt c => c.Dest,
@@ -293,6 +295,7 @@ public static class IrShape
             SuppressedErrors s => s with { Dest = temp(s.Dest) },
             ErrorTrace t => t with { Dest = temp(t.Dest) },
             BlackBox b => b with { Dest = temp(b.Dest), Value = temp(b.Value) },
+            KeepAlive k => k with { Value = temp(k.Value) },
             CountedLoopHead h => h with { Cursor = local(h.Cursor), Last = local(h.Last) },
             StripBlock s => s with { End = temp(s.End), Cursor = temp(s.Cursor), Last = temp(s.Last) },
             PlaceAt p => p with { Dest = temp(p.Dest), Address = temp(p.Address) },

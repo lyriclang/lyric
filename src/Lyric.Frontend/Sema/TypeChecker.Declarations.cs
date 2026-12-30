@@ -45,6 +45,11 @@ public sealed partial class TypeChecker
 
             // Typed and checked with the module's bindings (ComputeGlobals).
             if (m is StaticBindingDecl) continue;
+            if (m is ComptimeAssertDecl asserted)
+            {
+                CheckComptimeAssert(asserted.Assert, ts.Members);
+                continue;
+            }
 
             // A field default is an EXPRESSION and has to be checked like any other. Without this
             // visit its type never reaches the side table, the lowering reads an ErrorType at the
@@ -647,8 +652,8 @@ public sealed partial class TypeChecker
             if (!isCached)
             {
                 foreach (var (priorSite, priorTarget, priorInstance, priorIface, priorAt, _) in seen)
-                    if (priorSite != site && ReferenceEquals(priorTarget, target) && TypeFacts.Overlaps(priorInstance, instance)
-                        && TypeFacts.Overlaps(priorIface, ifaceInstance))
+                    if (priorSite != site && ReferenceEquals(priorTarget, target)
+                        && TypeFacts.CanMeet((priorInstance, instance), (priorIface, ifaceInstance)))
                     {
                         _de.Report(new Diagnostic("LYR-SEM0133", Severity.Error, NodeSpan(node),
                             $"'{TypeFacts.Display(instance)}' conforms to '{TypeFacts.Display(ifaceInstance)}' twice — one conformance per type and interface, whole-program; no specialization")
@@ -782,12 +787,12 @@ public sealed partial class TypeChecker
     private bool Meets(ExtensionBlock a, LyrType aTarget, ExtensionBlock b, LyrType bTarget)
     {
         if (a.IsBlanketTarget && b.IsBlanketTarget) return true;
-        if (!a.IsBlanketTarget && !b.IsBlanketTarget) return TypeFacts.Overlaps(aTarget, bTarget);
+        if (!a.IsBlanketTarget && !b.IsBlanketTarget) return TypeFacts.CanMeet((aTarget, bTarget));
         var (blanket, shape) = a.IsBlanketTarget ? (a, bTarget) : (b, aTarget);
         if (BlockSubstitution(blanket, shape) is not null) return true;
         foreach (var other in _comp.Extensions.Blocks)
             if (IsShapeBlock(other) && other.Decl.Interfaces.Length > 0
-                && BlockTargetType(other) is var named && TypeFacts.Overlaps(named, shape)
+                && BlockTargetType(other) is var named && TypeFacts.CanMeet((named, shape))
                 && BlockSubstitution(blanket, named) is not null)
                 return true;
         return false;
@@ -1124,6 +1129,12 @@ public sealed partial class TypeChecker
         _ => ["OnMember", "OnDecl", "OnAny"], // an associated type
     };
 
+    /// <summary>Whether a type is an attribute: a struct declaring one of std.core's markers.</summary>
+    internal static bool IsAttribute(TypeSymbol ts, SymbolTable? core, BindingResult binding) =>
+        ts.Kind == TypeSymbolKind.Struct && core is not null
+        && Enum.GetValues<AttributeSite>().SelectMany(Admitting).Distinct()
+            .Any(name => core.LookupLocal(name) is TypeSymbol marker && Conformance.Implements(ts, marker, binding));
+
     /// <summary>
     /// The attributes of one declaration or of the module header.
     ///
@@ -1221,6 +1232,18 @@ public sealed partial class TypeChecker
             foreach (var f in attribute.Fields) CheckExpr(f.Value, scope);
             return null;
         }
+        if (attribute.Path is [var hidden] && _comp.PreludeMember(hidden) is TypeSymbol passed
+            && !ReferenceEquals(sym, passed) && IsAttribute(passed, _coreMembers, _binding)
+            && !(sym is TypeSymbol own && IsAttribute(own, _coreMembers, _binding)))
+        {
+            _de.Report(new Diagnostic("LYR-SEM0065", Severity.Error, attribute.PathSpan,
+                $"'@{hidden}' names this module's '{hidden}', which hides the prelude's attribute and is none")
+            {
+                Notes = [DiagnosticNote.Help($"import the attribute under another name, 'import std.core {{ {hidden} as Std{hidden} }};', and write '@Std{hidden}'")],
+            });
+            foreach (var f in attribute.Fields) CheckExpr(f.Value, scope);
+            return null;
+        }
         if (sym is not TypeSymbol { Kind: TypeSymbolKind.Struct } ts)
         {
             _de.Report("LYR-SEM0065", Severity.Error, attribute.PathSpan,
@@ -1252,6 +1275,11 @@ public sealed partial class TypeChecker
         if (ReferenceEquals(ts, _coreMembers?.LookupLocal("Layout")))
         {
             CheckLayoutForm(attribute);
+            return ts;
+        }
+        if (ReferenceEquals(ts, _coreMembers?.LookupLocal("Packed")) || ReferenceEquals(ts, _coreMembers?.LookupLocal("Align")))
+        {
+            CheckShapeForm(attribute);
             return ts;
         }
         if (ReferenceEquals(ts, _coreMembers?.LookupLocal("Export")))

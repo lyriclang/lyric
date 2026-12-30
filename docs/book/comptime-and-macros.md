@@ -186,6 +186,40 @@ unused-branch declaration from being built. Each `@When` declaration keeps its o
 module (selected at call sites with `comptime if`), and calling a declaration whose `@When`
 condition is false outside an untaken `comptime if` branch is a compile error (`LYR-CT0006`).
 
+## Conditions on parameters: `comptime assert`
+
+A generic body is checked once, for every argument it could get. What holds only for some of them
+is written as a condition: `comptime assert(condition, "text");` in a function, in a struct, class
+or enum, or at module level. It is asked while compiling, once for each instance the program makes,
+and a `false` one stops the build with the text, the values and the place that asked for the
+instance.
+
+```lyric
+import std.io { println };
+
+struct Ring<const N: int> {
+    slots: int[N],
+    comptime assert((N & (N - 1)) == 0, "a ring holds a power of two");
+
+    fn wrap(i: int): int {
+        return i & (N - 1);
+    }
+}
+
+fn main(): void {
+    let ring = Ring<8> { slots = [0] * 8 };
+    println(ring.wrap(11));
+}
+```
+
+```output
+3
+```
+
+`Ring<6>` would be refused with `LYR-CT0008`, also where the `6` comes from the length of an array
+and passes through other generic functions on the way; the report lists them. A condition that
+names no parameter is asked once. An instance the program never asks for is not checked.
+
 ## Structural reflection with `std.meta` and `comptime for`
 
 `std.meta` exposes compile-time information about types, fields, enum variants, members,

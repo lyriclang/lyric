@@ -90,7 +90,7 @@ public class NamedMeaningTests
     {
         var error = OnlyError("fn f(b: uint8[]) { let _ = b + b[0..1]; }");
         Assert.Equal("LYR-SEM0003", error.Code);
-        Assert.Equal(".toArray()", Written(error));
+        Assert.Equal(".iter().toArray()", Written(error));
     }
 
     [Fact]

@@ -100,7 +100,7 @@ public sealed partial class TypeChecker
                     ? " — C calls a function by its address alone: a function by its name, or a lambda that captures "
                       + "nothing and throws nothing, of the same signature"
                 : "";
-            var notes = ConversionHelp(expr, from, to, fromText, toText);
+            DiagnosticNote[] notes = [.. ConversionHelp(expr, from, to, fromText, toText), .. FieldBehindMethod(expr)];
             var labels = paramSpan is { File.IsValid: true } ps && paramName is not null
                 ? new[] { new LabeledSpan(ps, $"parameter '{paramName}' expects '{toText}' here") }
                 : _expectedAt is { File.IsValid: true } at
@@ -128,9 +128,12 @@ public sealed partial class TypeChecker
             if (from is StringViewType)
                 return [Written("convert 'StringView' to 'string' with '.toString()'", expr, ".toString()")];
         }
-        if ((from is SliceOf sl && to is ArrayOf ar && LyrType.Equal(sl.Element, ar.Element))
-            || (from is InlineArrayOf ia && to is ArrayOf iar && LyrType.Equal(ia.Element, iar.Element)))
-            return [Written("copy into a heap array with '.toArray()'", expr, ".toArray()")];
+        if (to is ArrayOf array && from is SliceOf or InlineArrayOf && CopiedElement(from) is { } element
+            && LyrType.Equal(element, array.Element))
+        {
+            var copy = CopySuffix(from);
+            return [Written($"copy into a heap array with '{copy}'", expr, copy)];
+        }
         // 'b - a' as a comparison: the sign says in other languages what an 'Ordering' says here
         if (TypeFacts.IsNumeric(from) && to is NamedRef ordering
             && ReferenceEquals(ordering.Symbol, _comp.FindModule(["std", "core"])?.Members.LookupLocal("Ordering")))
@@ -147,6 +150,17 @@ public sealed partial class TypeChecker
             return [Written($"cast explicitly with 'as {toText}'", expr, $" as {toText}")];
         return [];
     }
+
+    private static LyrType? CopiedElement(LyrType viewed) => viewed switch
+    {
+        SliceOf slice => slice.Element,
+        InlineArrayOf inline => inline.Element,
+        _ => null,
+    };
+
+    /// <summary>What copies <paramref name="viewed"/> into a new array: <c>toArray()</c> is an inline
+    /// array's own; a view has none, and its iterator's collects it.</summary>
+    private static string CopySuffix(LyrType viewed) => viewed is SliceOf ? ".iter().toArray()" : ".toArray()";
 
     /// <summary>A help that is a change: <paramref name="suffix"/> written behind the expression. It
     /// binds to what stands before it, so an expression that is not a name, a member, a call, an
@@ -386,6 +400,7 @@ public sealed partial class TypeChecker
         }
         if (coercionSite && to is PrimitiveType pt && LiteralAdaptsTo(expr, pt)) return true; // literal fit
         if (coercionSite && TypeFacts.Widens(from, to)) return true;                           // int8 to int, T1c
+        if (coercionSite && PointerTypes.Widens(from, to)) return true;                         // *mut T to *T, any to *void
         if (ImplementsInterface(from, to)) return true;   // T to I when T :: [I]
         // Every struct, class and enum value is an 'Any' at the transition: the empty
         // interface asks nothing, so nothing has to be declared. A built-in's value
@@ -642,6 +657,10 @@ public sealed partial class TypeChecker
         // into its interface in a box as a built-in's does (05 §13 rule 6).
         if (IsShape(from))
             return Satisfies(from, target, to);
+        // A coroutine's shape is what it yields and returns (rule 6): a block gives it the interface.
+        // What it is built in is left out, those conformances having no table to box into.
+        if (from is CoroutineOf && BlockConforms(from, target, to, shapes: true))
+            return true;
 
         // A type parameter satisfies what its constraints demand. It has no symbol of its own, so it
         // stands here beside rather than inside SymbolOf.

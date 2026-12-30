@@ -41,7 +41,7 @@ public sealed partial class CEmitter
 
     /// <summary>Part of every build cache key: a change in emission is a change in the C, and the
     /// cache must not hand out the old C for it. Bump it with the emission.</summary>
-    public const string Version = "r1j";
+    public const string Version = "r1k";
 
     private readonly IrModule _module;
     private readonly SourceManager _sources;
@@ -256,7 +256,12 @@ public sealed partial class CEmitter
     /// is the module's for a module's unit and the instance's for an instance's;
     /// <see cref="Order"/> is a module unit's place among the module units (<see cref="UnitSet.Modules"/>),
     /// which are not written in that order.</summary>
-    public sealed record Piece(PieceKind Kind, string? Name, string Text, (int Group, string Module, int File, int Part) Order = default);
+    public sealed record Piece(PieceKind Kind, string? Name, string Text, (int Group, string Module, int File, int Part) Order = default)
+    {
+        /// <summary>The unit holds the standard library's code alone: its modules, and the instances
+        /// of what it declares, whatever their type arguments. A debug build optimizes it.</summary>
+        public bool Std { get; init; }
+    }
 
     /// <summary>The order the module units stand in, whatever order they were written in.</summary>
     public static readonly IComparer<(int Group, string Module, int File, int Part)> ModuleOrder =
@@ -356,7 +361,10 @@ public sealed partial class CEmitter
                 var emitter = new CEmitter(module, sources, stdlibRoot, null, overflowChecks, optimized, EmitKind.Module, filesParts[k]) { Internals = internals };
                 if (k == 0) modName = emitter.ModuleUnitName(new FileId(file));
                 var shown = filesParts.Count == 1 ? modName : $"{modName}, part {k + 1} of {filesParts.Count}";
-                yield return new Piece(PieceKind.Module, shown, emitter.ModuleUnitText(headerInclude), (0, modName, file, k));
+                yield return new Piece(PieceKind.Module, shown, emitter.ModuleUnitText(headerInclude), (0, modName, file, k))
+                {
+                    Std = InStdlib(sources, stdlibRoot, new FileId(file)),
+                };
             }
         }
 
@@ -372,20 +380,25 @@ public sealed partial class CEmitter
 
         var instanceNames = module.Functions.Select(f => InstanceOf(f.Name)).OfType<string>()
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var stdInstances = StdInstances(module, sources, stdlibRoot);
         const int InstanceBucketThreshold = 32;
         const int InstanceBucketCount = 32;
         if (instanceNames.Count <= InstanceBucketThreshold)
         {
             foreach (var instance in instanceNames)
                 yield return new Piece(PieceKind.Instance, instance,
-                    new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized) { Internals = internals }.Text());
+                    new CEmitter(module, sources, stdlibRoot, instance, overflowChecks, optimized) { Internals = internals }.Text())
+                {
+                    Std = stdInstances.Contains(instance),
+                };
             yield break;
         }
 
-        var buckets = new HashSet<string>?[InstanceBucketCount];
+        // std's instances and the program's never share a unit: their C flags may differ
+        var buckets = new HashSet<string>?[2 * InstanceBucketCount];
         foreach (var name in instanceNames)
         {
-            var bucket = InstanceBucket(name, InstanceBucketCount);
+            var bucket = InstanceBucket(name, InstanceBucketCount) + (stdInstances.Contains(name) ? InstanceBucketCount : 0);
             buckets[bucket] ??= new HashSet<string>(StringComparer.Ordinal);
             buckets[bucket]!.Add(name);
         }
@@ -394,16 +407,22 @@ public sealed partial class CEmitter
             .Where(f => f.Instance is not null)
             .GroupBy(f => f.Instance!, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Sum(f => f.Weight), StringComparer.Ordinal);
-        for (var b = 0; b < InstanceBucketCount; b++)
+        for (var b = 0; b < buckets.Length; b++)
         {
             if (buckets[b] is not { } bucket) continue;
+            var std = b >= InstanceBucketCount;
+            var number = (b % InstanceBucketCount).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
             var cut = InstanceParts(bucket, weightOf, partBudget);
             for (var k = 0; k < cut.Count; k++)
             {
-                var name = cut.Count == 1 ? $"bucket-{b:D2}" : $"bucket-{b:D2}.{k + 1}";
+                var kind = std ? "std-bucket" : "bucket";
+                var name = cut.Count == 1 ? $"{kind}-{number}" : $"{kind}-{number}.{k + 1}";
                 var label = $"{name} ({cut[k].Count} instances)";
                 yield return new Piece(PieceKind.Instance, name,
-                    new CEmitter(module, sources, stdlibRoot, cut[k], label, overflowChecks, optimized) { Internals = internals }.Text());
+                    new CEmitter(module, sources, stdlibRoot, cut[k], label, overflowChecks, optimized) { Internals = internals }.Text())
+                {
+                    Std = std,
+                };
             }
         }
     }
@@ -467,6 +486,34 @@ public sealed partial class CEmitter
             held += weight;
         }
         return parts;
+    }
+
+    /// <summary>The instances whose code is the standard library's: every function of theirs that
+    /// names a source names one of std's. An instance holding any code of the program or of a
+    /// package stays the program's.</summary>
+    private static HashSet<string> StdInstances(IrModule module, SourceManager sources, string? stdlibRoot)
+    {
+        var std = new HashSet<string>(StringComparer.Ordinal);
+        var other = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var function in module.Functions)
+        {
+            if (InstanceOf(function.Name) is not { } instance || FirstFileId(function) is not { IsValid: true } file) continue;
+            while (sources.OriginOf(file) is { At.File.IsValid: true } o) file = o.At.File;
+            (InStdlib(sources, stdlibRoot, file) ? std : other).Add(instance);
+        }
+        std.ExceptWith(other);
+        return std;
+    }
+
+    /// <summary>Whether a source is the standard library's: it lies under its root.</summary>
+    private static bool InStdlib(SourceManager sources, string? stdlibRoot, FileId file)
+    {
+        if (stdlibRoot is null) return false;
+        var root = Path.GetFullPath(stdlibRoot).TrimEnd('/', '\\');
+        var path = sources.GetPath(file);
+        var full = Path.IsPathRooted(path) ? Path.GetFullPath(path) : path;
+        return full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+               || full.StartsWith(root + '/', StringComparison.Ordinal);
     }
 
     private static bool IsGlobals(IrFunction f) =>
@@ -800,6 +847,7 @@ public sealed partial class CEmitter
     /// makes fresh. One scheme for both, so a narrowed <c>?Point</c> is written in place like
     /// the struct it holds.
     /// </summary>
+    // Lowering/HeldValues asks the same of a value it has to keep: change both together
     private static bool IsAggregate(IrType type) =>
         type is IrStructType or IrEnumType or IrInlineArrayType || (type is IrOptionalType && !IsNiche(type) && !IsCFnNiche(type));
 
@@ -957,8 +1005,34 @@ public sealed partial class CEmitter
 
     /// <summary>The fields of a type laid out from <paramref name="start"/> (8 for a class, past
     /// its header): the offset of each, and the size and alignment of the whole.</summary>
-    private (int[] Offsets, (int Size, int Align) Total) Fields(IrTypeDef def, int start) =>
-        Fields(def.FieldTypes, start);
+    private (int[] Offsets, (int Size, int Align) Total) Fields(IrTypeDef def, int start)
+    {
+        if (!def.IsPacked && !def.IsUnion && def.Alignment == 0) return Fields(def.FieldTypes, start);
+        var offsets = new int[def.FieldTypes.Length];
+        var (at, align) = (start, Math.Max(def.Alignment, start > 0 ? 8 : 1));
+        if (def.IsUnion)
+        {
+            foreach (var field in def.FieldTypes)
+            {
+                var (size, fieldAlign) = LayoutOf(field);
+                at = Math.Max(at, size);
+                align = Math.Max(align, fieldAlign);
+            }
+            return (offsets, ((at + align - 1) / align * align, align));
+        }
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            var (size, fieldAlign) = LayoutOf(def.FieldTypes[i]);
+            if (def.IsPacked) fieldAlign = 1;
+            at = (at + fieldAlign - 1) / fieldAlign * fieldAlign;
+            offsets[i] = at;
+            at += size;
+            align = Math.Max(align, fieldAlign);
+        }
+        // the unused byte of an empty struct
+        if (offsets.Length == 0 && start == 0) at = 1;
+        return (offsets, ((at + align - 1) / align * align, align));
+    }
 
     private (int[] Offsets, (int Size, int Align) Total) Fields(IReadOnlyList<IrType> types, int start)
     {
@@ -1524,7 +1598,8 @@ public sealed partial class CEmitter
                 continue;
             }
             var name = StructName(new TypeId(i));
-            _out.AppendLine($"typedef struct {name} {name};");
+            var word = _module.Types[i].IsUnion ? "union" : "struct";
+            _out.AppendLine($"typedef {word} {name} {name};");
             foreach (var variant in _module.Types[i].Variants)
                 _out.AppendLine($"typedef struct {StructName(variant)} {StructName(variant)};");
         }
@@ -1583,13 +1658,21 @@ public sealed partial class CEmitter
             if (def.IsEnum) { DefineEnum(index, def, Require); return; }
             foreach (var field in def.FieldTypes) Require(field);
             var name = StructName(new TypeId(index));
-            _out.AppendLine($"struct {name} {{");
+            var shape = (def.IsPacked, def.Alignment) switch
+            {
+                (true, > 0) => $"__attribute__((packed, aligned({def.Alignment}))) ",
+                (true, _) => "__attribute__((packed)) ",
+                (_, > 0) => $"__attribute__((aligned({def.Alignment}))) ",
+                _ => "",
+            };
+            _out.AppendLine($"{(def.IsUnion ? "union" : "struct")} {shape}{name} {{");
             if (def.IsClass) _out.AppendLine("    LyrObj header;");
             // A struct without fields holds one unused byte: C has no empty struct.
             if (def.IsStruct && def.FieldTypes.Length == 0) _out.AppendLine("    uint8_t lyr_unit;");
             for (var i = 0; i < def.FieldTypes.Length; i++)
                 _out.AppendLine($"    {Declare(def.FieldTypes[i], FieldName(def.FieldNames[i]))};");
             _out.AppendLine("};");
+            if (shape.Length > 0 || def.IsUnion) AssertShape(name, def);
             if (def.IsClass) Descriptor(new TypeId(index), def, defineData);
         }
         foreach (var i in indices) Define(i);
@@ -1726,6 +1809,20 @@ public sealed partial class CEmitter
         return lifted.Concat(tested).Concat(rows).Distinct().Order();
     }
 
+    /// <summary>The layout a packed or aligned struct was asked for, held against C's.</summary>
+    private void AssertShape(string name, IrTypeDef def)
+    {
+        var (offsets, total) = Fields(def, 0);
+        _out.AppendLine($"_Static_assert(sizeof({name}) == {total.Size}, \"layout of {name}\");");
+        _out.AppendLine($"_Static_assert(_Alignof({name}) == {total.Align}, \"layout of {name}\");");
+        for (var i = 0; i < offsets.Length; i++)
+            _out.AppendLine($"_Static_assert(offsetof({name}, {FieldName(def.FieldNames[i])}) == {offsets[i]}, \"layout of {name}\");");
+    }
+
+    /// <summary>Where a box holds its value: behind the header, or further on where the value asks
+    /// for more than the header gives.</summary>
+    private int BoxedAt(IrType value) => Math.Max(8, LayoutOf(value).Align);
+
     private void DefineBox(int type, bool defineData)
     {
         var def = _module.Types[type];
@@ -1734,12 +1831,13 @@ public sealed partial class CEmitter
         var inner = def.IsBuiltinBox ? def.FieldTypes[0]
             : def.IsEnum ? (IrType)new IrEnumType(new TypeId(type)) : new IrStructType(new TypeId(type));
         var (size, align) = LayoutOf(inner);
-        if (align > 8) throw new InvalidOperationException($"a box of {Display(inner)} would need {align}-byte alignment");
-        var total = 8 + (size + 7) / 8 * 8;
+        if (align > 16) throw new InvalidOperationException($"a box of {Display(inner)} would need {align}-byte alignment");
+        var at = BoxedAt(inner);
+        var total = (at + size + at - 1) / at * at;
         var name = BoxName(type);
         _out.AppendLine($"typedef struct {{ LyrObj header; {Declare(inner, "value")}; }} {name};");
         _out.AppendLine($"_Static_assert(sizeof({name}) == {total}, \"layout of {name}\");");
-        _out.AppendLine($"_Static_assert(offsetof({name}, value) == 8, \"layout of {name}\");");
+        _out.AppendLine($"_Static_assert(offsetof({name}, value) == {at}, \"layout of {name}\");");
         if (!defineData) { _out.AppendLine($"extern const LyrDesc {BoxDesc(type)};"); return; }
         EmitBoxDescriptorDef(type);
     }
@@ -1750,11 +1848,12 @@ public sealed partial class CEmitter
         var inner = def.IsBuiltinBox ? def.FieldTypes[0]
             : def.IsEnum ? (IrType)new IrEnumType(new TypeId(type)) : new IrStructType(new TypeId(type));
         var (size, _) = LayoutOf(inner);
-        var total = 8 + (size + 7) / 8 * 8;
+        var at = BoxedAt(inner);
+        var total = (at + size + at - 1) / at * at;
         var name = BoxName(type);
         var words = new List<int>();
         var ambiguous = false;
-        ReferenceWords(inner, 8, words, ref ambiguous);
+        ReferenceWords(inner, at, words, ref ambiguous);
         var text = (def.IsBuiltinBox ? def.Name : $"box<{Qualified(def)}>").Replace("\\", "\\\\").Replace("\"", "\\\"");
         var flags = ambiguous ? "LYR_DESC_HAS_REFS | LYR_DESC_CONSERVATIVE" : "LYR_DESC_HAS_REFS";
         var itables = ItablesOf(type);
@@ -2887,7 +2986,7 @@ public sealed partial class CEmitter
         RootObject r => $"{Temp(r.Dest)} = (uint64_t)(uintptr_t)lyr_root_new({Temp(r.Value)});",
         RootedObject r => $"{Temp(r.Dest)} = ({CType(r.Type)})lyr_ffi_rooted((uint64_t){Temp(r.Root)}, &{DescriptorName(r.Type.Type)});",
         CClosureCallback c => $"{Temp(c.Dest)} = (void *)&{ClosureTrampolineName(c)};",
-        CallImport call => Assign(call.Dest, Intrinsics.Call(_module.Imports[call.Target.Value].Name, call.Args.Select(Value).ToArray())),
+        CallImport call => Assign(call.Dest, RuntimeCall(call)),
         NewObject { Result: IrRefType r } n => $"{Temp(n.Dest)} = ({CType(r)})lyr_alloc(&{DescriptorName(r.Type)});",
         NewObject n => $"{Storage(n.Dest)} = ({CType(n.Result)}){{0}}; {Temp(n.Dest)} = &{Storage(n.Dest)};",
         StructCopy c => $"{Storage(c.Dest)} = *{Temp(c.Value)}; {Temp(c.Dest)} = &{Storage(c.Dest)};",
@@ -2929,11 +3028,20 @@ public sealed partial class CEmitter
             + $"LYR_POLL_BLOCK(lyr_poll, (uint64_t){Temp(s.End)} - (uint64_t){Temp(s.Cursor)});",
         BlackBox b => Assign(b.Dest, Value(b.Value))
             + $" __asm__ volatile(\"\" : : \"r\"(&{(IsAggregate(TypeOf(b.Dest)) ? Storage(b.Dest) : Temp(b.Dest))}) : \"memory\");",
+        // std.ffi's keepAlive: an empty asm that is handed the value's address and may read any
+        // memory, as blackBox's. The value then has to stand there up to here, on the stack,
+        // where the collector looks. A value that refers to nothing holds nothing.
+        KeepAlive k when !_module.HoldsReferences(k.Type) => "",
+        KeepAlive k =>
+            $"__asm__ volatile(\"\" : : \"r\"(&{(IsAggregate(TypeOf(k.Value)) ? Storage(k.Value) : Temp(k.Value))}) : \"memory\");",
         // std.ffi's memory: a place at an address C gave, the size C gives a type, where an
         // array's or a slice's elements begin
         PlaceAt p => $"{Temp(p.Dest)} = ({CType(p.Type)} *)(uintptr_t){Temp(p.Address)};",
         PlaceAddress p => $"{Temp(p.Dest)} = (uint64_t)(uintptr_t){Temp(p.Place)};",
         SizeOf s => $"{Temp(s.Dest)} = (uint64_t){(s.Align ? "_Alignof" : "sizeof")}({CType(s.Type)});",
+        // an empty view may have no storage: what C is handed is an address all the same
+        DataAddress { NeverNull: true } d => $"{Temp(d.Dest)} = (uint64_t)(uintptr_t){Elements(d.Value, d.Element)}; "
+            + $"if ({Temp(d.Dest)} == 0) {{ static _Alignas(16) unsigned char lyr_empty[16]; {Temp(d.Dest)} = (uint64_t)(uintptr_t)lyr_empty; }}",
         DataAddress d => $"{Temp(d.Dest)} = (uint64_t)(uintptr_t){Elements(d.Value, d.Element)};",
         // 'x is T': the descriptor the value's table begins with, or the conformance
         // list behind that descriptor for an interface.
@@ -3038,6 +3146,28 @@ public sealed partial class CEmitter
         return IsAggregate(g.Inner)
             ? $"{check}{Temp(g.Dest)} = &{option}->value;"
             : $"{check}{Temp(g.Dest)} = {option}->value;";
+    }
+
+    /// <summary>The C of a call of the runtime: a vector operation on integers has its own macro,
+    /// which the element type of the first argument tells.</summary>
+    private string RuntimeCall(CallImport call)
+    {
+        var name = _module.Imports[call.Target.Value].Name;
+        var arguments = RuntimeArguments(call);
+        return call.Args.Length > 0 && TypeOf(call.Args[0]) is IrInlineArrayType { Element: var element } && !IsFloat(element)
+            && Intrinsics.IntegerCall(name, _overflowChecks, arguments) is { } integer
+                ? integer
+                : Intrinsics.Call(name, arguments);
+    }
+
+    /// <summary>A runtime macro's arguments: the call's own, and before them, for a macro that
+    /// cannot tell its result's shape from them, a value of the result's type.</summary>
+    private string[] RuntimeArguments(CallImport call)
+    {
+        var arguments = call.Args.Select(Value).ToArray();
+        return Intrinsics.TakesShape(_module.Imports[call.Target.Value].Name)
+            ? [$"({CType(TypeOf(call.Dest!.Value))}){{0}}", .. arguments]
+            : arguments;
     }
 
     private string Assign(TempId? dest, string call) => dest switch
