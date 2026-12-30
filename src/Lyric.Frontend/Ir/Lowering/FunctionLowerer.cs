@@ -182,7 +182,7 @@ internal sealed partial class FunctionLowerer
         _imports = imports;
         _typeTable = typeTable;
         _substitution = substitution;
-        _b = new BlockBuilder(_blocks);
+        _b = new BlockBuilder(_blocks) { Permit = Permitted };
 
         // A coroutine BODY is an ordinary function containing 'yield' ops: the yielded values
         // travel through the suspension, never through 'ret', and what it returns is the
@@ -308,7 +308,7 @@ internal sealed partial class FunctionLowerer
         // A lambda is no generic context of its own; it inherits the one of its body. That it is lowered
         // as a separate function is an implementation decision and must not change the types.
         _substitution = substitution ?? ModuleLowerer.NoSubstitution;
-        _b = new BlockBuilder(_blocks);
+        _b = new BlockBuilder(_blocks) { Permit = Permitted };
 
         if (_types.IsGeneratorLambda(lambda) && _types.TypeOf(lambda) is FnType { Return: CoroutineOf made })
         {
@@ -7742,6 +7742,36 @@ internal sealed partial class FunctionLowerer
     /// names the call's line, as the native check did; a lambda set in place lies outside the
     /// declaration and keeps its own. Nested, the inner call lies in the outer body and maps on.</summary>
     private readonly List<(Span Body, Span Call)> _inlineSpans = [];
+
+    private static readonly HashSet<string> FloatVectorOperations = new(StringComparer.Ordinal)
+    {
+        "std.simd.vadd", "std.simd.vsub", "std.simd.vmul", "std.simd.vdiv", "std.simd.vneg",
+        "std.simd.vsum", "std.simd.vproduct",
+    };
+
+    private IrOp Permitted(IrOp op)
+    {
+        if (_typeTable.Floats is not { } permissions) return op;
+        switch (op)
+        {
+            case BinOp binary when permissions.At(binary.Span) is var held and not FloatPermits.None:
+                return binary with { Float = held };
+            case UnOp unary when permissions.At(unary.Span) is var held and not FloatPermits.None:
+                return unary with { Float = held };
+            case CallImport call when FloatVectorOperations.Contains(_imports.Used[call.Target.Value].Name):
+                // std.simd's operations are the arithmetic of whoever wrote the operation: out of
+                // std's own text to the call that stands in another's
+                var span = call.Span;
+                for (var i = _inlineSpans.Count - 1; i >= 0 && permissions.InStd(span); i--)
+                {
+                    var (body, site) = _inlineSpans[i];
+                    if (span.File == body.File && body.Start <= span.Start && span.End <= body.End) span = site;
+                }
+                return call with { Float = permissions.At(span) };
+            default:
+                return op;
+        }
+    }
 
     private Span MapInlineSpan(Span span)
     {

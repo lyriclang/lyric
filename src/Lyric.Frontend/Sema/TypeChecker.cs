@@ -684,7 +684,7 @@ public sealed partial class TypeChecker
         {
             case FunctionDecl fn:
                 var fnAttributes = CheckAttributes(fn.Attributes, AttributeSite.Function, fn.Generics.Length > 0,
-                    module.Members, "a function");
+                    module.Members, "a function", fn);
                 if (fnAttributes.Exists(IsCanonicalTest)) CheckTest(fn, module);
                 foreach (var attribute in fn.Attributes)
                     if (_result.RefOf(attribute) is TypeSymbol named && ReferenceEquals(named, _coreMembers?.LookupLocal("Export")))

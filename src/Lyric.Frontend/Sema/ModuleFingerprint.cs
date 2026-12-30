@@ -365,7 +365,8 @@ public static class ModuleFingerprint
         public void Attribute(AttributeNode a, string at = "") => Line(at + AttributeText(a));
 
         private string AttributeText(AttributeNode a) =>
-            $"@{string.Join('.', a.Path)}" + string.Join("", a.Fields.Select(f => " " + Structure(f))) + (a.Positional is { } p ? " (" + Structure(p) + ")" : "");
+            $"@{string.Join('.', a.Path)}" + string.Join("", a.Fields.Select(f => " " + Structure(f))) + (a.Positional is { } p ? " (" + Structure(p) + ")" : "")
+            + (a.Cases is { } c ? " {." + string.Join(".", c) + "}" : "");
 
         private string Clause(ImportClause? clause) => clause switch
         {

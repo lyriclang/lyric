@@ -1,3 +1,4 @@
+using System;
 ﻿using Lyric.Core;
 
 namespace Lyric.Ir;
@@ -29,8 +30,21 @@ public abstract record IrTerminator(Span Span) : IrInst(Span);
 
 //Ir Op
 public sealed record Const(TempId Dest, IrType Type, IrConstValue Value, Span Span, bool Shared = false) : IrOp(Span);
-public sealed record BinOp(TempId Dest, IrBinKind Kind, IrType Type, TempId Lhs, TempId Rhs, Span Span) : IrOp(Span);
-public sealed record UnOp(TempId Dest, IrUnKind Kind, IrType Type, TempId Operand, Span Span) : IrOp(Span);
+/// <summary>The permissions of <c>@Float</c> and of the profile's <c>fastMath</c>: what a float
+/// operation may do beside computing as written. They belong to the operation, so that a body the
+/// inliner moves keeps its own.</summary>
+[Flags]
+public enum FloatPermits : byte { None = 0, Reassociate = 1, Fuse = 2, Reciprocal = 4, All = 7 }
+
+public sealed record BinOp(TempId Dest, IrBinKind Kind, IrType Type, TempId Lhs, TempId Rhs, Span Span) : IrOp(Span)
+{
+    /// <summary>What a float operation may do beside computing as written.</summary>
+    public FloatPermits Float { get; init; }
+}
+public sealed record UnOp(TempId Dest, IrUnKind Kind, IrType Type, TempId Operand, Span Span) : IrOp(Span)
+{
+    public FloatPermits Float { get; init; }
+}
 public sealed record Convert(TempId Dest, IrType From, IrType To, TempId Operand, Span Span) : IrOp(Span);
 public sealed record LoadLocal(TempId Dest, LocalId Local, IrType Type, Span Span) : IrOp(Span);
 public sealed record StoreLocal(LocalId Local, TempId Value, Span Span) : IrOp(Span);
@@ -41,6 +55,9 @@ public sealed record Call(TempId? Dest, FunctionId Target, TempId[] Args, Span S
 // not — and the verifier checks each against its own table.
 public sealed record CallImport(TempId? Dest, ImportId Target, TempId[] Args, Span Span) : IrOp(Span)
 {
+    /// <summary>For an operation on float vectors.</summary>
+    public FloatPermits Float { get; init; }
+
     /// <summary>For a C function's variadic arguments, the ones after its parameters: how each
     /// crosses, in their order. <c>null</c> where the call hands none.</summary>
     public IrCForm[]? Variadic { get; init; }

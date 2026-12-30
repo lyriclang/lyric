@@ -48,6 +48,10 @@ public sealed record ModulePath(string[] Segments, Span Span) : Node(Span);
 /// </summary>
 public sealed record AttributeNode(string[] Path, StructInitField[] Fields, Span Span) : Node(Span)
 {
+    /// <summary>The names of the list form, <c>@Float { .fuse, .reciprocal }</c>, as written;
+    /// null where the attribute is not written so.</summary>
+    public string[]? Cases { get; init; }
+
     /// <summary>The span of the <c>@Name</c> path alone, without the argument block.</summary>
     public required Span PathSpan { get; init; }
 

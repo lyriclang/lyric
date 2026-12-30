@@ -66,7 +66,7 @@ pub let tau: float = 6.283185307179586;
 /// Returns the lesser of `a` and `b`.
 ///
 /// For `float` and `float32`: NaN when either is NaN, and `-0.0` is less than `0.0`, whichever
-/// side each stands on. A profile with `fastMath` does not guarantee these two promises.
+/// side each stands on.
 ///
 /// For any other type: `a` when the two are equal, and when they are unordered.
 pub fn min<T :: [Ordered]>(a: T, b: T): T {
@@ -80,7 +80,7 @@ pub fn min<T :: [Ordered]>(a: T, b: T): T {
 /// Returns the greater of `a` and `b`.
 ///
 /// For `float` and `float32`: NaN when either is NaN, and `0.0` is greater than `-0.0`, whichever
-/// side each stands on. A profile with `fastMath` does not guarantee these two promises.
+/// side each stands on.
 ///
 /// For any other type: `a` when the two are equal, and when they are unordered.
 pub fn max<T :: [Ordered]>(a: T, b: T): T {
