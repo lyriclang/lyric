@@ -6,8 +6,10 @@ namespace Lyric5.Tests;
 /// The program header holds the types, the bindings and the tables, and no prototypes: a function
 /// whose signature changes changes the units that name it, not the header every unit reads, so the
 /// units that do not name it keep their objects. What the header no longer says, a unit says for
-/// itself — from the same <c>Signature</c> that writes the definition, so a unit built before the
-/// change and one built after cannot disagree without the C compiler seeing it.
+/// itself — from the same <c>Signature</c> that writes the definition. The C compiler does not compare a
+/// declaration in one unit with the definition in another; the units agree because both texts come from
+/// the same <c>Signature</c> in the same build, and a signature that changes changes the text of every unit
+/// that names it, so none of them is left with an object made from the old one.
 /// </summary>
 [Collection("console")]
 public class HeadCutTests

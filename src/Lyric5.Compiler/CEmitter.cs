@@ -1341,7 +1341,7 @@ public sealed partial class CEmitter
             _out.AppendLine();
         }
 
-        // No prototypes: each unit declares the functions its own text names (AppendNamedPrototypes), so
+        // No prototypes: each unit declares the functions its own text names (WithNamedPrototypes), so
         // a function whose signature changes changes the units that name it and not the header
         // every unit reads.
         if (ErrorsEndTheProgram() || _module.Exports.Any(e => e.Throws))
@@ -1371,8 +1371,7 @@ public sealed partial class CEmitter
         AppendConstants();
         if (helpers.Length > 0) _out.Append(helpers).AppendLine();
         _out.Append(body);
-        AppendNamedPrototypes(prototypesAt);
-        return _out.ToString();
+        return WithNamedPrototypes(prototypesAt);
     }
 
     private string EntryUnitText(string headerInclude)
@@ -1427,18 +1426,17 @@ public sealed partial class CEmitter
         AppendConstants();
         if (helpers.Length > 0) _out.Append(helpers).AppendLine();
         _out.Append(body);
-        AppendNamedPrototypes(prototypesAt);
-        return _out.ToString();
+        return WithNamedPrototypes(prototypesAt);
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IrModule, Dictionary<string, int>> FunctionsByCName = new();
 
-    /// <summary>Puts, at <paramref name="at"/>, a prototype of each function the text written so far names and
-    /// no other prototype of this unit gives: the header has none, so the unit declares what it reaches. A
-    /// function is named by its C name wherever it appears — a call, an address, a table slot — so the
-    /// names in the text are the whole answer, and every prototype comes from <see cref="Signature"/>, the
-    /// one place that also writes the definition.</summary>
-    private void AppendNamedPrototypes(int at)
+    /// <summary>The text written so far with, at <paramref name="at"/>, a prototype of each function it names and no
+    /// other prototype of this unit gives: the header has none, so the unit declares what it reaches. A function is
+    /// named by its C name wherever it appears — a call, an address, a table slot — so the names in the text are the
+    /// whole answer, and every prototype comes from <see cref="Signature"/>, the one place that also writes the
+    /// definition. The text is read where it stands and copied once, into the string that is returned.</summary>
+    private string WithNamedPrototypes(int at)
     {
         var index = FunctionsByCName.GetValue(_module, module =>
         {
@@ -1446,33 +1444,53 @@ public sealed partial class CEmitter
             for (var i = 0; i < module.Functions.Count; i++) byName[FunctionName(module.Functions[i].Name)] = i;
             return byName;
         });
-        var text = _out.ToString();
         var named = new SortedSet<string>(StringComparer.Ordinal);
         const string Prefix = "lyr__";
-        for (var from = text.IndexOf(Prefix, StringComparison.Ordinal); from >= 0; from = text.IndexOf(Prefix, from, StringComparison.Ordinal))
+        var word = new StringBuilder();
+        var matched = 0;
+        var inWord = false;
+        void Take()
         {
-            var end = from + Prefix.Length;
-            while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] == '_')) end++;
-            var word = text.Substring(from, end - from);
-            if (index.TryGetValue(word, out var function) && !IsInternal(_module.Functions[function])) named.Add(word);
-            from = end;
+            if (index.TryGetValue(word.ToString(), out var function) && !IsInternal(_module.Functions[function])) named.Add(word.ToString());
         }
-        if (named.Count == 0) return;
-        var block = new StringBuilder("/* prototypes of the functions this unit names */\n");
-        foreach (var word in named) block.Append(Signature(_module.Functions[index[word]])).Append(";\n");
-        block.Append('\n');
-        _out.Insert(at, block.ToString());
-    }
+        // a name may lie across two chunks of the builder: the scan keeps its state from one to the next
+        foreach (var chunk in _out.GetChunks())
+            foreach (var c in chunk.Span)
+            {
+                if (inWord)
+                {
+                    if (char.IsAsciiLetterOrDigit(c) || c == '_') { word.Append(c); continue; }
+                    Take();
+                    inWord = false;
+                    matched = 0;
+                }
+                if (c == Prefix[matched])
+                {
+                    if (++matched == Prefix.Length)
+                    {
+                        inWord = true;
+                        word.Clear().Append(Prefix);
+                    }
+                }
+                else matched = c == Prefix[0] ? 1 : 0;
+            }
+        if (inWord) Take();
 
-    /// <summary>The prototypes of this unit's internal functions: the header has none, they are
-    /// the unit's own.</summary>
-    private void AppendInternalPrototypes()
-    {
-        var own = Scope().Where(IsInternal).ToList();
-        if (own.Count == 0) return;
-        _out.AppendLine("/* prototypes of the functions no other unit names */");
-        foreach (var function in own) _out.Append(Signature(function)).AppendLine(";");
-        _out.AppendLine();
+        var block = "";
+        if (named.Count > 0)
+        {
+            var text = new StringBuilder("/* prototypes of the functions this unit names */\n");
+            foreach (var name in named) text.Append(Signature(_module.Functions[index[name]])).Append(";\n");
+            block = text.Append('\n').ToString();
+        }
+        var length = _out.Length;
+        return string.Create(length + block.Length, (_out, block, at), static (span, state) =>
+        {
+            var (builder, prototypes, position) = state;
+            builder.CopyTo(0, span[..position], position);
+            prototypes.CopyTo(span[position..]);
+            builder.CopyTo(position, span[(position + prototypes.Length)..], builder.Length - position);
+        });
     }
 
     private string Text()
