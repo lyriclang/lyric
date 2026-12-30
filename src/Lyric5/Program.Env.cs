@@ -90,6 +90,8 @@ public static partial class Program
         }
         static string Bool(bool on) => on ? "true" : "false";
         Field("opt", "--opt", p => p.OptName);
+        // without a 'stdOpt' of the manifest's std's level follows 'opt', the command line's too
+        Field("stdOpt", written.StdOpt is null ? "--opt" : "--std-opt", p => p.StdOptName);
         Field("gc", "--gc", p => p.Gc.ToString().ToLowerInvariant());
         Field("debugInfo", "--debug-info", p => Bool(p.DebugInfo));
         Field("lto", "--lto", p => Bool(p.Lto));

@@ -72,6 +72,8 @@ public static class Metadata
                 json.WriteString("base", profile.Base.Name());
                 if (profile.OptSize) json.WriteString("opt", "size");
                 else json.WriteNumber("opt", profile.Opt);
+                if (profile.StdOptName == "size") json.WriteString("stdOpt", "size");
+                else json.WriteNumber("stdOpt", int.Parse(profile.StdOptName, System.Globalization.CultureInfo.InvariantCulture));
                 json.WriteBoolean("debugInfo", profile.DebugInfo);
                 json.WriteBoolean("lto", profile.Lto);
                 json.WriteBoolean("denyWarnings", profile.DenyWarnings);

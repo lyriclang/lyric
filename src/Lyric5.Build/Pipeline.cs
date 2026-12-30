@@ -364,8 +364,10 @@ public static class Pipeline
             {
                 var fileName = Path.GetFileName(path);
                 var isInst = fileName.StartsWith("inst-", StringComparison.Ordinal);
+                // std's own flags stand behind the program's, so its level wins
+                var std = fileName.StartsWith("mod-std-", StringComparison.Ordinal) || fileName.StartsWith("inst-std-", StringComparison.Ordinal);
                 return new CUnit(path, [], isInst ? [runtimeInclude] : [runtimeInclude, hdrDir],
-                    ExtraFlags: [.. profile.ProgramFlags, .. paths])
+                    ExtraFlags: [.. profile.ProgramFlags, .. paths, .. std ? profile.StdFlags : []])
                 {
                     Shown = isInst
                         ? $"{project.BinaryName} (a generic instance)"
@@ -531,6 +533,8 @@ public static class Pipeline
                     continue;
                 }
                 var prefix = piece.Kind switch { CEmitter.PieceKind.Entry => "entry", CEmitter.PieceKind.Module => "mod", _ => "inst" };
+                // the name says whose code it is: the unit list is all a build that is up to date reads
+                if (piece.Std) prefix += "-std";
                 var path = Path.Combine(cacheDir, "units", $"{prefix}-{Key(Placeless(project, piece.Text))}.c");
                 WriteOnce(path, piece.Text);
                 if (piece.Kind == CEmitter.PieceKind.Entry) entryPath = path;
@@ -970,11 +974,10 @@ public static class Pipeline
     public static int? CheckTogether(IReadOnlyList<Project> programs, BuildProfile profile, Target target, string version,
         TextWriter error)
     {
+        if (!MayBeOne(programs)) return null;
         var first = programs[0];
         var manifest = first.Manifest!;
         var library = HasLibrary(manifest);
-        var entries = programs.Select(p => p.Module).ToList();
-        if ((programs.Count < 2 && !library) || entries.Distinct(StringComparer.Ordinal).Count() != entries.Count) return null;
 
         using var held = OutLock.Take(first.OutDir, error);
         if (CCompiler.Locate() is { } compiler)
@@ -985,14 +988,9 @@ public static class Pipeline
             }
         BuildStatus.Say("Checking", $"{manifest.Name} v{manifest.Version} ({programs.Count} program{(programs.Count == 1 ? "" : "s")}"
             + $"{(library ? " and its library" : "")})");
-        // the library's modules hold the programs' entries; without it, the entries are the roots
-        var roots = library ? SourcesOf(manifest) : programs.Select(SourceOf).ToList();
         CompileResult result;
         using (var phases = new StatusProgress())
-            result = SourceCompiler.CheckProject(roots, OptionsFor(first, profile, target) with
-            {
-                ProgramEntries = entries, LibraryRoots = library, Progress = phases,
-            });
+            result = InOne(programs, OptionsFor(first, profile, target) with { Progress = phases });
         ReportProfile(result);
         if (result.Apart is { } why)
         {
@@ -1009,6 +1007,42 @@ public static class Pipeline
         BuildStatus.Warned(result.Diagnostics.UnsaidWarnings(Lyric.Core.Rendering.RenderStyle.Current));
         result.Render(error);
         return 0;
+    }
+
+    /// <summary>Whether the programs can be one compilation at all: more than one thing to read,
+    /// and each its own entry.</summary>
+    private static bool MayBeOne(IReadOnlyList<Project> programs) =>
+        (programs.Count > 1 || HasLibrary(programs[0].Manifest!))
+        && programs.Select(p => p.Module).Distinct(StringComparer.Ordinal).Count() == programs.Count;
+
+    /// <summary>The programs of a package, and its library, as one compilation: what <c>check</c>
+    /// and <c>fix</c> read. Whether it stands for them, the result says.</summary>
+    private static CompileResult InOne(IReadOnlyList<Project> programs, CompilerOptions options)
+    {
+        var manifest = programs[0].Manifest!;
+        var library = HasLibrary(manifest);
+        // the library's modules hold the programs' entries; without it, the entries are the roots
+        var roots = library ? SourcesOf(manifest) : programs.Select(SourceOf).ToList();
+        return SourceCompiler.CheckProject(roots, options with
+        {
+            ProgramEntries = programs.Select(p => p.Module).ToList(), LibraryRoots = library,
+        });
+    }
+
+    /// <summary>What a pass of <c>lyric fix</c> reads of all the programs at once, or <c>null</c>
+    /// where it reads each by itself (<see cref="ChecksOf"/>): where one compilation would not say
+    /// what they say, and where a finding offers to write an import — which module it names comes
+    /// from what is loaded, and together is more than each loads.</summary>
+    public static CompileResult? ReadTogether(IReadOnlyList<Project> programs)
+    {
+        if (!MayBeOne(programs)) return null;
+        var result = InOne(programs, OptionsFor(programs[0], null, null) with { Lower = false });
+        if (result.Apart is not null || (result.Diagnostics.HasErrors && !result.Standing)) return null;
+        return result.Diagnostics.Diagnostics.SelectMany(d => d.Notes ?? []).Any(note => note.Fix is
+                { Applicability: Lyric.Core.Applicability.Safe } fix && fix.Span.Start == fix.Span.End
+                && fix.Text.TrimStart().StartsWith("import ", StringComparison.Ordinal))
+            ? null
+            : result;
     }
 
     /// <summary>The front end on a program's source, nothing rendered: what <c>lyric fix</c> reads.</summary>

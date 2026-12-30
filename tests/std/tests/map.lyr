@@ -338,3 +338,38 @@ fn anUpdateThatGrowsTheMapWritesItsKey(): void {
     }
     assertEq(sum, 11 + 4949);
 }
+
+// With an optional value the bare 'null' is still the index's own: it takes the key out, while a
+// value of the map's value type, 'null' in it or not, is stored.
+@Test
+fn anOptionalValueIsStoredThroughTheIndex(): void {
+    let m = Map<string, ?int>.new();
+    let none: ?int = null;
+    let five: ?int = 5;
+    m["a"] = 3;
+    m["b"] = five;
+    m["c"] = none;
+    assertEq(m.length(), 3);
+    assertEq((m["a"] ?? none) ?? -1, 3);
+    assertEq((m["b"] ?? none) ?? -1, 5);
+    assertTrue(m.containsKey("c"));
+    assertNull(m["c"]!);
+    m["a"] = null;
+    m["b"] = none;
+    assertFalse(m.containsKey("a"));
+    assertTrue(m.containsKey("b"));
+    assertNull(m["b"]!);
+    assertEq(m.length(), 2);
+}
+
+@Test
+fn anOptionalStringIsStoredThroughTheIndex(): void {
+    let m = Map<int, ?string>.new();
+    let none: ?string = null;
+    m[1] = "x";
+    m[2] = none;
+    assertEq((m[1] ?? none) ?? "-", "x");
+    assertNull(m[2]!);
+    m[1] = null;
+    assertEq(m.length(), 1);
+}
