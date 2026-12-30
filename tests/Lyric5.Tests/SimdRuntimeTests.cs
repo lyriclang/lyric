@@ -8,7 +8,20 @@ namespace Lyric5.Tests;
 /// </summary>
 public sealed class SimdRuntimeTests
 {
-    public static TheoryData<Profile> Profiles => [Profile.Debug, Profile.Release];
+    /// <summary>Every profile with every part of the comparisons: one element type, then what
+    /// is left (<c>SIMD_PART</c> in <c>simd.c</c>). The whole in one C build ran past the build's
+    /// time limit on a busy machine.</summary>
+    public static TheoryData<Profile, int> Parts()
+    {
+        var data = new TheoryData<Profile, int>();
+        foreach (var profile in new[] { Profile.Debug, Profile.Release })
+            for (var part = 1; part <= 11; part++)
+                data.Add(profile, part);
+        return data;
+    }
+
+    private static ProcessRunner.Result RunPart(Profile profile, int part, string[]? args = null) =>
+        RuntimeBuildTests.RunTest("simd", profile, args: args, binary: $"simd-{part}", defines: [$"SIMD_PART={part}"]);
 
     public static TheoryData<string, string> Panics => new()
     {
@@ -30,10 +43,10 @@ public sealed class SimdRuntimeTests
     };
 
     [Theory]
-    [MemberData(nameof(Profiles))]
-    public void The_vector_operations_agree_with_the_scalar_ones(Profile profile)
+    [MemberData(nameof(Parts))]
+    public void The_vector_operations_agree_with_the_scalar_ones(Profile profile, int part)
     {
-        var result = RuntimeBuildTests.RunTest("simd", profile);
+        var result = RunPart(profile, part);
         Assert.True(result.ExitCode == 0, $"exit {result.ExitCode}\nstderr:\n{result.Stderr}");
         Assert.Equal("simd ok", result.Stdout.Trim());
     }
@@ -42,7 +55,7 @@ public sealed class SimdRuntimeTests
     [MemberData(nameof(Panics))]
     public void A_checked_vector_operation_panics_with_its_code(string which, string firstLine)
     {
-        var result = RuntimeBuildTests.RunTest("simd", Profile.Debug, args: [which]);
+        var result = RunPart(Profile.Debug, 0, [which]);
         Assert.True(result.ExitCode == 101, $"exit {result.ExitCode}\nstderr:\n{result.Stderr}");
         Assert.StartsWith(firstLine, result.Stderr.ReplaceLineEndings("\n").Split('\n')[0]);
     }

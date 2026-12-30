@@ -25,6 +25,14 @@
 #include <math.h>
 #include <string.h>
 
+/* The comparisons of all element types in one translation unit take an optimizing C compiler many
+ * minutes, so a build may take one part: SIMD_PART 0 is the panics alone, 1 to 10 the comparisons
+ * of one element type, 11 every pair of the 8-bit types and the conversions. Without it: all. */
+#ifndef SIMD_PART
+#  define SIMD_PART (-1)
+#endif
+#define HAS(part) (SIMD_PART == -1 || SIMD_PART == (part))
+
 #define SHAPE(T, tag, n) typedef struct { T v[n]; } tag##x##n
 #define SHAPES(T, tag)                                                                              \
     SHAPE(T, tag, 1); SHAPE(T, tag, 2); SHAPE(T, tag, 4); SHAPE(T, tag, 8);                         \
@@ -437,16 +445,36 @@ HALVES(double, max_double, LYR_FLOAT_MAX(left, right))
 #define FOR_LENGTHS(M, T, tag)                                                                      \
     M(T, tag##x1) M(T, tag##x2) M(T, tag##x4) M(T, tag##x8)                                         \
     M(T, tag##x16) M(T, tag##x32) M(T, tag##x64)
+#if HAS(1)
 FOR_LENGTHS(CHECK_INT, int8_t, i8)
+#endif
+#if HAS(2)
 FOR_LENGTHS(CHECK_INT, int16_t, i16)
+#endif
+#if HAS(3)
 FOR_LENGTHS(CHECK_INT, int32_t, i32)
+#endif
+#if HAS(4)
 FOR_LENGTHS(CHECK_INT, int64_t, i64)
+#endif
+#if HAS(5)
 FOR_LENGTHS(CHECK_INT, uint8_t, u8)
+#endif
+#if HAS(6)
 FOR_LENGTHS(CHECK_INT, uint16_t, u16)
+#endif
+#if HAS(7)
 FOR_LENGTHS(CHECK_INT, uint32_t, u32)
+#endif
+#if HAS(8)
 FOR_LENGTHS(CHECK_INT, uint64_t, u64)
+#endif
+#if HAS(9)
 FOR_LENGTHS(CHECK_FLOAT, float, f32)
+#endif
+#if HAS(10)
 FOR_LENGTHS(CHECK_FLOAT, double, f64)
+#endif
 
 /* Every pair of int8 and of uint8, sixteen at a time: the detection has no other cases. */
 #define CHECK_EVERY_PAIR(T, V, low)                                                                 \
@@ -472,9 +500,12 @@ FOR_LENGTHS(CHECK_FLOAT, double, f64)
                 (void)r;                                                                            \
             }                                                                                       \
     }
+#if HAS(11)
 CHECK_EVERY_PAIR(int8_t, i8x16, -128)
 CHECK_EVERY_PAIR(uint8_t, u8x16, 0)
+#endif
 
+#if HAS(11)
 static void check_conversions(void) {
     for (int round = 0; round < 300; round++) {
         f32x8 f;
@@ -497,22 +528,45 @@ static void check_conversions(void) {
         }
     }
 }
+#endif
 
 #define RUN(T, V) check_##V();
 static void compare(void) {
+#if HAS(1)
     FOR_LENGTHS(RUN, int8_t, i8)
+#endif
+#if HAS(2)
     FOR_LENGTHS(RUN, int16_t, i16)
+#endif
+#if HAS(3)
     FOR_LENGTHS(RUN, int32_t, i32)
+#endif
+#if HAS(4)
     FOR_LENGTHS(RUN, int64_t, i64)
+#endif
+#if HAS(5)
     FOR_LENGTHS(RUN, uint8_t, u8)
+#endif
+#if HAS(6)
     FOR_LENGTHS(RUN, uint16_t, u16)
+#endif
+#if HAS(7)
     FOR_LENGTHS(RUN, uint32_t, u32)
+#endif
+#if HAS(8)
     FOR_LENGTHS(RUN, uint64_t, u64)
+#endif
+#if HAS(9)
     FOR_LENGTHS(RUN, float, f32)
+#endif
+#if HAS(10)
     FOR_LENGTHS(RUN, double, f64)
+#endif
+#if HAS(11)
     every_i8x16();
     every_u8x16();
     check_conversions();
+#endif
 }
 
 static int64_t panics(void) { return program(); }
