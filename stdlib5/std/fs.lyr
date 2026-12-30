@@ -40,7 +40,7 @@
 //! false
 //! ```
 import std.collections { List };
-import std.core { Utf8Error, sliceAddress };
+import std.core { Utf8Error, closedCloseable, sliceAddress };
 import std.crypto { randomUint64 };
 import std.io;
 import std.io {
@@ -335,6 +335,8 @@ pub fn readBytes(path: StringView): uint8[] throws IoError {
 /// Throws [IoError] with the path when the file cannot be opened.
 pub fn lines(path: StringView): FileLinesIter throws IoError {
     let f = try File.open(path);
+    // the iterator's own: where nothing closes it, one warning names the iterator, not its file too
+    closedCloseable(f);
     return FileLinesIter { file = f, reader = TextReader.new(f) };
 }
 

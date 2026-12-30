@@ -243,6 +243,39 @@ public class WeakTests
         Assert.True(lines.Length < 20, error);
     }
 
+    /// <summary>One leak, one line: the file the iterator of <c>std.fs.lines</c> opened is its own.</summary>
+    [Theory]
+    [InlineData("immix")]
+    [InlineData("boehm")]
+    public void Lines_left_early_are_one_warning_that_names_the_iterator(string collector)
+    {
+        var (exit, output, error) = Run("""
+            import std.fs;
+            import std.gc;
+            import std.io { println };
+
+            fn firsts(path: string): void {
+                for (_ in 0..50) {
+                    try! fs.lines(path).map((l) => l).first();
+                }
+            }
+
+            fn main(): void {
+                let path = f"{try! fs.tempDir()}/lyric-lines-left.txt";
+                try! fs.writeText(path, "a\nb\n");
+                firsts(path);
+                gc.collect();
+                gc.collect();
+                println("done");
+            }
+            """, "debug", collector);
+        Assert.True(exit == 0, error);
+        Assert.Equal("done\n", output);
+        Assert.Contains("std.fs.FileLinesIter were collected without close()", error);
+        Assert.DoesNotContain("std.fs.File ", error);
+        Assert.DoesNotContain("MapIter", error);
+    }
+
     [Theory]
     [InlineData("immix")]
     [InlineData("boehm")]
