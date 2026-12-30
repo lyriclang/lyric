@@ -283,12 +283,18 @@ public static class ProcessRunner
         return thread;
     }
 
-    /// <summary>What a process that did not end looks like, taken before it is killed: its age
-    /// and CPU time, each thread's state, how much of its output was read, and this process's
-    /// thread pool. A value the system does not give is named as such; none of them waits.</summary>
-    private static string State(Process process, Reading stdout, Reading stderr)
+    /// <summary>What a process that did not end looks like, taken before it is killed: the
+    /// description of <see cref="Describe"/> and how much of its output was read.</summary>
+    private static string State(Process process, Reading stdout, Reading stderr) =>
+        "\n--- before it was killed:" + Describe(process)
+        + $"\nread so far: stdout {Utf8.GetByteCount(stdout.Text)} bytes, stderr {Utf8.GetByteCount(stderr.Text)} bytes";
+
+    /// <summary>What a running process looks like, one line each: its age and CPU time, each
+    /// thread's state, and the thread pool of this process. A value the system does not give is
+    /// named as such; none of them waits.</summary>
+    public static string Describe(Process process)
     {
-        var report = new StringBuilder("\n--- before it was killed:");
+        var report = new StringBuilder();
         void Line(Func<string> text)
         {
             try { report.Append('\n').Append(text()); }
@@ -314,7 +320,6 @@ public static class ProcessRunner
             }
             return lines.ToString();
         });
-        Line(() => $"read so far: stdout {Utf8.GetByteCount(stdout.Text)} bytes, stderr {Utf8.GetByteCount(stderr.Text)} bytes");
         Line(() =>
         {
             ThreadPool.GetAvailableThreads(out var free, out _);
