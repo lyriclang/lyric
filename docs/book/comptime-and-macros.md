@@ -360,6 +360,11 @@ pub macro Logged(target: FnDecl): Decl {
   `Logged` resolves to `std.io.println` even if the caller did not import `println`). Spliced
   fragments (`#{n}`, `#{body}`) keep the caller's scope. If you construct AST nodes manually without
   `quote`, use `Ident.fresh("tmp")` to avoid variable capture.
+- **Constants and lengths**: a local `const` is `Stmt.Const`, a `const` of a module or a type
+  `Decl.Const`. An `EnumDecl`, `InterfaceDecl` or `ExtendDecl` holds its constants in `consts`,
+  beside `statics`, so a macro that builds such a declaration anew passes `consts` on. `int[4]` is
+  `Type.Array`; a length written as a name, `int[size]` or `int[S.size]`, is `Type.ArrayOf` with
+  that expression.
 - **`std.syntax` toolkit**:
   - `parseExpr(s)`, `parseStmts(s)`, `parseDecls(s)` parse Lyric source strings into AST values.
   - `.toSource()` formats any `Expr`, `Stmt`, `Block`, `Decl`, `Type`, or `Pattern` back to source.

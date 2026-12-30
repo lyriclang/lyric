@@ -37,15 +37,15 @@ internal sealed class ConstantLengths
 
     /// <summary>A block's names have their order, as with 'let': what stands after
     /// <paramref name="at"/> is not seen there.</summary>
-    private Nearer? InBlocks(string name, int at, Locals? locals, ModuleSymbol module)
+    private Nearer? InBlocks(string name, Span? at, Locals? locals, ModuleSymbol module)
     {
         for (; locals is not null; locals = locals.Outer)
         {
-            var binding = locals.Bindings.GetValueOrDefault(name) is { } own && own.Span.End <= at ? own : null;
+            var binding = locals.Bindings.GetValueOrDefault(name) is { } own && Before(own.Span, at) ? own : null;
             for (var i = locals.Imports.Length - 1; i >= 0; i--)
             {
                 var import = locals.Imports[i];
-                if (import.Span.End > at || (binding is not null && import.Span.End < binding.Span.End)) continue;
+                if (!Before(import.Span, at) || (binding is not null && Before(import.Span, binding.Span))) continue;
                 if (Imported(import.Import, module, name) is { } brought) return new Nearer(null, brought, locals);
             }
             if (binding is not null) return new Nearer(binding, null, locals);
@@ -53,9 +53,25 @@ internal sealed class ConstantLengths
         return null;
     }
 
-    /// <summary>Where a name stands: the module, the blocks around it, the position and the value
-    /// parameters of the declarations around it.</summary>
-    private readonly record struct Place(ModuleSymbol Module, Locals? Locals, int At = int.MaxValue, string[]? Values = null);
+    /// <summary>Where a name stands: the module, the blocks around it, the position (none is behind
+    /// everything) and the value parameters of the declarations around it.</summary>
+    private readonly record struct Place(ModuleSymbol Module, Locals? Locals, Span? At = null, string[]? Values = null);
+
+    /// <summary>Whether what is at <paramref name="earlier"/> ends before <paramref name="at"/>. The
+    /// offsets of two files say nothing of each other: what a macro expanded stands where its site
+    /// stands.</summary>
+    private bool Before(Span earlier, Span? at)
+    {
+        if (at is not { } place) return true;
+        if (earlier.File != place.File) (earlier, place) = (Written(earlier), Written(place));
+        return earlier.End <= place.Start;
+    }
+
+    private Span Written(Span span)
+    {
+        while (_comp.Sources.OriginOf(span.File) is { } origin) span = origin.At;
+        return span;
+    }
 
     /// <summary>A constant found, and where its initializer's names stand.</summary>
     private readonly record struct Found(BindingStmt Binding, Symbol? Symbol, Place Place);
@@ -126,13 +142,13 @@ internal sealed class ConstantLengths
             var declared = AstChildren.Of(node).OfType<GenericParam>().Where(g => g.ValueType is not null).Select(g => g.Name).ToArray();
             if (declared.Length > 0) place = place with { Values = [.. place.Values ?? [], .. declared] };
             if (node is NamedType { IsArgument: true, TypeArguments.Length: 0 } argument
-                     && !(argument.Path is [var parameter] && NamesValueParameter(parameter, place with { At = argument.Span.Start })))
-                ValueArgument(argument.Path, argument.Span, place with { At = argument.Span.Start });
+                     && !(argument.Path is [var parameter] && NamesValueParameter(parameter, place with { At = argument.Span })))
+                ValueArgument(argument.Path, argument.Span, place with { At = argument.Span });
             // the count of '[x] * n' is a number of the translation where an inline array is asked
             if (node is BinaryExpr { Operator: BinaryOp.Mul, Left: ArrayLitExpr { Elements.Length: 1 } } repeat)
                 foreach (var (path, span) in NamesIn(repeat.Right))
-                    if (!(path is [var counted] && NamesValueParameter(counted, place with { At = span.Start })))
-                        ValueArgument(path, span, place with { At = span.Start });
+                    if (!(path is [var counted] && NamesValueParameter(counted, place with { At = span })))
+                        ValueArgument(path, span, place with { At = span });
             if (node is Block block)
             {
                 var bindings = new Dictionary<string, BindingStmt>(StringComparer.Ordinal);
@@ -202,9 +218,12 @@ internal sealed class ConstantLengths
     private void Resolve(NamedLength named, Place place)
     {
         var written = string.Join('.', named.Path);
+        var at = place with { At = named.Span };
         // a value parameter's name: the instance says which number it is
-        if (named.Path is [var parameter] && NamesValueParameter(parameter, place with { At = named.Span.Start })) return;
-        var (outcome, value) = Lookup(named.Path, place with { At = named.Span.Start }, out var found);
+        if (named.Path is [var parameter] && NamesValueParameter(parameter, at)) return;
+        // a name a 'quote' wrote is the macro's module's
+        if (named.QuotedFrom is { } quoted && _comp.FindModule(quoted.Split('.')) is { } home) at = new Place(home, null);
+        var (outcome, value) = Lookup(named.Path, at, out var found);
         named.Symbol = found?.Symbol;
         named.Constant = found?.Binding;
         switch (outcome)
@@ -334,7 +353,7 @@ internal sealed class ConstantLengths
     {
         var nearer = InBlocks(path[0], place.At, place.Locals, place.Module);
         if (nearer is { Binding: { } local, Holding: var holding })
-            return path.Length == 1 ? new Found(local, null, new Place(place.Module, holding, local.Span.Start)) : null;
+            return path.Length == 1 ? new Found(local, null, new Place(place.Module, holding, local.Span with { End = local.Span.Start })) : null;
 
         var symbol = nearer is { Imported: { } brought } ? brought : Named(place.Module, path[0]);
         for (var i = 1; i < path.Length && symbol is not null; i++)

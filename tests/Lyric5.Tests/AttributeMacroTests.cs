@@ -156,6 +156,82 @@ public class AttributeMacroTests
         Assert.Equal("1 2\n30\nenter hello\nhello\n", BuildAndRun(dir, "app", "build", "-C", dir));
     }
 
+    /// <summary>Attribute macros over declarations with constants: each rebuilds what it takes,
+    /// <c>consts</c> with it; one adds a constant and one builds an enum without naming
+    /// <c>consts</c>, which the field's default fills.</summary>
+    [Fact]
+    public void An_attribute_macro_carries_the_constants_of_a_declaration()
+    {
+        var dir = Build("""
+            import std.io { println };
+            import app.macros { Again, Doubled, Bare };
+
+            @Again
+            struct Crate {
+                const size = 4;
+                var cells: int[Crate.size],
+            }
+
+            @Doubled
+            enum Color {
+                Red,
+                Green;
+
+                const count = 2;
+                static let first: int = count + 1;
+            }
+
+            @Bare
+            enum Plain { One }
+
+            fn main(): void {
+                let c = Crate { cells = [1, 2, 3, 4] };
+                println(f"{Crate.size} {c.cells.length()} {Color.count} {Color.first} {Color.twice}");
+            }
+            """, macros: """
+            import std.collections { List };
+            import std.syntax { Decl, EnumDecl, StructDecl, ConstDecl, Ident, Expr, Literal, Span, Visibility, Type };
+
+            pub macro Again(target: StructDecl): Decl {
+                let members = List<Decl>.new();
+                for (m in target.members) {
+                    match (m) {
+                        .Const(c) => {
+                            members.push(Decl.Const(ConstDecl {
+                                visibility = c.visibility, name = c.name, type = c.type, init = c.init,
+                                attributes = c.attributes, span = c.span,
+                            }));
+                        },
+                        _ => {
+                            members.push(m);
+                        },
+                    }
+                }
+                return Decl.Struct(target with { members = members.toArray() });
+            }
+
+            pub macro Doubled(target: EnumDecl): Decl {
+                let consts = List<ConstDecl>.new();
+                consts.pushAll(target.consts);
+                consts.push(ConstDecl {
+                    visibility = Visibility.None, name = Ident.of("twice"), type = null,
+                    init = Expr.Literal(Literal.Int(4, null), Span.none()), attributes = [], span = Span.none(),
+                });
+                return Decl.Enum(target with { consts = consts.toArray() });
+            }
+
+            pub macro Bare(target: EnumDecl): Decl {
+                return Decl.Enum(EnumDecl {
+                    visibility = target.visibility, name = target.name, generics = target.generics,
+                    interfaces = target.interfaces, variants = target.variants, types = target.types,
+                    statics = target.statics, methods = target.methods, attributes = target.attributes, span = target.span,
+                });
+            }
+
+            """);
+        Assert.Equal("4 4 2 3 4\n", BuildAndRun(dir, "app", "build", "-C", dir));
+    }
+
     [Fact]
     public void The_declaration_has_to_be_what_the_macro_takes()
     {
