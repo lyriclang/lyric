@@ -480,6 +480,8 @@ fn main(): void {
 
 A **tuple** groups two or more values of potentially different types without declaring a struct. Access elements positionally with `.0`, `.1`, … or destructure them with `let (a, b) = ...`.
 
+On a tuple that may be missing, `t?.0` reads an element and gives `null` where there is no tuple, as `a?.name` does for a field (since 5.3). A chain asks at each step: `t?.0?.name`.
+
 When you want field names for clarity—such as a coordinate pair or a function's multi-value return—you can label tuple elements in the type (`(x: int, y: int)`) and read them by name (`p.x`, `p.y`) as well as by index:
 
 ```lyric

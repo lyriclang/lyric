@@ -706,41 +706,13 @@ public sealed partial class Parser
                 case TokenKind.Dot:
                 {
                     _buffer.Advance();
-                    // 't.0': the element of a tuple by position. The lexer hands the
-                    // number over as a literal; 't.0.1' arrives as the float '0.1' and is two
-                    // members, as Rust reads it.
-                    if (_buffer.Current.TokenKind is TokenKind.IntLiteral or TokenKind.FloatLiteral)
-                    {
-                        var number = _buffer.Advance();
-                        var text = _sm.Slice(number.Span).ToString();
-                        if (text.All(char.IsAsciiDigit))
-                        {
-                            operand = new MemberExpr(operand, text, false, Span.Union(Whole(operand), number.Span)) { MemberSpan = number.Span };
-                            break;
-                        }
-                        var dot = text.IndexOf('.');
-                        if (dot > 0 && text[..dot].All(char.IsAsciiDigit) && text[(dot + 1)..].All(char.IsAsciiDigit))
-                        {
-                            var firstSpan = new Span(number.Span.File, number.Span.Start, number.Span.Start + dot);
-                            var secondSpan = new Span(number.Span.File, number.Span.Start + dot + 1, number.Span.End);
-                            operand = new MemberExpr(operand, text[..dot], false, Span.Union(Whole(operand), firstSpan)) { MemberSpan = firstSpan };
-                            operand = new MemberExpr(operand, text[(dot + 1)..], false, Span.Union(Whole(operand), secondSpan)) { MemberSpan = secondSpan };
-                            break;
-                        }
-                        _de.Report("LYR-PAR0003", Severity.Error, number.Span, $"expected member name after '.', got {text}");
-                        break;
-                    }
-                    var name = ExpectMemberName("'.'");
-                    operand = new MemberExpr(operand, name.Text, false,
-                        Span.Union(Whole(operand), name.Span)) { MemberSpan = name.Span };
+                    operand = ParseMemberAfterDot(operand, optional: false, "'.'");
                     break;
                 }
                 case TokenKind.QuestionDot:
                 {
                     _buffer.Advance();
-                    var name = ExpectMemberName("'?.'");
-                    operand = new MemberExpr(operand, name.Text, true,
-                        Span.Union(Whole(operand), name.Span)) { MemberSpan = name.Span };
+                    operand = ParseMemberAfterDot(operand, optional: true, "'?.'");
                     break;
                 }
                 case TokenKind.LBracket:
@@ -883,6 +855,35 @@ public sealed partial class Parser
     // ---------------------------------------------------------------------
     // Primary (§6.2)
     // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// The member behind '.' or '?.': a name, or a tuple's element by its position. The lexer hands
+    /// the number over as a literal; '.0.1' arrives as the float '0.1' and is two members, as Rust
+    /// reads it — the first as the dot before it was written, the second a plain '.'.
+    /// </summary>
+    private Expr ParseMemberAfterDot(Expr operand, bool optional, string after)
+    {
+        if (_buffer.Current.TokenKind is TokenKind.IntLiteral or TokenKind.FloatLiteral)
+        {
+            var number = _buffer.Advance();
+            var text = _sm.Slice(number.Span).ToString();
+            if (text.All(char.IsAsciiDigit))
+                return new MemberExpr(operand, text, optional, Span.Union(Whole(operand), number.Span)) { MemberSpan = number.Span };
+
+            var dot = text.IndexOf('.');
+            if (dot > 0 && text[..dot].All(char.IsAsciiDigit) && text[(dot + 1)..].All(char.IsAsciiDigit))
+            {
+                var firstSpan = new Span(number.Span.File, number.Span.Start, number.Span.Start + dot);
+                var secondSpan = new Span(number.Span.File, number.Span.Start + dot + 1, number.Span.End);
+                var first = new MemberExpr(operand, text[..dot], optional, Span.Union(Whole(operand), firstSpan)) { MemberSpan = firstSpan };
+                return new MemberExpr(first, text[(dot + 1)..], false, Span.Union(Whole(first), secondSpan)) { MemberSpan = secondSpan };
+            }
+            _de.Report("LYR-PAR0003", Severity.Error, number.Span, $"expected member name after {after}, got {text}");
+            return operand;
+        }
+        var name = ExpectMemberName(after);
+        return new MemberExpr(operand, name.Text, optional, Span.Union(Whole(operand), name.Span)) { MemberSpan = name.Span };
+    }
 
     private Expr ParsePrimary()
     {
