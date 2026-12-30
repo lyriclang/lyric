@@ -6,7 +6,7 @@ using Lyric5.Toolchain;
 namespace Lyric5.Tests;
 
 /// <summary>
-/// A debug build optimizes the standard library and nothing else (ST22): the units say whose code
+/// A debug build optimizes the standard library and nothing else: the units say whose code
 /// they hold, and std's instances never share one with the program's.
 /// </summary>
 [Collection("console")]
