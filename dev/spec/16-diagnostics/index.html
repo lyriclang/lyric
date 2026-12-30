@@ -204,10 +204,8 @@ each warning is an error, and its note names the profile; a lint at <code>allow<
 both are denied the same way.</li>
 <li><strong>Every lint is held by two cases</strong> of the suite: a red one, whose program the lint reads (<code>warning:</code>
 its code), and a green one, the same program put right, which compiles in silence (<code>clean:</code> its name).
-Two lints are held otherwise: <code>reserved-device-name</code> by its green case alone, as its red program is a
-file Windows cannot hold — the toolchain's own tests read it where such a file can be made —, and
-<code>deprecated-edition</code> by neither, as it names the warning on a construct an edition retires and there is
-no edition yet.</li>
+One lint is held otherwise: <code>reserved-device-name</code> by its green case alone, as its red program is a
+file Windows cannot hold — the toolchain's own tests read it where such a file can be made.</li>
 </ol>
 <h2 id="6-fixes-and-lyric-fix">6. Fixes and <code>lyric fix</code><a class="heading-anchor" href="#6-fixes-and-lyric-fix" aria-label="Link to this section">#</a></h2>
 <p>(<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 G7</a>)</p>

@@ -206,6 +206,13 @@ that carries the change. <code>println</code>, <code>print</code>, <code>eprintl
 <li><strong><code>Out = …</code> in a conformance list answers the associated type:</strong> <code>struct V :: Add&lt;Out = W&gt;</code> needs no <code>type Out</code> of its own.
 Before, the list entry had no effect, so a <code>type Out</code> beside it that says something else built. It is an error now
 (<code>LYR-SEM0042</code>): make the two agree, or remove the one in the list.</li>
+<li><strong>Raw memory holds every value that refers to nothing the collector manages:</strong> a struct without <code>@Layout(C)</code>,
+an enum with a payload, a tuple or an optional of those can be read, written, indexed and allocated through
+<code>*T</code>, <code>*mut T</code> and <code>Ptr&lt;T&gt;</code>. A reference anywhere in it is still refused, and the message names the field.</li>
+<li><strong>A pointer that crosses into C and points at what C does not hold is warned of</strong> (<code>LYR-SEM0214</code>,
+<code>deprecated-edition</code>): a <code>Ptr&lt;S&gt;</code>, <code>*S</code> or <code>*mut S</code> of a struct without <code>@Layout(C)</code> as a parameter, a result or a
+field of C's. It builds as before; an edition after 5 refuses it. <code>@Layout(C)</code> on the struct, or <code>*void</code> and
+<code>cast&lt;void&gt;()</code>, is the way out.</li>
 <li>A message writes a <code>Ptr&lt;T&gt;</code> as <code>*mut T</code>.</li>
 <li><strong><code>f(a &lt; b[0], c &gt; (d))</code> is a call with type arguments</strong>, as <code>f(a &lt; b, c &gt; (d))</code> already was,
 since <code>read&lt;int[4]&gt;()</code> parses: a program that compared an element there no longer builds. Put the
@@ -492,6 +499,10 @@ is now copied where something evaluated after it can write it.</p>
 <li><p><strong>A receiver is evaluated before the arguments</strong> also for a default method of an interface called
 on a class and for a call through a constraint; both evaluated the arguments first.</p>
 </li>
+<li><p><strong><code>lyric fix</code> runs the package's build scripts, as <code>lyric check</code> does:</strong> once, before its first pass.
+In a fresh checkout a module a script writes into <code>gen/</code> was missing, and <code>fix</code> stopped with
+<code>LYR-RES0003</code>. What a script wrote is not changed.</p>
+</li>
 <li><p><strong><code>lyric fix</code> reads what <code>lyric check</code> reads:</strong> in a package with programs and a library, a module no program
 imports was checked but never fixed — <code>check</code> reported a finding with a safe change, <code>fix</code> ended with exit
 code 0 and said nothing.</p>
@@ -731,6 +742,8 @@ length of an array or an array literal. <code>std.core</code> compares, hashes, 
 <li><p><code>bits Name: uint32 { ready: bool at 0, mode: uint8 at 1..=3 }</code> names ranges of one unsigned integer's bits. Fields
 are read and written like a struct's, <code>as</code> gives and takes the integer, and a value too large for its bits is
 refused or panics. <code>{c:?}</code> shows the fields, and the integer where a bit no field names is set. <code>bits</code> and <code>at</code> are words only there.</p>
+</li>
+<li><p><strong><code>--timings</code> of a build says what the C cost:</strong> after the phases it gives the time no phase names (<code>other</code>) and the whole (<code>total</code>), and a line of the units of C — how many the build made, how many had text the cache had not seen, how many objects were compiled — with the modules whose unit changed.</p>
 </li>
 <li><p><code>type Name;</code> in an <code>extern &quot;C&quot;</code> block declares a C struct of which only the name is known, as a library's handle
 is. It stands behind a pointer — <code>*Name</code>, <code>*mut Name</code>, <code>?*mut Name</code> —, two of them are different types, and a

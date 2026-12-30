@@ -473,14 +473,14 @@ made inside goes to a variable declared before the block. A block that holds non
 memory operations, or stands within another <code>unsafe</code> block, marks nothing: the lint
 <code>unused-unsafe</code> (<code>LYR-SEM0234</code>, warn) says so — the block is kept as small as what it holds.</p>
 <ul>
-<li><code>read()</code> is the <code>T</code> at the pointer's address, <code>write(v)</code> puts one there; <code>T</code> is what a field
-of a <code>@Layout(C)</code> struct may be (rule 4, <code>LYR-SEM0099</code>), and the memory's layout is C's.</li>
-<li>In a generic function <code>T</code> is known at each instance, and there an instance is refused
-(<code>LYR-SEM0099</code>) only where a value of <code>T</code> holds a reference the collector follows: it is, or
-holds by value, an object of a class, a <code>string</code>, an array, a view, a function, an interface
-value or a coroutine — the collector does not look into C's memory, and would free what only a
-value there refers to. Another <code>T</code> passes, though no field may be of it: what is written is
-read back whole, and its layout is the implementation's, not C's.</li>
+<li><code>read()</code> is the <code>T</code> at the pointer's address, <code>write(v)</code> puts one there. <code>T</code> is any type
+whose values refer to nothing the collector manages <em>(from 5.3)</em>: the collector does not look
+into this memory, and would free what only a value there refers to. A <code>T</code> that is, or holds
+by value — in a field, a variant's payload, a tuple, an optional or an inline array —, an
+object of a class, a <code>string</code>, an array, a view, a Lyric function, an interface value or a
+coroutine is refused (<code>LYR-SEM0099</code>), in a generic function at the instance. What is written
+is read back whole, and its layout is the implementation's: C's for a <code>@Layout(C)</code> struct,
+and what C reads behind a pointer is warned of where the pointer is handed to it (rule 14).</li>
 <li><code>offset(n)</code> is the address <code>n</code> values of <code>T</code> further — before it for a negative <code>n</code>;
 <code>cast&lt;U&gt;()</code> the same address as a <code>Ptr&lt;U&gt;</code>; <code>Ptr.of(&amp;v)</code> returns the <code>Ptr&lt;T&gt;</code> to a place <code>v</code>,
 and <code>Ptr.fromAddress(addr)</code> constructs a pointer from a raw <code>uint</code>.</li>
@@ -580,6 +580,15 @@ Wherever rules 1 to 13 say <code>Ptr&lt;T&gt;</code>, a <code>*mut T</code> stan
 is asked: both are fields of a <code>@Layout(C)</code> struct, parameters and results of C functions, and
 a library's header writes a <code>*T</code> as <code>const</code>.</p>
 <ul>
+<li><em>(from 5.3)</em> A pointer that crosses into C — a parameter, a result, a variadic argument, a
+field of a <code>@Layout(C)</code> struct, a C function's type, a library's export — should point at what
+C holds: what a field of a <code>@Layout(C)</code> struct may be (rule 4), an enum with <code>@Layout</code>, an
+<code>@Layout(C)</code> interface, a type without content, a struct without a field, or <code>void</code>. A pointer
+at any other type — a struct without <code>@Layout(C)</code> that has a field, a tuple, an optional that
+is no pointer's, a pointer to such a pointer — is taken in edition 5 and warned of by the lint
+<code>deprecated-edition</code> (<code>LYR-SEM0214</code>); a later edition refuses it. The standard library's own C
+functions are the runtime's and are not asked. Lyric reads and writes such a value all the
+same (rule 8).</li>
 <li>A <code>*mut T</code> stands where a <code>*T</code> is expected, and any pointer where a <code>*void</code> is — a <code>*T</code> only
 there, not where a <code>*mut void</code> is, so that nothing gains the right to write. The same holds
 of their optionals. No other pointer type stands for another (<code>LYR-SEM0001</code>).</li>
@@ -594,14 +603,15 @@ nothing checks that the memory may be written. <code>as</code> changes no pointe
 <code>p.x</code> the field <code>x</code> of a <code>@Layout(C)</code> struct there. Both are places in that memory: read and
 written without the whole value being copied, and written only through a <code>*mut T</code>, a field
 only where it is <code>var</code> (<code>LYR-SEM0019</code>). Both are memory operations of rule 8
-(<code>LYR-SEM0233</code>), on what C holds (<code>LYR-SEM0099</code>). A <code>*void</code> has no elements (<code>LYR-SEM0007</code>);
+(<code>LYR-SEM0233</code>), on a <code>T</code> of rule 8 (<code>LYR-SEM0099</code>). A <code>*void</code> has no elements (<code>LYR-SEM0007</code>);
 a <code>?*T</code> is narrowed first. A member of the pointer itself, one of the above or one a block
 adds, comes before a field of the same name, which is then <code>p[0].x</code>; only fields are reached
 through <code>p.</code>, a method of the pointee as <code>p[0].m()</code>. A block that gives <code>Ptr&lt;T&gt;</code> an
 <code>Index&lt;K&gt;</code> keeps what its <code>p[k]</code> means.</li>
 <li><code>&amp;x</code> is the address of the place <code>x</code> where a pointer type is expected: a <code>*mut T</code> where one
 that writes is, of a place that may be written, and a <code>*T</code> of any place — a <code>let</code>, a
-parameter — where reading is asked (<code>LYR-SEM0156</code>); <code>x</code> is what C holds (<code>LYR-SEM0099</code>). A
+parameter — where reading is asked (<code>LYR-SEM0156</code>); <code>x</code> is a <code>T</code> of rule 8, and what C holds
+where the pointer is a <code>*void</code> (<code>LYR-SEM0099</code>). A
 <code>const</code> is a value of the translation and no place: <code>&amp;x</code> of it, or of a part of it, is
 <code>LYR-SEM0156</code>. As
 the argument of a C function's pointer parameter it stands as it is, good for the call. It

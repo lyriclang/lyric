@@ -256,18 +256,17 @@
 <h1>LYR-SEM0214</h1>
 <p class="code-title">a construct an edition retires</p>
 <p class="meta">warning · <a href="../../spec/16-diagnostics/">spec 16-diagnostics</a> · lint <code>deprecated-edition</code>, group <code>deprecation</code>, warn unless said</p>
-<p>The name for the warning on a construct a newer edition retires. There is no edition yet, so nothing says it.</p>
+<p>A construct a newer edition refuses: a pointer that crosses into C and points at what C does not hold — a struct without <code>@Layout(C)</code> that has a field, a tuple, an optional that is no pointer's.</p>
 <h2 id="explanation">Explanation</h2>
-<p>An edition may retire a construct while the compiler still reads it; the code that uses it then warns under this lint, until it is written the newer way. Until the first edition there is nothing to retire, and the lint is a name without a trigger.</p>
+<p>An edition may retire a construct while the compiler still reads it; the code that uses it then warns under this lint, until it is written the newer way.</p>
+<p>One construct is retired this way: a pointer C takes or hands — a parameter, a result, a variadic argument, a field of a <code>@Layout(C)</code> struct, a C function's type, a library's export — whose pointee C does not hold. C reads that memory by its own rules, and the compiler lays such a value out by its own. Where C is to read the fields, <code>@Layout(C)</code> on the struct lays it out as C does. Where C only keeps the address or takes the bytes, declare <code>*void</code> and hand it <code>cast&lt;void&gt;()</code>. A pointer at a C type without content or at a struct without a field is a handle and is not warned.</p>
 <h2 id="example">Example</h2>
-<pre><code>$ cat lyric.toml
-[package]
-name = "app"
-version = "0.1.0"
+<pre><code>extern "C" fn draw(p: *mut Point): void;
 
-[lints]
-deny = ["deprecated-edition"]
-$ lyric build</code></pre>
+struct Point { x: float, y: float }
+
+$ lyric build
+warning[LYR-SEM0214]: C reads a 'Point' behind this pointer, and 'Point' is laid out by the compiler; …</code></pre>
 </main>
 <aside class="on-this-page" aria-label="On this page">
 <p class="aside-title">On this page</p>

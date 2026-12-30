@@ -359,10 +359,16 @@ lifetimes:</p>
 <ul>
 <li><strong><code>Ptr.of(&amp;place)</code></strong>: takes a pointer to a mutable local <code>var</code>, a <code>var</code> struct field, or an array
 element <code>&amp;xs[i]</code> (must not outlive the storage).</li>
-<li><strong><code>p.read()</code> / <code>p.write(v)</code></strong>: loads or stores a C-compatible <code>T</code> at <code>p</code>. <code>Ptr.of</code>, <code>read</code>, <code>write</code> and <code>alloc</code>
-take only what C holds (<code>LYR-SEM0099</code>). In a generic function the type is checked at each instance, and there only a
-type that holds a reference is refused — a class, a <code>string</code>, an array, or a struct, enum or tuple with one inside: the
-collector does not look into C's memory, and would free what it refers to. The error names the call that chose the type.</li>
+<li><strong><code>p.read()</code> / <code>p.write(v)</code></strong>, <strong><code>p[i]</code></strong>: load or store a <code>T</code> at <code>p</code>. Raw memory holds any value that refers to nothing
+the collector manages: numbers, <code>bool</code>, <code>char</code>, pointers, and structs, enums with or without a payload, tuples,
+optionals and inline arrays of those, in the layout Lyric gives them — no <code>@Layout(C)</code> needed. A class, a <code>string</code>,
+an array, a view, an interface value or a closure anywhere in it is refused (<code>LYR-SEM0099</code>), since the collector does
+not look there and would free what it refers to; a generic function is checked at each instance.</li>
+<li><strong>What C reads is another question.</strong> A pointer handed to C — a parameter, a result, a <code>@Layout(C)</code> struct's field —
+should point at what C holds. <code>*mut Plain</code> of a struct without <code>@Layout(C)</code> is warned of there (<code>LYR-SEM0214</code>), since
+Lyric lays <code>Plain</code> out by its own rules; an edition after 5 refuses it. Put <code>@Layout(C)</code> on the struct where C reads
+its fields, or declare <code>*void</code> and hand it <code>cast&lt;void&gt;()</code> where C only keeps the address. A pointer at a C type
+without content, or at a struct without a field, is a handle and crosses without a word.</li>
 <li><strong><code>p.offset(n)</code> / <code>p.cast&lt;U&gt;()</code></strong>: advances by <code>n</code> elements of <code>T</code>, or reinterprets as <code>Ptr&lt;U&gt;</code>.</li>
 <li><strong><code>p.address()</code> / <code>Ptr&lt;T&gt;.fromAddress(addr)</code></strong>: converts to/from a raw <code>uint</code> address (<code>address()</code>
 is safe; <code>fromAddress</code> is <code>unsafe</code>).</li>

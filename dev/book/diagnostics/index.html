@@ -174,6 +174,8 @@ ambiguous for you to review. The editor also offers, for you to confirm, the con
 <div class="code-block"><pre><code class="language-sh"><span class="kw">lyric</span> check
 <span class="kw">lyric</span> fix --dry-run
 <span class="kw">lyric</span> fix</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>Like <code>check</code>, <code>fix</code> first runs the package's <code>build.lyr</code>, once, so that what the script writes into <code>gen/</code> is
+there to import; it changes nothing under <code>gen/</code>. <code>--dry-run</code> changes no source, and runs the script all the same.</p>
 <p>A change that several programs of a package ask for is made once. A file whose changes would not parse
 is left as it was, and <code>fix</code> says so and ends with exit code 1.</p>
 <p>Helpful rendering flags shared by <code>build</code>, <code>run</code>, <code>check</code>, <code>test</code>, and <code>fix</code>:</p>
