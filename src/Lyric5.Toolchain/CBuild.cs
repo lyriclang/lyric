@@ -137,6 +137,9 @@ public sealed partial class CBuild
         // a CodeView record holds the compiler's command line, temporary paths among it: without
         // it the same unit gives the same object
         if (Target.Os == TargetOs.Windows && Compiler.Kind != CCompilerKind.Gcc) flags.Add("-gno-codeview-command-line");
+        // The runtime names a trace's frames from the PDB on Windows, which zig writes by itself;
+        // clang would leave DWARF, and a trace of addresses.
+        if (WritesPdbOnRequest) flags.Add("-gcodeview");
         // zig cc turns UBSan on by itself at -O0, with zig's own runtime and report format. The
         // sanitizers belong to their profiles, which compile with clang; debug is plain.
         if (Compiler.Kind == CCompilerKind.Zig) flags.Add("-fno-sanitize=undefined");
@@ -147,8 +150,21 @@ public sealed partial class CBuild
         foreach (var define in unit.Defines) flags.Add("-D" + define);
         foreach (var include in unit.IncludeDirs) { flags.Add("-I"); flags.Add(include); }
         if (unit.ExtraFlags is not null) flags.AddRange(unit.ExtraFlags);
+        flags.AddRange(LevelAsWritten(Compiler.Kind, flags));
         return flags;
     }
+
+    /// <summary>What <c>-O1</c> needs beside it where it is the level that holds, the last one named:
+    /// zig compiles it as <c>-O2</c>, and only clang's own <c>-O1</c> behind it is taken as written.</summary>
+    public static IReadOnlyList<string> LevelAsWritten(CCompilerKind compiler, IReadOnlyList<string> flags) =>
+        compiler == CCompilerKind.Zig && flags.LastOrDefault(f => f is "-O0" or "-O1" or "-O2" or "-O3" or "-Os") == "-O1"
+            ? ["-Xclang", "-O1"]
+            : [];
+
+    /// <summary>A Windows build with debug information by a compiler that has to be asked for the
+    /// PDB: clang.</summary>
+    private bool WritesPdbOnRequest =>
+        Target.Os == TargetOs.Windows && Compiler.Kind == CCompilerKind.Clang && Profile.DebugInfo;
 
     private IEnumerable<string> CompilerCodegenFlags(bool includeLto)
     {
@@ -535,6 +551,7 @@ public sealed partial class CBuild
         // named after the library, not after the first object, as zig would
         if (shared && Target.Os == TargetOs.Windows) arguments.Add("-Wl,--out-implib," + Path.ChangeExtension(output, ".lib"));
         if (Target.Os == TargetOs.MacOs && !debugMap) arguments.Add("-Wl,-S");
+        if (WritesPdbOnRequest) arguments.Add("-Wl,--pdb=" + Path.ChangeExtension(output, ".pdb"));
         if (Compiler.Kind == CCompilerKind.Zig) arguments.Add("-fno-sanitize=undefined");
         if (Target.Os == TargetOs.Linux && Compiler.Kind == CCompilerKind.Zig) arguments.Add("-lunwind");
         var result = RunLong(arguments, Path.GetDirectoryName(Path.GetFullPath(output))!, $"linking {output}");

@@ -101,4 +101,16 @@ public class StdOptimizationTests
         // zig defines it from -O1 on by itself, and the runtime's headers go by it
         Assert.Contains(flag, BuildProfile.Of(profile).Codegen);
     }
+
+    [Theory]
+    [InlineData(CCompilerKind.Zig, "-O1", true)]
+    // the level that holds is the last one named: std's behind the program's
+    [InlineData(CCompilerKind.Zig, "-O1 -O2", false)]
+    [InlineData(CCompilerKind.Zig, "-O0 -O1", true)]
+    [InlineData(CCompilerKind.Zig, "-O2", false)]
+    [InlineData(CCompilerKind.Clang, "-O1", false)]
+    public void Zig_takes_level_1_as_written_only_from_clang(CCompilerKind compiler, string flags, bool added)
+    {
+        Assert.Equal(added ? ["-Xclang", "-O1"] : Array.Empty<string>(), CBuild.LevelAsWritten(compiler, flags.Split(' ')));
+    }
 }
