@@ -1118,8 +1118,7 @@ public static class Pipeline
     }
 
     /// <summary>A content-named file is written once: a second writer of the same path writes
-    /// the same bytes, and the first to move wins.</summary>
-    /// <summary>Writes a unit nobody wrote under this name; true when it did.</summary>
+    /// the same bytes, and the first to move wins. True when this call wrote it.</summary>
     private static bool WriteOnce(string path, string text)
     {
         if (File.Exists(path)) return false;
