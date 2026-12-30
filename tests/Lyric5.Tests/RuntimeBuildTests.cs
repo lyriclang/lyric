@@ -159,8 +159,9 @@ public class RuntimeBuildTests
     /// <param name="binary">The executable's own name in <c>bin/</c> when another test class
     /// links the same program: two classes run in parallel, and on Windows one linking the path
     /// the other is running fails with "Permission denied".</param>
-    internal static ProcessRunner.Result RunTest(string name, BuildProfile profile, CCompiler? compiler = null, string[]? args = null, string? binary = null) =>
-        RunC(Path.Combine(Root, "runtime", "tests", name + ".c"), binary ?? name, profile, compiler, args);
+    internal static ProcessRunner.Result RunTest(string name, BuildProfile profile, CCompiler? compiler = null, string[]? args = null, string? binary = null,
+        string[]? defines = null) =>
+        RunC(Path.Combine(Root, "runtime", "tests", name + ".c"), binary ?? name, profile, compiler, args, defines);
 
     /// <summary>The emitter's units as a program: written into the cache, built and run like a
     /// runtime test — with zig, or the compiler a sanitizer profile needs.</summary>
