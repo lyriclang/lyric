@@ -1,8 +1,10 @@
 // std.sync and std.thread: a semaphore woken from another thread, parallelMap's results
-// each an object of its own, its first failure in order.
-import std.sync { Semaphore };
-import std.thread { parallelMap, Thread };
-import std.test { assertEq };
+// each an object of its own, its first failure in order; a pool's threads take what has not begun.
+import std.sync { Atomic, Semaphore };
+import std.task { sleep, yieldNow, TaskStatus };
+import std.time { Duration };
+import std.thread { parallelMap, Pool, Thread };
+import std.test { assertEq, assertPanics, assertTrue };
 
 class Cell {
     var v: int,
@@ -52,4 +54,158 @@ fn parallelMapThrowsTheFirstFailureInOrder(): void throws Error {
         at = e.n;
     }
     assertEq(at, 3);
+}
+
+/// A list of the numbers below `n`.
+fn numbers(n: int): int[] {
+    let xs = [0] * n;
+    for (i in 0..n) {
+        xs[i] = i;
+    }
+    return xs;
+}
+
+/// Runs parallelMap on a pool of one thread, whose thread begins the pieces in the elements'
+/// order: the call for element 1 fails, in the first piece, so the pieces behind it must not
+/// begin. Returns how many calls the last quarter of the elements got.
+fn lateCalls(fail: fn() -> void throws Odd): int throws Error {
+    using let pool = Pool.new(1);
+    let late = Atomic<int>.new(0);
+    try {
+        let all = parallelMap(numbers(100), (x) => {
+            if (x == 1) {
+                try fail();
+            }
+            if (x >= 75) {
+                let _ = late.addAndFetch(1);
+            }
+            return x;
+        }, on: pool);
+        assertEq(all.length(), -1);
+    } catch (e: Odd) {
+        assertEq(e.n, 1);
+    }
+    return late.load();
+}
+
+@Test
+fn aPieceBehindAFailedOneDoesNotBegin(): void throws Error {
+    assertEq(try lateCalls(() => {
+        throw Odd { n = 1 };
+    }), 0);
+}
+
+@Test
+fn aPieceBehindAPanickedOneDoesNotBegin(): void throws Error {
+    let late = Atomic<int>.new(0);
+    let _ = assertPanics(() => {
+        using let pool = Pool.new(1);
+        let _ = try parallelMap(numbers(100), (x) => {
+            if (x == 1) {
+                panic("stop here");
+            }
+            if (x >= 75) {
+                let _ = late.addAndFetch(1);
+            }
+            return x;
+        }, on: pool);
+    });
+    assertEq(late.load(), 0);
+}
+
+@Test
+fn poolOfOneThreadRunsTheTaskItsTaskAwaits(): void throws Error {
+    using let pool = Pool.new(1);
+    let outer = pool.spawn(() => {
+        let inner = pool.spawn(() => 20);
+        return (try inner.await()) + 1;
+    });
+    assertEq(try outer.await(), 21);
+}
+
+@Test
+fn poolRunsWhatWaitsBehindATaskThatNeverWaits(): void throws Error {
+    using let pool = Pool.new(1);
+    let sum = Atomic<int>.new(0);
+    let computing = pool.spawn(() => {
+        var n = 0;
+        for (i in 0..50000000) {
+            n += i % 3;
+        }
+        return n;
+    });
+    for (_ in 0..50) {
+        let _ = pool.spawn(() => {
+            let _ = sum.addAndFetch(1);
+        });
+    }
+    assertEq(try computing.await(), 49999999);
+    try pool.close();
+    assertEq(sum.load(), 50);
+}
+
+@Test
+fn poolBeginsATaskWhileItsOnlyThreadRunsOneThatOnlyYields(): void throws Error {
+    using let pool = Pool.new(1);
+    let seen = Atomic<int>.new(0);
+    let yielding = pool.spawn(() => {
+        while (seen.load() == 0) {
+            try yieldNow();
+        }
+        return seen.load();
+    });
+    let _ = pool.spawn(() => {
+        seen.store(1);
+    });
+    assertEq(try yielding.await(), 1);
+}
+
+@Test
+fn poolAnswersSeveralThreadsAtOnce(): void throws Error {
+    using let pool = Pool.new(3);
+    let ask = () => {
+        var sum = 0;
+        for (i in 0..500) {
+            sum += try pool.spawn(() => i).await();
+        }
+        return sum;
+    };
+    let askers = [Thread.spawn(ask), Thread.spawn(ask), Thread.spawn(ask), Thread.spawn(ask)];
+    for (asker in askers) {
+        assertEq(try asker.await(), 124750);
+    }
+}
+
+/// Gives `pool` tasks until it is closed, counting those it took.
+fn give(pool: Pool, ran: Atomic<int>, taken: Atomic<int>): void {
+    loop {
+        let _ = pool.spawn(() => {
+            let _ = ran.addAndFetch(1);
+        });
+        let _ = taken.addAndFetch(1);
+    }
+}
+
+@Test
+fn poolClosingUnderSeveralGiversRunsWhatItTook(): void throws Error {
+    for (round in 0..20) {
+        let pool = Pool.new(3);
+        let ran = Atomic<int>.new(0);
+        let taken = Atomic<int>.new(0);
+        let gives = () => give(pool, ran, taken);
+        let givers = [Thread.spawn(gives), Thread.spawn(gives), Thread.spawn(gives), Thread.spawn(gives)];
+        try sleep(Duration.ofMicros((round % 5) * 200));
+        try pool.close();
+        // each giver ends by the panic of the first task the closed pool refuses
+        for (giver in givers) {
+            while (!giver.isDone()) {
+                try sleep(Duration.ofMillis(1));
+            }
+            assertTrue(match (giver.status()) {
+                TaskStatus.Panicked(_) => true,
+                _ => false,
+            });
+        }
+        assertEq(ran.load(), taken.load());
+    }
 }

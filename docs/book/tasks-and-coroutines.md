@@ -291,9 +291,13 @@ threads, each running its own `std.task` scheduler:
 - **`Thread.spawn(body)`** starts a new OS thread and returns a `Task<T> throws E` handle that you
   `await()` from any thread.
 - **`Pool.new(n)`** (`Closeable`) maintains a fixed pool of `n` worker threads; `pool.spawn(body)`
-  distributes tasks round-robin across the workers and `close()` waits for all queued work to finish.
-- **`parallelMap(xs, f)`** runs `f` across a shared pool sized to the machine's CPU cores and
-  returns the mapped results in original order.
+  gives a task to the pool, the first thread with nothing else to run takes it, and `close()` waits
+  for all of them to finish. Before 5.3, `spawn` handed the tasks to the threads each in turn.
+- **`Pool.shared()`** is the program's own pool, a thread for each processor, started at its first
+  use. It is there until the program ends and is not closed.
+- **`parallelMap(xs, f)`** runs `f` across the program's pool — or the one `on:` names — and returns
+  the mapped results in original order. Where a call fails, the pieces behind it that have not
+  begun do not begin, and the error of the first failing element comes out.
 
 Because OS threads execute truly in parallel, mutable state shared across threads **must** be
 synchronized via `Channel<T>` or `std.sync`:
@@ -309,6 +313,9 @@ synchronized via `Channel<T>` or `std.sync`:
   writer-preferring writers (`rw.write { &val => ... }`).
 - **`Once`** runs initialization at most once across any number of threads (`once.run { ... }`), and
   **`Semaphore`** bounds concurrent access with `acquire()`, `tryAcquire()`, and `release()`.
+
+A pool's task stays on the thread that began it. One that never waits holds that thread, and the
+tasks given after it begin on the others.
 
 ```lyric
 import std.io { println };

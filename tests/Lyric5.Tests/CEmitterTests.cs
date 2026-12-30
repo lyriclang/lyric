@@ -376,7 +376,7 @@ public class CEmitterTests
 
     /// <summary>
     /// A program that sets no scheduler answers no wherever it asks whether one runs
-    /// (<c>SchedulerFree</c>): what only the yes runs — the I/O pool, std.thread's Pool, the
+    /// (<c>SchedulerFree</c>): what only the yes runs — the I/O pool, std.thread's CallQueue, the
     /// scheduler — is not in it. The program whose tasks read files keeps all of it.
     /// </summary>
     [Fact]
@@ -385,10 +385,10 @@ public class CEmitterTests
         var alone = CEmitter.Join(EmitC("file_alone"));
         // the question is still asked; only what its yes would run is gone
         Assert.Contains("LYR_TASK_SCHEDULER_RUNS()", alone);
-        Assert.DoesNotContain("std_thread_Pool", alone);
+        Assert.DoesNotContain("std_thread_CallQueue", alone);
         Assert.DoesNotContain("lyr_task_set_scheduler", alone);
         var tasks = CEmitter.Join(EmitC("files"));
-        Assert.Contains("std_thread_Pool", tasks);
+        Assert.Contains("std_thread_CallQueue", tasks);
         Assert.Contains("lyr_task_set_scheduler", tasks);
     }
 

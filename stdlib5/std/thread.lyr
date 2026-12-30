@@ -1,7 +1,7 @@
 //! Threads and pools of them: [Thread], [Pool] and [parallelMap].
 //!
-//! Each thread runs a scheduler of its own from `std.task`; a task never moves to another
-//! thread. Threads run at the same time: what they share, they share through a channel, an
+//! Each thread runs a scheduler of its own from `std.task`; a task that has begun never moves to
+//! another thread. Threads run at the same time: what they share, they share through a channel, an
 //! atomic or a lock — anything else is a data race.
 //!
 //! # Examples
@@ -21,15 +21,17 @@
 //! ```
 import std.core { filled };
 import std.task {
-    atomicFetchAndAdd,
+    atomicCompareAndSet,
     atomicLoad,
-    atomicStore,
+    Backlog,
     Cancelled,
     Channel,
+    contextOf,
     enlist,
     launchOn,
     living,
     Scheduler,
+    currentScheduler,
     setCurrentScheduler,
     SpinLock,
     startThread,
@@ -38,7 +40,7 @@ import std.task {
 
 /// An operating-system thread with a scheduler of its own.
 ///
-/// A task never moves to another thread. What threads share, they share through a channel, an
+/// A task that has begun never moves to another thread. What threads share, they share through a channel, an
 /// atomic or a lock — anything else is a data race.
 pub class Thread {
     /// Starts a thread with a scheduler of its own and returns the handle of its first task,
@@ -70,55 +72,77 @@ pub class Thread {
 
 /// A fixed set of threads that run the tasks given to the pool.
 ///
-/// [Pool.spawn] runs a task on one of them — each in turn — and returns its handle;
-/// [Pool.close] waits until the tasks given to the pool have ended, then ends its threads. A
-/// pool is `Closeable`, so `using let pool = Pool.new(4);` closes it at the end of the scope.
+/// [Pool.spawn] gives a task to the pool and returns its handle. The first of the pool's threads
+/// that has nothing else to run takes it, and the task stays on that thread; which one that is, is
+/// not said. [Pool.close] waits until the tasks given to the pool have ended, then ends its
+/// threads. A pool is `Closeable`, so `using let pool = Pool.new(4);` closes it at the end of the
+/// scope. [Pool.shared] is the program's own pool.
 pub class Pool :: [Closeable] {
     workers: Worker,
     size: int,
-    /// Held from the check of `closed` to the raising of a worker's count, and while the pool
-    /// closes: a task given while the pool closes is on a worker that will run it — counted
-    /// before the worker may look again — or refused; never on one that has ended. Without it a
-    /// close between the check and the count would lose the task.
-    guard: SpinLock = SpinLock { },
-    var picks: int = 0,
-    var closed: bool = false,
+    /// The tasks no thread has taken yet; it refuses them once the pool closes.
+    backlog: Backlog,
+    /// The program's pool, which is not closed.
+    var lasting: bool = false,
 
     /// Creates a pool of `threads` threads, each with a scheduler of its own.
     ///
     /// A count below one makes a pool of one thread.
     pub static fn new(threads: int): Pool {
         let n = if (threads > 0) threads else 1;
+        let backlog = Backlog { };
         var head = Worker { scheduler = Scheduler { } };
-        head.start();
+        backlog.serve(head.scheduler);
         for (_ in 1..n) {
             let w = Worker { scheduler = Scheduler { }, next = head };
-            w.start();
+            backlog.serve(w.scheduler);
             head = w;
         }
-        return Pool { workers = head, size = n };
+        // every thread is in the backlog's list before the first one looks at it
+        var at: ?Worker = head;
+        while (let w = at) {
+            w.start(backlog);
+            at = w.next;
+        }
+        return Pool { workers = head, size = n, backlog = backlog };
     }
 
-    /// Runs `body` as a task on the pool's next thread in turn and returns its handle.
+    /// Returns the program's pool: a thread for each processor, started at its first use and there
+    /// until the program ends. [parallelMap] runs on it where it is given no other.
+    pub static fn shared(): Pool {
+        return programPool();
+    }
+
+    /// Gives `body` to the pool as a task and returns its handle.
     ///
-    /// `await()` on the handle waits for the task from any thread.
+    /// A thread of the pool that has nothing else to run begins it. `await()` on the handle waits
+    /// for the task from any thread.
     ///
     /// # Panics
     ///
     /// Panics if the pool is closed.
     pub mut fn spawn<T, E :: [Error]>(body: fn() -> T throws E): (Task<T> throws E) {
-        this.guard.acquire();
-        if (this.closed) {
-            this.guard.release();
+        return this.give(body, null);
+    }
+
+    /// [Pool.spawn], with what runs on the task's thread once the body has ended, however it
+    /// ended.
+    mut fn give<T, E :: [Error]>(body: fn() -> T throws E, after: ?fn() -> void): (Task<T> throws E) {
+        let task = Task<T> { };
+        let mine = currentScheduler() ?? panic("a task given where no task runs");
+        let context = contextOf(task, mine, body, () => {
+            if (let f = after) {
+                f();
+            }
+            // the thread that ran it is the one that took it
+            if (let s = currentScheduler()) {
+                s.taken -= 1;
+            }
+        });
+        if (!this.backlog.put(context)) {
             panic("a task given to a closed pool");
         }
-        let w = this.pick();
-        atomicFetchAndAdd(&w.active, 1);
-        this.guard.release();
-        // counted, the worker stays for it; the hand-over itself needs no guard
-        return launchOn(w.scheduler, body, () => {
-            atomicFetchAndAdd(&w.active, -1);
-        });
+        return task;
     }
 
     /// Waits until every task given to the pool has ended, then ends its threads.
@@ -129,62 +153,40 @@ pub class Pool :: [Closeable] {
     /// # Errors
     ///
     /// Throws `Cancelled` when the calling task is cancelled during the wait.
+    ///
+    /// # Panics
+    ///
+    /// Panics on the program's pool, [Pool.shared].
     pub fn close(): void throws Error {
-        this.guard.acquire();
-        this.closed = true;
-        this.guard.release();
-        var at: ?Worker = this.workers;
-        while (let w = at) {
-            w.close();
-            at = w.next;
+        if (this.lasting) {
+            panic("a close of the program's pool");
         }
-        at = this.workers;
+        this.backlog.close();
+        var at: ?Worker = this.workers;
         while (let w = at) {
             try w.finished.recv();
             at = w.next;
         }
     }
-
-    /// Returns the next thread in turn; called under the guard.
-    mut fn pick(): Worker {
-        var k = this.picks % this.size;
-        this.picks = this.picks +% 1;
-        if (k < 0) {
-            k = -k;
-        }
-        var at: ?Worker = this.workers;
-        while (let w = at) {
-            if (k == 0) {
-                return w;
-            }
-            k -= 1;
-            at = w.next;
-        }
-        return this.workers;
-    }
 }
 
 /// Threads that take calls from one queue: a call goes to a thread that is free, so one that
-/// blocks holds up no other. std.io's I/O pool. It is not a `Pool`, whose `spawn` promises its
-/// threads each in turn.
+/// blocks holds up no other. std.io's I/O pool.
 class CallQueue {
     calls: Channel<fn() -> void>,
-    /// The threads that take the calls; never closed, they run until the program ends.
-    threads: Pool,
 
     /// Creates `threads` threads that wait for calls, until the program ends.
     static fn new(threads: int): CallQueue {
         let calls = Channel<fn() -> void>.new();
-        let pool = Pool.new(threads);
         for (_ in 0..threads) {
-            // one on each thread, each thread in turn
-            let _ = pool.spawn(() => {
+            // a thread of its own for each: they are never closed
+            let _ = Thread.spawn(() => {
                 while (let call = try! calls.recv()) {
                     call();
                 }
             });
         }
-        return CallQueue { calls = calls, threads = pool };
+        return CallQueue { calls = calls };
     }
 
     /// Runs `call` on a thread that is free and returns its answer, the running task parked until
@@ -199,23 +201,21 @@ class CallQueue {
     }
 }
 
-/// A thread of a pool. It runs until the pool is closed and none of the pool's tasks on it is left;
-/// then its `finished` closes.
+/// A thread of a pool. It runs until the pool is closed, no task of the pool waits to begin and
+/// none it took is left; then its `finished` closes.
 class Worker {
     scheduler: Scheduler,
-    var active: int = 0, // atomic
-    var closing: bool = false, // atomic
     finished: Channel<void> = Channel<void>.new(),
     var next: ?Worker = null,
 
-    fn start(): void {
+    fn start(backlog: Backlog): void {
         let s = this.scheduler;
         let w = this;
         enlist(s);
         startThread(() => {
             setCurrentScheduler(s);
             s.started();
-            while (!(atomicLoad(&w.closing) && atomicLoad(&w.active) == 0)) {
+            while (!backlog.over(s)) {
                 s.step();
             }
             s.wind();
@@ -225,31 +225,27 @@ class Worker {
             setCurrentScheduler(null);
         });
     }
-
-    /// Marks the worker as closing and wakes its thread, which ends once its tasks have.
-    mut fn close(): void {
-        atomicStore(&this.closing, true);
-        this.scheduler.nudge();
-    }
 }
 
 /// Calls `f` on every element of `xs` on several threads and returns the results in the
 /// elements' order.
 ///
-/// The program's pool does the work — a thread for each processor, started at the first call
-/// and there until the program ends — in pieces, four for each thread; the first element's call
-/// runs on the caller's thread. `f` runs on other threads: what it shares, it shares through a
-/// channel, an atomic or a lock.
+/// The pool `on` does the work, and where none is given the program's, [Pool.shared], in pieces,
+/// four for each thread; the first element's call runs on the caller's thread. `f` runs on other
+/// threads: what it shares, it shares through a channel, an atomic or a lock.
 ///
 /// # Errors
 ///
-/// Where calls throw, the error of the first element, in order, whose call throws comes out
-/// once every piece has ended; a piece stops at its first error, so a later element of that
-/// piece may go uncalled. An error from the first element's call comes out at once. A cancelled
-/// caller cancels the pieces and throws `Cancelled`.
+/// Where calls throw, the error of the first element, in order, whose call throws comes out once
+/// every piece that began has ended; a piece behind a failed one that has not begun does not
+/// begin, and a piece stops at its first error, so a later element may go uncalled. A call that
+/// panics stops the pieces behind it the same way, and its panic is raised at the caller where no
+/// earlier element's call failed. An error from the first element's call comes out at once. A
+/// cancelled caller cancels the pieces and throws `Cancelled`.
 pub fn parallelMap<T, U, E :: [Error]>(
     xs: Slice<T>,
-    f: fn(T) -> U throws E
+    f: fn(T) -> U throws E,
+    on: ?Pool = null
 ): U[] throws [E, Cancelled] {
     let n = xs.length();
     if (n == 0) {
@@ -261,7 +257,7 @@ pub fn parallelMap<T, U, E :: [Error]>(
     if (n == 1) {
         return out;
     }
-    let pool = programPool();
+    let pool = on ?? programPool();
     var count = pool.size * 4;
     if (count > n - 1) {
         count = n - 1;
@@ -270,35 +266,48 @@ pub fn parallelMap<T, U, E :: [Error]>(
     // piece k computes the elements from bound(k) up to bound(k + 1), in order, and stops at its
     // first error
     let bound = (k: int): int => 1 + k * (n - 1) / pieces;
-    let run = (low: int, high: int) => {
-        var i = low;
-        while (i < high) {
-            out[i] = try f(xs[i]);
-            i += 1;
-        }
-    };
-    let head = pool.spawn(() => try run(bound(0), bound(1)));
-    let tasks = filled(pieces, head);
-    for (k in 1..pieces) {
+    let stop = Stop { first = pieces };
+    let piece = (k: int): (Task<void> throws E) => {
         let low = bound(k);
         let high = bound(k + 1);
-        tasks[k] = pool.spawn(() => try run(low, high));
+        // whether the piece came to its end: one that threw or panicked did not
+        let through = Flag { };
+        return pool.give(() => {
+            if (atomicLoad(&stop.first) >= k) {
+                var i = low;
+                while (i < high) {
+                    out[i] = try f(xs[i]);
+                    i += 1;
+                }
+            }
+            through.set = true;
+        }, () => {
+            if (!through.set) {
+                stop.at(k);
+            }
+        });
+    };
+    let head = piece(0);
+    let tasks = filled(pieces, head);
+    for (k in 1..pieces) {
+        tasks[k] = piece(k);
     }
     // every piece to its end, a failed one too; then the first failed one, in order, again — its
-    // error is the error of the first element whose call threw
+    // error is the error of the first element whose call threw, its panic that of the first that
+    // panicked
     var failed = -1;
     for (k in 0..pieces) {
         try {
-            tasks[k].await();
+            tasks[k].untilDone();
         } catch (c: Cancelled) {
+            stop.at(-1);
             for (t in tasks) {
                 t.cancel();
             }
             throw c;
-        } catch (_) {
-            if (failed < 0) {
-                failed = k;
-            }
+        }
+        if (failed < 0 && (tasks[k].failure != null || tasks[k].crash != null)) {
+            failed = k;
         }
     }
     if (failed >= 0) {
@@ -307,7 +316,26 @@ pub fn parallelMap<T, U, E :: [Error]>(
     return out;
 }
 
-/// The program's pool for [parallelMap], made at its first call: a thread for each processor.
+/// The first piece of a [parallelMap], in order, that did not come to its end: the pieces behind
+/// it do not begin.
+class Stop {
+    var first: int, // atomic
+
+    /// Records that piece `k` did not come to its end.
+    mut fn at(k: int): void {
+        var seen = atomicLoad(&this.first);
+        while (k < seen && !atomicCompareAndSet(&this.first, seen, k)) {
+            seen = atomicLoad(&this.first);
+        }
+    }
+}
+
+/// Whether a piece of a [parallelMap] came to its end; its own thread's.
+class Flag {
+    var set: bool = false,
+}
+
+/// The program's pool, made at its first use: a thread for each processor.
 @Allow("global-var-without-sync")
 var sharedPool: ?Pool = null;
 
@@ -316,7 +344,9 @@ let sharedPoolGuard = SpinLock { };
 fn programPool(): Pool {
     sharedPoolGuard.acquire();
     if (sharedPool == null) {
-        sharedPool = Pool.new(processorCount());
+        let made = Pool.new(processorCount());
+        made.lasting = true;
+        sharedPool = made;
     }
     let p = sharedPool!;
     sharedPoolGuard.release();
