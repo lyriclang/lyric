@@ -8991,25 +8991,25 @@ summary = "'using let' binds a value whose type does not conform to 'Closeable' 
 explanation = '''
 `using let x = …;` closes `x` when the scope is left, through the `Closeable` interface. A type that merely has a method named `close()` does not conform: the conformance is what promises that `close` releases the resource and may be called on every exit path.
 
-Declare the conformance (`class Plain :: [Closeable] { … }`), or use a plain `let` with a `defer { x.close(); }`.
+Declare the conformance (`class Session :: [Closeable] { … }`), or use a plain `let` with a `defer { x.close(); }`.
 '''
 wrong = '''
-class Plain {
+class Session {
     fn close(): void { }
 }
 
 fn main(): void {
-    using let p = Plain { };
+    using let p = Session { };
     let _ = p;
 }
 '''
 right = '''
-class Plain :: [Closeable] {
+class Session :: [Closeable] {
     fn close(): void { }
 }
 
 fn main(): void {
-    using let p = Plain { };
+    using let p = Session { };
     let _ = p;
 }
 '''
