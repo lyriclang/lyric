@@ -344,6 +344,17 @@ typedef struct LyrGcStats {
 } LyrGcStats;
 LYR_RT_API void lyr_gc_stats(LyrGcStats *out);
 
+/* std.gc's GcNumbers (stdlib5/std/gc.lyr), field for field. */
+typedef struct {
+    int64_t collections, young, full;
+    int64_t pause_total_ns, pause_max_ns, pause_p50_ns, pause_p99_ns;
+    int64_t heap_bytes, live_bytes;
+} LyrGcNumbers;
+
+/* The numbers std.gc's stats() gives: the counts and the pauses are read in one go, under the
+ * guard a pause is recorded with. Collects nothing and allocates nothing. */
+LYR_RT_API LyrGcNumbers lyr_gc_numbers(void);
+
 /* One of the numbers, for a program that reads them through extern "C" (bench/gc). RESET begins
  * anew: the collections and pauses counted after it are those that come after it (a benchmark's
  * steady phase, after it built what lives). */

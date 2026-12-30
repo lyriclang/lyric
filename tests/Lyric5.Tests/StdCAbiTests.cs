@@ -34,6 +34,18 @@ public partial class StdCAbiTests
         _ => null,
     };
 
+    /// <summary>The bytes of a struct std declares and a C function returns: each of its fields is
+    /// an <c>int</c>, a <c>uint</c> or a <c>float</c>, eight bytes. <c>null</c> where
+    /// <paramref name="source"/> declares no such struct.</summary>
+    private static string? StructWidth(string source, string type)
+    {
+        var body = Regex.Match(source, $@"^struct {Regex.Escape(type.Trim())} \{{(.*?)^\}}", RegexOptions.Multiline | RegexOptions.Singleline);
+        if (!body.Success) return null;
+        var fields = Regex.Matches(body.Groups[1].Value, @"^\s*\w+: (\w+),", RegexOptions.Multiline);
+        Assert.All(fields, field => Assert.Contains(field.Groups[1].Value, (string[])["int", "uint", "float"]));
+        return (fields.Count * 8).ToString();
+    }
+
     private static int Arity(string parameters)
     {
         if (parameters.Trim().Length == 0) return 0;
@@ -56,15 +68,18 @@ public partial class StdCAbiTests
         var unit = new StringBuilder("#include \"lyr/lyr.h\"\n#include <math.h>\n\n");
         var checkedCount = 0;
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "stdlib5"), "*.lyr", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-            foreach (Match m in Declaration().Matches(File.ReadAllText(file)))
+        {
+            var text = File.ReadAllText(file);
+            foreach (Match m in Declaration().Matches(text))
             {
                 var (name, parameters, result, symbol) = (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value);
                 // musl's functions under the runtime's prefix are declared in its own directory only
-                if (musl.Contains(symbol) || Width(result.Length == 0 ? "void" : result) is not { } width) continue;
+                if (musl.Contains(symbol) || (StructWidth(text, result) ?? Width(result.Length == 0 ? "void" : result)) is not { } width) continue;
                 var zeros = string.Join(", ", Enumerable.Repeat("0", Arity(parameters)));
                 unit.Append($"_Static_assert(sizeof({symbol}({zeros})) == {width}, \"{symbol}: {Path.GetFileName(file)}'s {name} returns {result.Trim()}\");\n");
                 checkedCount++;
             }
+        }
         // every converted module holds such functions: far more than a handful are checked
         Assert.True(checkedCount > 100, $"only {checkedCount} functions checked");
 

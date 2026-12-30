@@ -95,16 +95,7 @@ void lyr_gc_stats(LyrGcStats *out) {
     out->live_bytes = lyr_gc_live_bytes();
 }
 
-/* std.gc's GcNumbers (stdlib5/std/gc.lyr), field for field. */
-typedef struct {
-    int64_t collections, young, full;
-    int64_t pause_total_ns, pause_max_ns, pause_p50_ns, pause_p99_ns;
-    int64_t heap_bytes, live_bytes;
-} LyrGcNumbers;
-
-/* The numbers std.gc's stats() gives: the counts and the pauses are read in one go, under the
- * guard a pause is recorded with. Collects nothing and allocates nothing. */
-LYR_RT_API LyrGcNumbers lyr_gc_numbers(void) {
+LyrGcNumbers lyr_gc_numbers(void) {
     LyrGcStats stats;
     lyr_gc_stats(&stats);
     return (LyrGcNumbers){
