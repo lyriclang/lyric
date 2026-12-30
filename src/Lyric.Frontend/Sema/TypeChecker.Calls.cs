@@ -985,6 +985,8 @@ public sealed partial class TypeChecker
         if (inferable.Length > 0)
         {
             map ??= new Dictionary<GenericParamSymbol, LyrType>(ReferenceEqualityComparer.Instance);
+            if (fsym is { Generics: [var first, ..] } && _givenTypeArgument.TryGetValue(call, out var fixedArgument))
+                map[first] = fixedArgument;
 
             // Explicitly written type arguments ('f<int>()') bind FIRST. The inference then runs
             // unchanged and only fills what is still open: 'UnifyInfer' uses 'TryAdd' and therefore

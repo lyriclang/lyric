@@ -47,4 +47,51 @@ public class CallTypeArgumentsTests
         var cmp = Assert.IsType<BinaryExpr>(Parse("a < b >> c"));
         Assert.IsType<BinaryExpr>(cmp.Right);
     }
+
+    // '??T' is two prefixes (spec 02 §3): the lexer reads one token, and the lookaheads that tell
+    // a type from an expression passed over '?' only.
+
+    [Fact]
+    public void A_type_argument_may_be_an_optional_of_an_optional()
+    {
+        var call = Assert.IsType<CallExpr>(Parse("take<??int>(x)"));
+        var outer = Assert.IsType<NullableType>(Assert.Single(call.TypeArguments!));
+        Assert.IsType<NullableType>(outer.Inner);
+        Assert.Single(Assert.IsType<CallExpr>(Parse("v.read<Map<string, ??int>>()")).TypeArguments!);
+        Parse("List<??int>.new()");
+        Parse("Holder<??int> { v = x }");
+    }
+
+    [Fact]
+    public void A_lambda_may_return_an_optional_of_an_optional() =>
+        Assert.IsType<LambdaExpr>(Parse("(x: int): ??int => x"));
+
+    [Theory]
+    [InlineData("take< ??int >(x)")]
+    [InlineData("take<? ?int>(x)")]
+    [InlineData("take<?? int> (x)")]
+    [InlineData("take<??int[]>(x)")]
+    public void Spaces_do_not_change_what_a_type_argument_is(string source) =>
+        Assert.Single(Assert.IsType<CallExpr>(Parse(source)).TypeArguments!);
+
+    [Theory]
+    [InlineData("a < b ?? c > d")]
+    [InlineData("a < b ?? c > (d)")]
+    [InlineData("a < (b) ?? c > (d)")]
+    [InlineData("a < b[0] ?? c > (d)")]
+    public void A_coalesce_behind_a_comparison_stays_one(string source) =>
+        // behind a name, a ')' or a ']' the '??' is the operator
+        Assert.Equal(BinaryOp.Coalesce, Assert.IsType<BinaryExpr>(Parse(source)).Operator);
+
+    // 02 §7 rule 1: tokens a type may hold, closed and followed by '(', are type arguments —
+    // an inline array's length among them.
+
+    [Theory]
+    [InlineData("read<int[4]>()")]
+    [InlineData("read<int[4][2]>()")]
+    [InlineData("read<List<int>[4]>()")]
+    [InlineData("v.read<(int, int)[2]>()")]
+    [InlineData("List<int[4]>.new()")]
+    public void A_type_argument_may_be_an_inline_array(string source) =>
+        Assert.IsType<CallExpr>(Parse(source));
 }

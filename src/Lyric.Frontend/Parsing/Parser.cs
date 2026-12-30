@@ -624,11 +624,11 @@ public sealed partial class Parser
                 case TokenKind.LParen:
                 case TokenKind.RParen:
                     break;
-                case TokenKind.Star or TokenKind.Mut when IsPointerMarkAt(offset):
+                case TokenKind.Star or TokenKind.Mut or TokenKind.QuestionQuestion when IsTypeMarkAt(offset):
                     break;
                 case TokenKind.StringLiteral when IsExternAbiAt(offset):
                     break;
-                case TokenKind.IntLiteral when offset > 0 && IsValueArgumentAt(offset):
+                case TokenKind.IntLiteral when offset > 0 && (IsValueArgumentAt(offset) || IsArrayLengthAt(offset)):
                     break;
 
                 // Anything else cannot be a type, so the '<' was a comparison.
@@ -1390,6 +1390,14 @@ public sealed partial class Parser
         _buffer.Peek(offset - 1).TokenKind is TokenKind.Less or TokenKind.Comma
         && _buffer.Peek(offset + 1).TokenKind is TokenKind.Greater or TokenKind.Shr or TokenKind.Comma;
 
+    /// <summary>Whether the number at <paramref name="offset"/> is the length of an inline array,
+    /// as in <c>read&lt;int[4]&gt;()</c>: in brackets behind the end of a type.</summary>
+    private bool IsArrayLengthAt(int offset) =>
+        offset > 1 && _buffer.Peek(offset - 1).TokenKind == TokenKind.LBracket
+        && _buffer.Peek(offset + 1).TokenKind == TokenKind.RBracket
+        && _buffer.Peek(offset - 2).TokenKind is TokenKind.Identifier or TokenKind.Greater or TokenKind.Shr
+            or TokenKind.RBracket or TokenKind.RParen;
+
     private int SkipTypeArgs(int start)
     {
         var depth = 0;
@@ -1405,11 +1413,11 @@ public sealed partial class Parser
                     or TokenKind.LParen or TokenKind.RParen or TokenKind.Fn or TokenKind.Arrow:
                     break; // type-like, depth unchanged
                 // a value argument stands whole between the separators: 'Vec<float32, 8>'
-                case TokenKind.IntLiteral when IsValueArgumentAt(i):
+                case TokenKind.IntLiteral when IsValueArgumentAt(i) || IsArrayLengthAt(i):
                     break;
                 case TokenKind.StringLiteral when IsExternAbiAt(i):
                     break; // the ABI of 'extern "C" fn(…)'
-                case TokenKind.Star or TokenKind.Mut when IsPointerMarkAt(i):
+                case TokenKind.Star or TokenKind.Mut or TokenKind.QuestionQuestion when IsTypeMarkAt(i):
                     break;
                 default: return -1; // ';', '{', a literal or an operator is no type argument
             }
@@ -2115,7 +2123,7 @@ public sealed partial class Parser
                     or TokenKind.Fn or TokenKind.Arrow or TokenKind.Less or TokenKind.Greater
                     or TokenKind.Shr or TokenKind.IntLiteral:
                     break; // type-like
-                case TokenKind.Star or TokenKind.Mut when IsPointerMarkAt(j):
+                case TokenKind.Star or TokenKind.Mut or TokenKind.QuestionQuestion when IsTypeMarkAt(j):
                     break;
                 default: return false; // ';', a literal or an operator is no lambda tail
             }
@@ -2323,10 +2331,10 @@ public sealed partial class Parser
         is TokenKind.Identifier or TokenKind.Fn or TokenKind.LParen or TokenKind.Question
             or TokenKind.QuestionQuestion or TokenKind.Star;
 
-    /// <summary>Whether a '*' or the 'mut' behind one at <paramref name="i"/> stands where a type
-    /// begins, so that a lookahead over a type may pass it. After a name or a number a '*' is a
-    /// multiplication.</summary>
-    private bool IsPointerMarkAt(int i)
+    /// <summary>Whether a '*', the 'mut' behind one or a '??' at <paramref name="i"/> stands where a
+    /// type begins, so that a lookahead over a type may pass it. After a name or a number a '*' is
+    /// a multiplication and a '??' is the operator.</summary>
+    private bool IsTypeMarkAt(int i)
     {
         var before = _buffer.Peek(i - 1).TokenKind;
         return _buffer.Peek(i).TokenKind == TokenKind.Mut
