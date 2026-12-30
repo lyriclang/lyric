@@ -70,8 +70,9 @@ bound. Without <code>else</code> the pattern is irrefutable, or the statement is
 </ol>
 <h2 id="2-the-forms">2. The forms<a class="heading-anchor" href="#2-the-forms" aria-label="Link to this section">#</a></h2>
 <ol>
-<li><strong>Wildcard.</strong> <code>_</code> matches every value and binds nothing.</li>
-<li><strong>Binding.</strong> A <strong>bare name</strong> binds the whole value it stands against, always, whatever the
+<li><p><strong>Wildcard.</strong> <code>_</code> matches every value and binds nothing.</p>
+</li>
+<li><p><strong>Binding.</strong> A <strong>bare name</strong> binds the whole value it stands against, always, whatever the
 name spells. A bare name that spells a variant of the scrutinee's enum is refused
 (<code>LYR-SEM0111</code>), and the diagnostic names the two forms that test the variant: it would
 otherwise match every value under the variant's name, and a typo in a variant would match
@@ -80,14 +81,17 @@ A <strong>qualified</strong> name of a constant (<a href="../../spec/11-metaprog
 <code>Frame.size</code>, <code>limits.max</code> — is no variant: it matches the value equal to the constant's, as a
 literal of it does. The constant is an integer, a float, a <code>char</code>, a <code>bool</code> or a <code>string</code>
 (<code>LYR-SEM0029</code> otherwise). A constant pattern counts nothing for exhaustiveness
-(<a href="#3-exhaustiveness">§3</a>). A bare name binds, whether a constant has that name or not.</li>
-<li><strong>Literal.</strong> An integer, float, character, string, <code>bool</code> or <code>null</code> literal matches the
+(<a href="#3-exhaustiveness">§3</a>). A bare name binds, whether a constant has that name or not.</p>
+</li>
+<li><p><strong>Literal.</strong> An integer, float, character, string, <code>bool</code> or <code>null</code> literal matches the
 value equal to it, by the equality of the scrutinee's type; a negative number literal is a
 literal. A <code>null</code> literal stands against an optional only (<a href="../../spec/03-types/#32-tests-and-narrowing">03 §3.2</a>).
-A float literal never matches NaN.</li>
-<li><strong>Range.</strong> <code>a..b</code> and <code>a..=b</code> over integer and character literals match the values of the
-range, <code>-5..=-1</code> included.</li>
-<li><strong>Variant.</strong> <code>.Red</code>, <code>.Num(v)</code> and <code>.Rect { w = 0, h }</code> match one variant of the
+A float literal never matches NaN.</p>
+</li>
+<li><p><strong>Range.</strong> <code>a..b</code> and <code>a..=b</code> over integer and character literals match the values of the
+range, <code>-5..=-1</code> included.</p>
+</li>
+<li><p><strong>Variant.</strong> <code>.Red</code>, <code>.Num(v)</code> and <code>.Rect { w = 0, h }</code> match one variant of the
 scrutinee's enum, the enum unnamed (<a href="../../spec/03-types/#42-the-enum-the-position-names">03 §4.2</a>);
 the qualified <code>Signal.Red</code>, <code>Shape.Num(v)</code> and <code>Shape.Rect { … }</code> say the same with the enum
 named, and both forms may stand in one <code>match</code>. A tuple variant's pattern has one
@@ -96,38 +100,46 @@ field <code>w</code> against <code>P</code>, and a bare <code>h</code> binds the
 is not read; the pattern <strong>may leave fields out</strong>. A name the variant does not have, a
 payload form the variant does not have and a variant the enum does not have are refused
 (<code>LYR-SEM0015</code>, <code>LYR-SEM0031</code>, <code>LYR-SEM0029</code>). The dotted form on a scrutinee that is no
-enum is refused (<code>LYR-SEM0029</code>).</li>
-<li><strong>Field.</strong> <code>Point { x = 0, y }</code> over a struct or a class names the type the scrutinee
+enum is refused (<code>LYR-SEM0029</code>).</p>
+</li>
+<li><p><strong>Field.</strong> <code>Point { x = 0, y }</code> over a struct or a class names the type the scrutinee
 already has, reads the fields it names and no others, and matches when every field pattern
 does. <code>Point { x, y }</code> tests nothing and is irrefutable. A type alias stands where the type's
 name does, in this form and in rule 5's qualified one — after <code>type C = Color;</code>, <code>C.Red</code> is
 <code>Color.Red</code> — and is the type it names (<a href="../../spec/03-types/#10-aliases">03 §10</a> rule 1): an alias of
 another type, or of another instance of the matched generic type (<code>type OS = Opt&lt;string&gt;;</code>
-over an <code>Opt&lt;int&gt;</code>), is refused (<code>LYR-SEM0029</code>).</li>
-<li><strong>Or.</strong> <code>P | Q</code> matches when either alternative does; the alternatives are tried in order.
-Every alternative binds the <strong>same names at the same types</strong> (<code>LYR-SEM0032</code>).</li>
-<li>A name binds <strong>once</strong> in a pattern (<code>LYR-SEM0097</code>): <code>.Rect { w = n, h = n }</code> is refused,
-not read as one of its halves. An or-pattern's alternatives repeat the names by rule.</li>
-<li>A pattern tests and binds at <strong>every depth</strong>: <code>.Some(.Num(n))</code>, <code>.Rect { w = 0 }</code> inside
+over an <code>Opt&lt;int&gt;</code>), is refused (<code>LYR-SEM0029</code>).</p>
+</li>
+<li><p><strong>Or.</strong> <code>P | Q</code> matches when either alternative does; the alternatives are tried in order.
+Every alternative binds the <strong>same names at the same types</strong> (<code>LYR-SEM0032</code>).</p>
+</li>
+<li><p>A name binds <strong>once</strong> in a pattern (<code>LYR-SEM0097</code>): <code>.Rect { w = n, h = n }</code> is refused,
+not read as one of its halves. An or-pattern's alternatives repeat the names by rule.</p>
+</li>
+<li><p>A pattern tests and binds at <strong>every depth</strong>: <code>.Some(.Num(n))</code>, <code>.Rect { w = 0 }</code> inside
 an or-pattern, a literal under a field. There is no depth at which a form is refused for
-being nested.</li>
-<li><strong>Array.</strong> <code>[a, b, c]</code> matches an array, a view or an inline array (<a href="../../spec/03-types/">03 §5</a>)
+being nested.</p>
+</li>
+<li><p><strong>Array.</strong> <code>[a, b, c]</code> matches an array, a view or an inline array (<a href="../../spec/03-types/">03 §5</a>)
 of exactly that many elements, each against its pattern; <code>[first, ..rest]</code>, <code>[.., last]</code>
 and <code>[first, .., last]</code> match one long enough for the elements beside the rest. At most
 one rest stands in a pattern, and <code>..rest</code> <strong>binds a view</strong> of the elements it covers —
-a <code>Slice&lt;T&gt;</code>, sharing them, never a copy.</li>
-<li><strong>Tuple.</strong> <code>(a, _)</code> matches a tuple (<a href="../../spec/03-types/">03 §6</a>) of that many elements, each
+a <code>Slice&lt;T&gt;</code>, sharing them, never a copy.</p>
+</li>
+<li><p><strong>Tuple.</strong> <code>(a, _)</code> matches a tuple (<a href="../../spec/03-types/">03 §6</a>) of that many elements, each
 against its pattern; <code>let (a, b) = t;</code> binds through the same pattern, and a nested tuple
 is taken apart in place: <code>((a, b), c)</code>. The arity is the type's, or the pattern is refused
-(<code>LYR-SEM0029</code>).</li>
-<li><strong>Type.</strong> <code>c: Circle</code> and <code>_: Circle</code> stand against an <strong>interface value</strong> and match when
+(<code>LYR-SEM0029</code>).</p>
+</li>
+<li><p><strong>Type.</strong> <code>c: Circle</code> and <code>_: Circle</code> stand against an <strong>interface value</strong> and match when
 it holds a value of that type (<a href="../../spec/05-interfaces/#9-any-type-tests-and-type-patterns">05 §9</a>);
 <code>c</code> binds that value <strong>as that type</strong> — the object for a class, a copy for a struct, an
 enum or a built-in's value; the type may be a built-in one (<code>n: int</code>), tested exactly as <code>is</code>
 tests it (<a href="../../spec/05-interfaces/#9-any-type-tests-and-type-patterns">05 §9</a> rule 2). On a scrutinee
 whose type is no interface the pattern is refused (<code>LYR-SEM0131</code>): the static type answers
-already.</li>
-<li><strong>Type set</strong> (08 Y6; N2c). <code>s in [Circle, Rect]</code> and <code>_ in [Circle, Rect]</code> stand against an
+already.</p>
+</li>
+<li><p><strong>Type set</strong> (08 Y6; N2c). <code>s in [Circle, Rect]</code> and <code>_ in [Circle, Rect]</code> stand against an
 interface value and match when it holds a value of <strong>one of the types</strong>, tested in order —
 the form of <code>catch (e in [A, B])</code> (<a href="../../spec/06-errors/#4-the-try-block-and-its-clauses">06 §4</a>),
 under the same list rule: one type bare, <code>s in Circle</code>, several in brackets, an empty list
@@ -135,7 +147,16 @@ refused (<code>LYR-PAR0049</code>). <code>s</code> binds as the one type of a se
 a larger set it binds the <strong>interface value</strong> itself, which <strong>carries the set</strong> as a catch
 binding does (05 K7): a <code>match</code> over a <code>let</code> binding of it is exhaustive with an arm per
 type, and a <code>throw</code> of it throws the set. On a scrutinee whose type is no interface the
-pattern is refused (<code>LYR-SEM0131</code>).</li>
+pattern is refused (<code>LYR-SEM0131</code>).</p>
+</li>
+<li><p><strong>Over an optional.</strong> <code>null</code> matches the absence at the <strong>outermost</strong> level
+(<a href="../../spec/03-types/#31-the-type">03 §3.1</a> rule 2). At the top of a pattern a name takes <strong>one</strong>
+level off (<a href="../../spec/03-types/#32-tests-and-narrowing">03 §3.2</a> rule 5): against a <code>?int</code> it binds
+an <code>int</code>, against a <code>??int</code> a <code>?int</code>, <code>null</code> in it or not. Inside a payload, a tuple element
+or a field a name binds the optional as it stands. Every other pattern asks about a value and
+goes down to it through every level: <code>5</code> matches a <code>??int</code> that holds a 5. A <code>null</code> below the
+outermost level has no pattern of its own; a name or <code>_</code> covers it.</p>
+</li>
 </ol>
 <h2 id="3-exhaustiveness">3. Exhaustiveness<a class="heading-anchor" href="#3-exhaustiveness" aria-label="Link to this section">#</a></h2>
 <ol>

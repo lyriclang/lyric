@@ -150,7 +150,7 @@ Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Co
 <tbody>
 <tr>
 <td><code>debug</code> (default)</td>
-<td>None (<code>opt 0</code>)</td>
+<td>None (<code>opt 0</code>), std optimized</td>
 <td>Included (DWARF / PDB)</td>
 <td>Enabled</td>
 <td>Everyday development, fast rebuilds, debugging</td>
@@ -173,6 +173,12 @@ Hello, world!</code></pre><button class="copy-code" type="button" aria-label="Co
 <p><strong>Note:</strong> Integer overflow checks stay enabled in both <code>debug</code> and <code>release</code> profiles so arithmetic bugs fail loudly instead of silently wrapping. When you intentionally want modular wraparound, Lyric provides dedicated wrapping operators and math functions covered in <a href="../../book/values-and-types/">Values and types</a>.</p>
 </blockquote>
 <p>A profile's fields are changed in <code>lyric.toml</code>, under <code>[profile.debug]</code>, <code>[profile.release]</code> or a profile of your own. One of them is deprecated: <code>gc = &quot;boehm&quot;</code> (and <code>--gc boehm</code>) chooses the collector Lyric began with. Since 5.2 it warns (<code>LYR-PKG0013</code>), and Lyric 6 has the built-in collector alone — leave <code>gc</code> out.</p>
+<h3 id="the-standard-library-in-a-debug-build">The standard library in a debug build<a class="heading-anchor" href="#the-standard-library-in-a-debug-build" aria-label="Link to this section">#</a></h3>
+<p>A <code>debug</code> build compiles your code without optimization, so a debugger shows every variable as you wrote it, and compiles the standard library with <code>-O2</code>: maps, JSON, sorting and text run several times as fast. That covers std's generic code at your types — a <code>List&lt;Point&gt;</code> is std's code — but not your own generic functions and lambdas, and not the packages you depend on. The checks for overflow, indexes and <code>assert</code> stay on either way.</p>
+<p>To step through std with every value visible, or to compile it like your own code, name its level with <code>stdOpt</code>, 0 to 3 or <code>&quot;size&quot;</code>:</p>
+<div class="code-block"><pre><code class="language-toml"><span class="kw">[profile.debug]</span>
+<span class="ty">stdOpt</span> = <span class="num">0</span></code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<p>A profile that comes from <code>debug</code> gives std at least 2, whatever <code>opt</code> it has: <code>opt = 3</code> and <code>opt = &quot;size&quot;</code> apply to std too, and only <code>stdOpt</code> goes below 2. In other profiles std follows <code>opt</code> unless <code>stdOpt</code> says otherwise. A profile that <code>inherits</code> takes <code>stdOpt</code> along.</p>
 <h3 id="the-cpu-a-build-may-assume">The CPU a build may assume<a class="heading-anchor" href="#the-cpu-a-build-may-assume" aria-label="Link to this section">#</a></h3>
 <p>A build is for the baseline CPU of its target: the binary runs on every machine of that architecture. <code>targetCpu</code> in a profile, or <code>--target-cpu</code> for one build, lets the compiler use more:</p>
 <div class="code-block"><pre><code class="language-toml"><span class="kw">[profile.release]</span>
@@ -341,6 +347,7 @@ void keep_panic_reports(void) { lyr_set_panic_hook(write_report, NULL); }</code>
 <li class="level-2"><a href="#managing-multiple-toolchains">Managing multiple toolchains</a></li>
 <li class="level-2"><a href="#creating-your-first-package">Creating your first package</a></li>
 <li class="level-2"><a href="#running-building-and-checking">Running, building, and checking</a></li>
+<li class="level-3"><a href="#the-standard-library-in-a-debug-build">The standard library in a debug build</a></li>
 <li class="level-3"><a href="#the-cpu-a-build-may-assume">The CPU a build may assume</a></li>
 <li class="level-3"><a href="#a-small-binary">A small binary</a></li>
 <li class="level-3"><a href="#a-program-without-a-console-window">A program without a console window</a></li>

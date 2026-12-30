@@ -167,10 +167,18 @@ that the others could meet —, it checks program by program, as before. A decla
 program uses is no longer reported as unused by another.</li>
 <li><strong><code>comptime</code> lowers what its sites reach:</strong> to evaluate them the compiler lowered every function of the program and
 then dropped what the sites do not reach. It lowers what they reach.</li>
+<li><strong>A debug build optimizes the standard library:</strong> std and its generic code are compiled with <code>-O2</code> in profiles that
+come from <code>debug</code>, so maps, JSON, sorting and text run several times as fast; your own code and your packages stay
+unoptimized, and the checks stay on. The new profile field <code>stdOpt</code> sets std's level (<code>stdOpt = 0</code> turns it off).</li>
 <li><strong>Development builds are numbered 5.3.0-dev.<date>+<sha>:</strong> <code>DevVersion</code> moves past the release 5.2, so that the conformance gate on <code>develop</code> runs the cases that name 5.3.0 with <code>since:</code>.</li>
 <li><strong>The dev channel does without the mirror:</strong> a mirror that does not answer is a warning in the upload and the channel check, no longer a red run; the dev index is built on the one on GitHub, its signature checked, where the mirror gives none, and the <code>dev</code> prerelease keeps the archives its index names.</li>
 <li><strong>Windows and Linux in full, macOS as far as possible:</strong> the README, the Download page and the Book say that macOS is tested nightly and for every release, and that its archive follows the others. The Download page now names the real archives (<code>lyric-&lt;version&gt;-osx-arm64.tar.gz</code>, <code>-win-x64.zip</code> and so on), puts the stable releases first and no longer calls Lyric 5 a preview.</li>
 <li><strong>A function body written <code>=&gt; e;</code> is one message</strong>, <code>LYR-PAR0017</code> with the block to write (<code>{ return e; }</code>), instead of a chain of errors about the lines behind it. A field read from a line the parser refused is no longer reported as missing by an initializer.</li>
+<li><strong><code>lyric fix</code> of a package with several programs reads them in one compilation,</strong> as <code>lyric check</code>
+does, instead of each program through the front end in every pass. It reads them one by one where one
+compilation would not say the same, where a finding offers to write an import, and before it ends on
+errors that keep one compilation from linting. <code>lyric check</code> of programs read one by one says once how
+many findings it does not show.</li>
 <li><strong><code>sqrt</code>, <code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>round</code> and <code>trunc</code> of floats are built into the compiled
 program</strong> instead of being calls of C functions: where the processor has the instruction, the
 call is that instruction. The results are the same.</li>
@@ -188,6 +196,8 @@ Code that relied on <code>min</code> or <code>max</code> to swallow a NaN tests 
 version has the built-in collector alone.</li>
 <li><strong>macOS runs at night:</strong> the Mac is checked every night and for every release instead of in every run, and its archives follow those of Windows and Linux into the dev and the stable channel once that check is green. The index keeps the newest version that has an archive for each system, so a Mac always finds one; <code>tools/Package index --mode add</code> adds archives to a version.</li>
 <li><strong>The Mac no longer holds back the dev channel:</strong> the macOS jobs are out of the normal CI runs and of the dev flow, so Windows and Linux archives are indexed, signed, trial-installed and published without them (a dispatched CI run takes them with the input <code>macos</code>). A toolchain on a Mac installs, and updates to, the newest version that has an archive for it, and says that a newer one has none yet; before, a version without a Mac archive stopped <code>toolchain install dev</code> with an error.</li>
+<li><strong>Faster memory clearing and comparing on Windows and musl:</strong> programs built with zig no longer use its byte-by-byte
+<code>memset</code> and <code>memcmp</code>, which makes allocating objects and comparing strings noticeably faster.</li>
 <li><strong>The nightly macOS run starts what had no runner once more, and checks one commit once:</strong> a job GitHub could not give a Mac was already no red and no mark; the run now has its failed jobs run again (a second run waits for it to end and calls <code>gh run rerun --failed</code>; what was green stays), up to the third attempt. A release branch on the same commit as the dev version is checked together with develop.</li>
 <li><strong>Spellings of other languages are told Lyric's:</strong> <code>fn f(a: int) -&gt; int</code> (<code>: int</code>), <code>(int) -&gt; int</code> where a type
 stands (<code>fn(int) -&gt; int</code>), <code>a and b</code>, <code>a or b</code> and <code>not a</code> (<code>&amp;&amp;</code>, <code>||</code>, <code>!</code>), and <code>C::R</code> (<code>C.R</code>) are each one message
@@ -197,6 +207,11 @@ that carries the change. <code>println</code>, <code>print</code>, <code>eprintl
 Before, the list entry had no effect, so a <code>type Out</code> beside it that says something else built. It is an error now
 (<code>LYR-SEM0042</code>): make the two agree, or remove the one in the list.</li>
 <li>A message writes a <code>Ptr&lt;T&gt;</code> as <code>*mut T</code>.</li>
+<li><strong><code>f(a &lt; b[0], c &gt; (d))</code> is a call with type arguments</strong>, as <code>f(a &lt; b, c &gt; (d))</code> already was,
+since <code>read&lt;int[4]&gt;()</code> parses: a program that compared an element there no longer builds. Put the
+comparison in parentheses, <code>f((a &lt; b[0]), c &gt; (d))</code>; the message says so and offers the edit.
+The parentheses work now: a <code>)</code> or <code>]</code> that opened before the <code>&lt;</code> ends the type arguments
+(spec 02 §7), where <code>f((a &lt; b), c &gt; (d))</code> was refused as well.</li>
 <li><strong><code>lyric test --filter</code> that chooses no test is an error:</strong> it ended with exit code 0 and the line <code>no test's name holds …</code>, which a CI job read as a passed run. It is now refused with exit code 2 (<code>LYR-CLI0003</code>), naming the filter. Of several filters, those that choose nothing are named in a warning where others choose tests, and the run goes on with those.</li>
 <li><strong><code>lyric test -f</code> compiles what the chosen tests reach:</strong> it compiled the whole package to find
 the tests and then compiled the tests. It now finds them in the source and compiles once. A module
@@ -406,6 +421,9 @@ not a second one of its name.</p>
 <li><p><strong>A doc link uses the import it names:</strong> an import only <code>[Name]</code> in a comment uses is no longer
 reported as never used (<code>LYR-SEM0072</code>).</p>
 </li>
+<li><p><strong>A program built with clang on Windows names the frames of its stack traces:</strong> no PDB was written, so a panic or a
+thrown error showed addresses only.</p>
+</li>
 <li><p>A <code>match</code> arm written <code>=&gt; throw</code>, or one that only panics, no longer counts as a path on which the
 function returns no value.</p>
 </li>
@@ -446,6 +464,9 @@ question whether a type conforms to an interface looks only into the blocks that
 </li>
 <li><p><strong>A coroutine is a value of the interfaces its blocks give:</strong> with <code>extend&lt;Y, R&gt; Coroutine&lt;Y, R&gt; :: I</code>, <code>c.member()</code>
 worked, and <code>let n: I = c;</code> or passing <code>c</code> to a parameter of type <code>I</code> was refused with <code>LYR-SEM0001</code>.</p>
+</li>
+<li><p><strong>A debug profile with <code>opt = 1</code> or higher kept no <code>NDEBUG</code> out with zig:</strong> zig defines it from <code>-O1</code> on, so a thrown
+error had no stack trace, a coroutine got release's small stack and unreachable code trapped without a message.</p>
 </li>
 <li><p><strong>Builds:</strong> without <code>--jobs</code>, at most one C unit per processor is compiled at once, as the help says; more could
 run before, which took more memory and no less time.</p>
@@ -556,6 +577,28 @@ called in place of <code>std.core</code>'s: <code>a == a</code> of an <code>Iden
 rendered the module's text. A <code>let</code>, an import or a type of such a name, <code>Hasher</code> and <code>Debug</code> among them,
 took a type its <code>Debug</code> without a word or failed in synthesized code. These names mean <code>std.core</code>'s now.</p>
 </li>
+<li><p><strong>A name takes one level off an optional, whatever stands below it</strong>: where a type parameter
+was bound to an optional — <code>Map&lt;string, ?int&gt;</code> — <code>if (let v = x)</code>, <code>while (let v = x)</code>,
+<code>let v = x else</code> and a binding arm of <code>match</code> gave <code>v</code> the wrong level, and the C compiler refused
+the program. <code>map[k] = v</code> on such a map now compiles; the bare <code>map[k] = null</code> takes <code>k</code> out, a
+value of type <code>?int</code> is stored, <code>null</code> in it or not.</p>
+</li>
+<li><p><strong>Patterns over a written <code>??T</code></strong>: a name binds a <code>?T</code>, where the checker gave it the type <code>T</code>
+and the build then failed. A literal, range, variant, tuple, field or array pattern goes down to
+the value under every level, and <code>null</code> with a name makes the <code>match</code> exhaustive.</p>
+</li>
+<li><p><strong><code>a?.b</code> on a generic type compiles</strong>: a field, or a labelled tuple element, read through <code>?.</code>
+stopped the compiler with <code>LYR-ICE0002</code>; and a member of type <code>T</code> behind <code>?.</code> at
+<code>T = ?int</code> is a <code>??int</code>, as the checker has it.</p>
+</li>
+<li><p><strong><code>==</code> on a nested optional</strong>: <code>??int == ??int</code> was refused with &quot;'?int' carries no
+'Equatable'&quot;, as was <code>==</code> on an optional tuple or array. An optional compares wherever its value
+does.</p>
+</li>
+<li><p><strong><code>??T</code> as a type argument</strong>: <code>take&lt;??int&gt;(x)</code>, <code>List&lt;??int&gt;.new()</code> and a lambda returning
+<code>??int</code> did not parse. An inline array's length in a call's type arguments, <code>read&lt;int[4]&gt;()</code>,
+did not either.</p>
+</li>
 <li><p><strong>Operators of a generic type</strong> bind the block's type parameters: with <code>extend&lt;T&gt; W&lt;T&gt; :: Add&lt;T&gt;</code>, adding to a
 <code>W&lt;float32&gt;</code> gives a <code>W&lt;float32&gt;</code>, not a <code>W&lt;T&gt;</code>.</p>
 </li>
@@ -568,6 +611,8 @@ taken whatever the operand.</p>
 <li><p><strong>Operators on a type parameter</strong> call the method of the bound's operand, also where a program adds an <code>add</code> of its
 own to a scalar (before: an internal compiler error), and <code>Add&lt;float, Out = V&gt;</code> as a bound no longer crashes the
 compiler.</p>
+</li>
+<li><p><strong><code>opt = 1</code> means level 1 with zig:</strong> zig compiled <code>-O1</code> as <code>-O2</code>, so <code>opt = 1</code> and <code>opt = 2</code> built the same program.</p>
 </li>
 <li><p>A C compiler or other tool that cannot be started — no memory, no permission, no such file — is reported with its
 name and the system's reason (<code>LYR-BLD0001</code>, exit 2), no longer as an internal compiler error (<code>LYR-ICE0001</code>).
@@ -706,6 +751,10 @@ its qualified name, in a pattern. <code>const</code> stays usable as a name.</p>
 <li><p><strong><code>std.math.fma(a, b, c)</code></strong> gives <code>a * b + c</code> rounded once, for <code>float</code> and <code>float32</code>, with the
 same bits on every target. Where the processor has no fused multiply-add it is computed in
 software, which is many times slower than <code>a * b + c</code>.</p>
+</li>
+<li><p><strong><code>std.ffi</code>'s <code>keepAlive(x)</code></strong> holds what <code>x</code> holds up to the call: an array behind a pointer from <code>asPtr()</code>, a
+<code>string</code>, an object, a closure or a struct with references is not collected before it. It needs no <code>unsafe</code> and
+does no work at run time.</p>
 </li>
 <li><p><strong><code>opt = &quot;size&quot;</code> in a profile, <code>--opt size</code> on the command line:</strong> the C compiler optimizes for a small binary,
 the runtime included. With <code>debugInfo = false</code> a program that prints one line is about 90 KB instead of

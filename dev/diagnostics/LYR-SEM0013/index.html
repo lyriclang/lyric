@@ -259,6 +259,7 @@
 <p>A call <code>f(…)</code> whose callee is not a function value: a number, a field that is no function, or a type <code>T(…)</code> that declares no <code>static fn new</code>.</p>
 <h2 id="explanation">Explanation</h2>
 <p>Only functions, methods and function values are called. <code>T(…)</code> on a type is short for <code>T.new(…)</code> and needs that factory; a struct or class is otherwise built with its initializer <code>T { … }</code>.</p>
+<p><code>&lt;</code> and <code>&gt;</code> before a <code>(</code> are read as the type arguments of a call where only what a type holds stands between them: <code>f(a &lt; b, c &gt; (d))</code> calls <code>a</code>. Where two comparisons are meant, put the first in parentheses, <code>f((a &lt; b), c &gt; (d))</code>.</p>
 <p>Call a function, build the value with <code>T { … }</code>, or declare <code>static fn new</code>.</p>
 <h2 id="wrong">Wrong</h2>
 <pre><code class="language-lyric"><span class="kw">struct</span> <span class="ty">Point</span> { x: <span class="ty">int</span> }

@@ -136,7 +136,7 @@ not positive, or another value, is refused (<code>LYR-PKG0002</code>).</p>
 <p>The packages a package imports from (<a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/11-werkzeuge-interop.md">11 W2</a>, <a href="https://github.com/lyriclang/lyric/blob/main/design/v5/spec/07-module.md">07 V7</a>).</p>
 <p><strong>Conformance.</strong> <code>conformance/cases/15-project/</code>, package cases that hold their dependencies in
 their own directories, and the git repositories they read as their versions
-(<a href="https://github.com/lyriclang/lyric-spec/blob/83ca3b46e5e8ed17c6770554287d27cb43464ce6/conformance/README.md">the suite's README</a>); the toolchain's own tests
+(<a href="https://github.com/lyriclang/lyric-spec/blob/66b03a2eefc0862f593ad65536f66cf2cdd475ab/conformance/README.md">the suite's README</a>); the toolchain's own tests
 (<code>tests/Lyric5.Tests</code>: <code>DependencyTests</code>, <code>GitDependencyTests</code>, <code>PackageContentTests</code>).</p>
 <ol>
 <li><code>[dependencies]</code> names them, each where it is read from: a directory,
@@ -239,7 +239,7 @@ and none inherits from itself (<code>LYR-PKG0002</code>). Only the root manifest
 program is built one way. <code>out/&lt;profile&gt;/</code> is named after the profile
 (<a href="../../spec/14-cli/">14 §1.2</a>).</li>
 <li>A profile sets <strong>fields</strong>: <code>opt</code>, the C optimization level from 0 to 3 or, from 5.3, <code>&quot;size&quot;</code>
-(rule 9); <code>debugInfo</code>, <code>lto</code>,
+(rule 9); from 5.3, <code>stdOpt</code>, the same values for the standard library alone (rule 10); <code>debugInfo</code>, <code>lto</code>,
 <code>denyWarnings</code>, <code>overflowChecks</code>, <code>fastMath</code>, each <code>true</code> or <code>false</code>; <code>gc</code>, <code>&quot;immix&quot;</code> or
 <code>&quot;boehm&quot;</code>; <code>runtime</code>, <code>&quot;static&quot;</code> or <code>&quot;shared&quot;</code>; and, from 5.3, <code>targetCpu</code>, a string (rule 8) (<code>LYR-PKG0002</code> for another type or value,
 <code>LYR-PKG0003</code> for another key). A field a
@@ -284,6 +284,13 @@ fused on its account (<a href="../../spec/03-types/">03 §1.6</a>).</li>
 one — the program, the native parts and the runtime. What a program does is the same. There is
 no switch that strips a binary — <code>debugInfo = false</code> leaves the debug information out — and none
 that chooses what a panic does.</li>
+<li><strong>The level of std</strong> (from 5.3). What the standard library declares, its generic instances at the
+program's types included, may be compiled at another level than the rest. In a profile whose chain
+ends in <code>debug</code>, std gets 2 at least: <code>opt</code> where <code>opt</code> is 3 or <code>&quot;size&quot;</code>, and 2 where <code>opt</code> is 0, 1
+or 2 — whether the profile writes <code>opt</code> or not. In every other profile std gets <code>opt</code>. <strong><code>stdOpt</code></strong>
+names std's level itself, and is inherited as any field is. The program's own code, its generic
+instances and lambdas, and the packages' stay at <code>opt</code>. The level changes what a program costs, not
+what it does: the checks are the profile's.</li>
 </ol>
 <h2 id="5-the-native-part">5. The native part<a class="heading-anchor" href="#5-the-native-part" aria-label="Link to this section">#</a></h2>
 <p>C a package brings with it, compiled with the program and linked into it

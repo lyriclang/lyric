@@ -494,6 +494,11 @@ is undefined.</li>
 <li><code>xs.asPtr()</code> of an array or a slice — safe — is the address of its first element, the
 elements one after another as in a C array. The pointer does not keep the array alive, and
 points at nothing where it is empty.</li>
+<li><em>(from 5.3)</em> A pointer in a field or in memory from C's heap holds nothing: the collector does
+not follow it. <code>std.ffi</code>'s <strong><code>keepAlive&lt;T&gt;(value: T)</code></strong> — safe — holds what <code>value</code> holds up to
+the call: nothing <code>value</code> refers to, directly or through what it holds, is collected before it.
+It does no work at run time, and neither copies nor changes <code>value</code>; of a value that refers to
+nothing it says nothing. It says nothing of how long a thing lives after it either.</li>
 </ul>
 </li>
 <li><p><strong>C function pointers</strong>: <code>extern &quot;C&quot; fn(int) -&gt; int</code> is the type of a pointer to a C function,

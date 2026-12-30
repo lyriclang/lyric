@@ -1499,7 +1499,9 @@ it grows; <code>withHasher(seed)</code> takes a hasher, which is a value the map
 copies fresh for every key — <code>FixedHasher.new()</code> hashes alike in every run; <code>from(pairs)</code>, the
 pairs of a view in a map, a later value of a key replacing the earlier one. <code>m[k]</code> through
 <code>IndexSet&lt;K&gt;</code> with <code>Output = ?V</code>: the value under <code>k</code> or <code>null</code>; <code>m[k] = v</code> puts <code>v</code> there, and
-<code>m[k] = null</code> takes <code>k</code> out. <code>insert(k, v)</code>
+<code>m[k] = null</code> takes <code>k</code> out. Where <code>V</code> is an optional, that bare <code>null</code> is the outer level all
+the same: a value of type <code>V</code>, holding <code>null</code> or not, is stored under <code>k</code>
+(<a href="../../spec/03-types/#31-the-type">03 §3.1</a> rule 2). <code>insert(k, v)</code>
 answers the value it replaces or <code>null</code>; <code>get(k)</code> the value or <code>null</code>; <code>containsKey(k)</code>;
 <code>remove(k)</code> the value taken out or <code>null</code>; <code>length()</code>, <code>isEmpty()</code>, <code>clear()</code>; <code>getOr(k, d)</code>;
 <code>getOrInsert(k, make)</code>, <code>make()</code>'s value inserted where <code>k</code> has none; <code>update(k, f)</code>, whether

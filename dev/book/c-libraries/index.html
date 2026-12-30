@@ -370,6 +370,10 @@ is safe; <code>fromAddress</code> is <code>unsafe</code>).</li>
 allocation (<code>calloc</code>), deallocation (<code>free</code>), and overlap-safe byte copying (<code>memmove</code>).</li>
 <li><strong>Safe array/slice pointers</strong>: <code>xs.asPtr()</code> and <code>slice.asPtr()</code> obtain a <code>Ptr&lt;T&gt;</code> without <code>unsafe</code>
 (the array must stay alive as long as C uses the pointer; Lyric's collector is non-moving).</li>
+<li><strong><code>keepAlive(x)</code></strong>: holds what <code>x</code> holds up to this call, with no work at run time and without <code>unsafe</code>. A pointer
+in a field or in raw memory (<code>alloc</code>) holds nothing, since the collector does not follow it, and an array whose last
+use stands before C's last use of its pointer may be collected in between. Take the pointer, use it, then say
+<code>keepAlive(xs)</code>. It takes any value that refers to something: a view, a <code>string</code>, an object, a closure, a struct.</li>
 <li><strong>Equality &amp; hashing</strong>: <code>Ptr&lt;T&gt;</code> conforms to <code>Equatable &amp; Hashable</code>, so pointers can be compared
 with <code>==</code> and used as keys in <code>Map</code> or <code>Set</code>.</li>
 </ul>

@@ -33,6 +33,7 @@
 <li><a href="../../std/ffi/#fn.alloc">alloc()</a></li>
 <li><a href="../../std/ffi/#fn.free">free()</a></li>
 <li><a href="../../std/ffi/#fn.copyBytes">copyBytes()</a></li>
+<li><a href="../../std/ffi/#fn.keepAlive">keepAlive()</a></li>
 </ul>
 </nav>
 <main class="text" data-pagefind-body="" data-pagefind-filter="area:std" data-pagefind-meta="area:std">
@@ -100,6 +101,30 @@ must be valid for <code>count</code> bytes.</p>
 <h4 id="panics">Panics</h4>
 <p>Where <code>count</code> is negative.</p>
 </section>
+<section class="member" id="fn.keepAlive">
+<pre class="signature"><code class="language-lyric"><span class="kw">pub</span> <span class="kw">fn</span> keepAlive&lt;<span class="ty">T</span>&gt;(value: <span class="ty">T</span>): <span class="ty">void</span></code></pre>
+<p>Holds what <code>value</code> holds up to this call: nothing <code>value</code> refers to — an array, a view's
+elements, a <code>string</code>'s bytes, an object, a closure, what a struct or a tuple keeps — is
+collected before it. No work at run time, and <code>value</code> is neither copied nor changed. For a
+value that refers to nothing it says nothing.</p>
+<p>A pointer from <code>asPtr()</code> holds its array no longer than the array is otherwise held, and a
+pointer in a field or in raw memory holds nothing: the collector does not follow it. Where a
+program's last use of the array stands before C's last use of the pointer, this call stands
+after C's.</p>
+<h4 id="examples">Examples</h4>
+<div class="code-block"><pre><code class="language-lyric"><span class="kw">import</span> std.ffi { keepAlive };
+<span class="kw">import</span> std.io { println };
+
+<span class="kw">extern</span> <span class="str">"C"</span> <span class="kw">fn</span> strnlen(s: *<span class="ty">uint8</span>, max: <span class="ty">uint</span>): <span class="ty">uint</span>;
+
+<span class="kw">fn</span> main(): <span class="ty">void</span> {
+    <span class="kw">let</span> text: <span class="ty">uint8</span>[] = [<span class="num">104</span>, <span class="num">105</span>, <span class="num">0</span>];
+    <span class="kw">let</span> start = text.asPtr();
+    println(strnlen(start, <span class="num">3</span> <span class="kw">as</span> <span class="ty">uint</span>));
+    keepAlive(text);
+}</code></pre><button class="copy-code" type="button" aria-label="Copy code" hidden="hidden">Copy</button></div>
+<pre class="output"><code>2</code></pre>
+</section>
 <h2 id="extensions">Extensions</h2>
 <section class="member" id="ext.T">
 <pre class="signature"><code class="language-lyric"><span class="kw">extend</span>&lt;<span class="ty">T</span>&gt; <span class="ty">T</span>[]</code></pre>
@@ -134,6 +159,7 @@ array's <code>asPtr</code> says.</p>
 <li class="level-3"><a href="#fn.alloc">alloc</a></li>
 <li class="level-3"><a href="#fn.free">free</a></li>
 <li class="level-3"><a href="#fn.copyBytes">copyBytes</a></li>
+<li class="level-3"><a href="#fn.keepAlive">keepAlive</a></li>
 <li class="level-2"><a href="#extensions">Extensions</a></li>
 <li class="level-3"><a href="#ext.T">T[]</a></li>
 <li class="level-3"><a href="#ext.SliceT">Slice&lt;T&gt;</a></li>
