@@ -40,6 +40,7 @@ public static class Intrinsics
         // 'Identity'; a float's bits of either width and IEEE's total order as a key.
         ["std.core.asTypeOf"] = "LYR_CONVERT",
         ["std.core.identityOf"] = "LYR_IDENTITY",
+        ["std.core.typeNameInside"] = "LYR_TYPE_NAME",
         ["std.core.floatBits"] = "LYR_FLOAT_BITS",
         ["std.core.floatFromBits"] = "LYR_FLOAT_FROM_BITS",
         ["std.core.totalOrderKey"] = "LYR_TOTAL_ORDER_KEY",

@@ -133,16 +133,20 @@ internal sealed partial class TypeTable
     public IReadOnlyList<(IrType Payload, TypeId Id)> ShapeBoxes => _shapeBoxes;
 
     /// <summary>The box of a shape's value — an array, an optional, a tuple, a function —, as a
-    /// built-in's: one field, the value; interned by the value's type.</summary>
-    public TypeId BoxOfShape(IrType payload, string shown)
+    /// built-in's: one field, the value; interned by the value's type and by its text, which two
+    /// types of one representation do not share ('fn() -> int' with and without 'throws').</summary>
+    public TypeId BoxOfShape(IrType payload, string shown, string identity)
     {
         foreach (var (existing, id) in _shapeBoxes)
-            if (IrType.Equal(existing, payload)) return id;
+            if (IrType.Equal(existing, payload) && _defs[id.Value].Identity == identity) return id;
         var fresh = new TypeId(_defs.Count);
-        _defs.Add(new IrTypeDef($"<box:{shown}>", [payload], ["value"]) { IsStruct = true, IsBuiltinBox = true });
+        _defs.Add(new IrTypeDef($"<box:{shown}>", [payload], ["value"]) { IsStruct = true, IsBuiltinBox = true, Identity = identity });
         _shapeBoxes.Add((payload, fresh));
         return fresh;
     }
+
+    /// <summary>Gives a named type the text that tells it from every other.</summary>
+    public void Identify(TypeId id, string identity) => _defs[id.Value] = _defs[id.Value] with { Identity = identity };
 
     /// <summary>The boxes a built-in's value went into an interface value through, with the
     /// built-in's symbol: their table rows are built from its blocks.</summary>
@@ -160,7 +164,7 @@ internal sealed partial class TypeTable
         foreach (var (_, existing, id) in _builtinBoxes)
             if (IrType.Equal(existing, payload)) return id;
         var fresh = new TypeId(_defs.Count);
-        _defs.Add(new IrTypeDef($"<box:{builtin.Name}>", [payload], ["value"]) { IsStruct = true, IsBuiltinBox = true });
+        _defs.Add(new IrTypeDef($"<box:{builtin.Name}>", [payload], ["value"]) { IsStruct = true, IsBuiltinBox = true, Identity = builtin.Name });
         _builtinBoxes.Add((builtin, payload, fresh));
         return fresh;
     }

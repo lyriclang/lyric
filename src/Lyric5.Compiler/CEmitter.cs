@@ -948,6 +948,20 @@ public sealed partial class CEmitter
         _ => type.ToString() ?? "?",
     };
 
+    /// <summary>A descriptor's last field where the program asks <c>typeIdOf</c> of an interface
+    /// value: the type's text, a string literal written before the descriptor that holds it — the
+    /// unit's literals stand behind its descriptors. Nothing elsewhere.</summary>
+    private string TypeText(IrTypeDef def, string descriptor)
+    {
+        _asksTypeText ??= _module.Imports.Any(i => i.Name == "std.core.typeNameInside");
+        if (!_asksTypeText.Value || def.Identity is not { } identity) return "";
+        var name = $"{descriptor}_text";
+        _out.AppendLine(StaticString(name, identity));
+        return $", &{name}";
+    }
+
+    private bool? _asksTypeText;
+
     private static string Qualified(IrTypeDef def) => def.Module.Length > 0 ? $"{def.Module}.{def.Name}" : def.Name;
 
     /// <summary><c>lyr_ty_&lt;module&gt;_&lt;Name&gt;</c> (<see cref="TypeToken"/>): what a
@@ -1858,16 +1872,17 @@ public sealed partial class CEmitter
         var flags = ambiguous ? "LYR_DESC_HAS_REFS | LYR_DESC_CONSERVATIVE" : "LYR_DESC_HAS_REFS";
         var itables = ItablesOf(type);
         if (itables != "NULL") _out.AppendLine($"extern const LyrItable {itables}[];");
+        var typeText = TypeText(def, BoxDesc(type));
         if (words.Count == 0)
         {
-            _out.AppendLine($"const LyrDesc {BoxDesc(type)} = {{ sizeof({name}), {(ambiguous ? flags : "0")}, 0, 0, NULL, \"{text}\", {itables} }};");
+            _out.AppendLine($"const LyrDesc {BoxDesc(type)} = {{ sizeof({name}), {(ambiguous ? flags : "0")}, 0, 0, NULL, \"{text}\", {itables}{typeText} }};");
             return;
         }
         var map = new ulong[(total / 8 + 63) / 64];
         foreach (var word in words) map[word / 64] |= 1UL << (word % 64);
         var bits = string.Join(", ", map.Select(m => $"UINT64_C(0x{m:x})"));
         _out.AppendLine($"static const uint64_t lyr_refmap_box{type}[] = {{ {bits} }};");
-        _out.AppendLine($"const LyrDesc {BoxDesc(type)} = {{ sizeof({name}), {flags}, 0, {map.Length}, lyr_refmap_box{type}, \"{text}\", {itables} }};");
+        _out.AppendLine($"const LyrDesc {BoxDesc(type)} = {{ sizeof({name}), {flags}, 0, {map.Length}, lyr_refmap_box{type}, \"{text}\", {itables}{typeText} }};");
     }
 
     /// <summary>
@@ -2288,9 +2303,10 @@ public sealed partial class CEmitter
         var flags = ambiguous ? "LYR_DESC_HAS_REFS | LYR_DESC_CONSERVATIVE" : "LYR_DESC_HAS_REFS";
         var itables = ItablesOf(id.Value);
         if (itables != "NULL") _out.AppendLine($"extern const LyrItable {itables}[];");
+        var typeText = TypeText(def, DescriptorName(id));
         if (words.Count == 0)
         {
-            _out.AppendLine($"const LyrDesc {DescriptorName(id)} = {{ sizeof({name}), {(ambiguous ? flags : "0")}, 0, 0, NULL, \"{text}\", {itables} }};");
+            _out.AppendLine($"const LyrDesc {DescriptorName(id)} = {{ sizeof({name}), {(ambiguous ? flags : "0")}, 0, 0, NULL, \"{text}\", {itables}{typeText} }};");
             return;
         }
 
@@ -2298,7 +2314,7 @@ public sealed partial class CEmitter
         foreach (var word in words) map[word / 64] |= 1UL << (word % 64);
         var bits = string.Join(", ", map.Select(m => $"UINT64_C(0x{m:x})"));
         _out.AppendLine($"static const uint64_t lyr_refmap_ty_{TypeToken(id.Value)}[] = {{ {bits} }};");
-        _out.AppendLine($"const LyrDesc {DescriptorName(id)} = {{ sizeof({name}), {flags}, 0, {map.Length}, lyr_refmap_ty_{TypeToken(id.Value)}, \"{text}\", {itables} }};");
+        _out.AppendLine($"const LyrDesc {DescriptorName(id)} = {{ sizeof({name}), {flags}, 0, {map.Length}, lyr_refmap_ty_{TypeToken(id.Value)}, \"{text}\", {itables}{typeText} }};");
     }
 
     /// <summary>A parameter: a value, except the receiver of a struct method, which is the
@@ -3544,6 +3560,15 @@ public sealed partial class CEmitter
     private string Literal(string text)
     {
         if (_literals.TryGetValue(text, out var existing)) return existing;
+        var name = $"lyr_lit{_literals.Count}";
+        _literals[text] = name;
+        _constants.AppendLine(StaticString(name, text));
+        return name;
+    }
+
+    /// <summary>The C definition of a string literal, a static object.</summary>
+    private static string StaticString(string name, string text)
+    {
         var bytes = Encoding.UTF8.GetBytes(text);
         var literal = new StringBuilder("\"");
         foreach (var b in bytes)
@@ -3552,10 +3577,7 @@ public sealed partial class CEmitter
             else literal.Append('\\').Append(System.Convert.ToString(b, 8).PadLeft(3, '0'));
         }
         literal.Append('"');
-        var name = $"lyr_lit{_literals.Count}";
-        _literals[text] = name;
-        _constants.AppendLine($"static const LyrStaticStr({bytes.Length + 1}) {name} = LYR_STR_INIT({literal});");
-        return name;
+        return $"static const LyrStaticStr({bytes.Length + 1}) {name} = LYR_STR_INIT({literal});";
     }
 
     /// <summary>A literal of the type's own width: the IR carries the bits, the type says how to

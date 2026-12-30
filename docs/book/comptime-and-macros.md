@@ -230,10 +230,44 @@ conformances, and attributes:
 | `fields<T>()` | `FieldInfo[]` (`name`, `index`, `isVar`, `hasDefault`, `type`, visibility) for visible fields of `T` |
 | `variants<E>()` | `VariantInfo[]` (`name`, `index`, `value`, `payload`) for an enum `E` |
 | `members<T>()` | `MemberInfo[]` (`name`, `kind`, `isStatic`, `isMut`, `parameters`, `returnType`) |
-| `typeName<T>()`, `isStruct<T>()`, `isClass<T>()`, `isEnum<T>()`, `isInterface<T>()` | Type name and kind queries |
+| `typeName<T>()`, `qualifiedTypeName<T>()` | The type's name, short or with the module of every type it names |
+| `typeId<T>()`, `typeIdOf(value)` | The type's identity, a `TypeId` |
+| `isStruct<T>()`, `isClass<T>()`, `isEnum<T>()`, `isInterface<T>()` | Kind queries |
 | `conformances<T>()`, `hasConformance<T, I>()` | Interfaces `T` conforms to |
 | `attribute<A>(f)`, `variantAttribute<A>(v)`, `memberAttribute<A>(m)`, `parameterAttribute<A>(p)`, `typeAttribute<T, A>()` | Inspect custom attributes attached to declarations |
 | `sizeOf<T>()`, `alignOf<T>()` | C ABI size and alignment in bytes on the target (constants in C codegen; not callable inside pure `comptime` sites) |
+
+### Names and identities of types
+
+`typeName<T>()` is short, and two types may share it. `qualifiedTypeName<T>()` writes the module in front of every declared type, so two types never have one text. To key something by a type, use `typeId<T>()`: a `TypeId` compares, hashes and prints as the qualified name. It means something in the running program only — to store a type in a file, store a name you choose.
+
+`typeIdOf(value)` gives the identity of a value's type, behind an interface that of what is in it. To act on what a value is, `is` and `match` are the usual way; `typeIdOf` is for finding what was filed under an identity.
+
+```lyric
+import std.io { println };
+import std.meta { qualifiedTypeName, typeId, typeIdOf, typeName };
+
+interface Shape {
+    fn sides(): int;
+}
+
+class Square :: Shape {
+    fn sides(): int {
+        return 4;
+    }
+}
+
+fn main(): void {
+    let shape: Shape = Square {};
+    println(f"{typeName<Square>()} {qualifiedTypeName<Square>()}");
+    println(f"{typeIdOf(shape) == typeId<Square>()}");
+}
+```
+
+```output
+Square main.Square
+true
+```
 
 `comptime for` unrolls a loop over a compile-time array (such as `fields<T>()` or `variants<E>()`)
 into separate, statically typed statements per element. Inside the loop:

@@ -727,6 +727,8 @@ public static class ModuleLowerer
         if (sitesOnly) impls = [.. impls.Where(row => row.Methods.All(method => !functions[method.Value].Elided))];
 
         if (comptime is { Hoist: true }) exportRoots.AddRange(comptime.InstanceSites.Values);
+        foreach (var (symbol, id) in typeTable.Interned.ToList())
+            typeTable.Identify(id, InstanceNames.Identity((LyrType?)typeTable.InstanceOf(id) ?? new NamedRef(symbol), compilation));
         var result = new IrModule(functions)
         {
             EntryFunction = entry, Imports = imports.Used, Types = typeTable.Defs,
@@ -1394,11 +1396,10 @@ public static class ModuleLowerer
 
         // A shape's box (05 §13 rule 6): a row for each interface a block gave the shape — on its
         // constructor, or a blanket block —, the slot's method from that block, else the default.
-        // A tuple is a struct of the table's already, and its row stands on that type.
         // Only where a shape's value was made into an interface: lowering a shape interns what it
         // holds, and a conformance no value goes through has no business in the module.
         var shapeHeld = typeTable.Lifted
-            .Where(l => typeTable.ShapeBoxes.Any(b => b.Id == l.Concrete) || typeTable.Defs[l.Concrete.Value].Name == "<tuple>")
+            .Where(l => typeTable.ShapeBoxes.Any(b => b.Id == l.Concrete))
             .ToList();
         var shapeLifts = shapeHeld
             .Select(l => interfaces.FirstOrDefault(i => i.Id == l.Iface).Symbol)
@@ -1411,8 +1412,9 @@ public static class ModuleLowerer
             if (!shapeLifts.Any(into => Conformance.WithParents(into, binding).Any(p => ReferenceEquals(p, iface)))
                 && !asked.Any(a => ReferenceEquals(a, iface))) continue;
             var lowered = typeTable.LowerValue(shape, default);
-            TypeId? holderId = lowered is IrStructType tuple ? tuple.Type
-                : typeTable.ShapeBoxes.Where(b => IrType.Equal(b.Payload, lowered)).Select(b => (TypeId?)b.Id).FirstOrDefault();
+            var identity = InstanceNames.Identity(shape, compilation);
+            TypeId? holderId = typeTable.ShapeBoxes.Where(b => IrType.Equal(b.Payload, lowered) && typeTable.Defs[b.Id.Value].Identity == identity)
+                .Select(b => (TypeId?)b.Id).FirstOrDefault();
             if (holderId is not { } boxId) continue;
                 foreach (var (_, ifaceId) in interfaces.Where(i => ReferenceEquals(i.Symbol, iface)))
                 {
